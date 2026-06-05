@@ -4,12 +4,16 @@
 #include <AudioGeneratorMP3.h>
 #include <AudioOutputI2S.h>
 #include <RadioLib.h>
+#include "forest_protocol.h"
 
 // ESP32-S3 Pin Definitions
 #define I2S_BCLK      8
 #define I2S_LRCK      9
 #define I2S_DOUT      10
 #define AMP_SD_PIN    3
+
+// Node specific ID (0 is broadcast, 1 is Master, 2-5 are followers)
+uint8_t MY_NODE_ID = 2; // Example follower ID
 
 // Audio Components
 AudioGeneratorMP3 *mp3;
@@ -45,8 +49,12 @@ void setup() {
 
   // Initialize LoRa
   Serial.print("[SX1262] Initializing ... ");
-  int state = radio.begin(868.0, 125.0, 9, 7, 0x12, 22, 8); // Setup params (freq, bw, sf, cr, syncWord, power, preambleLength)
+  int state = radio.begin(LORA_FREQ, LORA_BW, LORA_SF, LORA_CR, LORA_SYNC_WORD, LORA_POWER, LORA_PREAMBLE);
+  
   if (state == RADIOLIB_ERR_NONE) {
+    // Configure hardware node address filtering
+    radio.setNodeAddress(MY_NODE_ID);
+    radio.setBroadcastAddress(NODE_ID_BROADCAST);
     Serial.println("success!");
   } else {
     Serial.print("failed, code ");
