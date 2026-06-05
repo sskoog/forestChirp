@@ -40,3 +40,59 @@ The enclosure is constructed from various 75 mm plastic pipes to create a flexib
 - [87° bend (75 mm)](https://www.biltema.se/bygg/vvs/sanitet-och-vatten/avlopp/inomhusavlopp-graa/inomhusavlopp-graa-75-mm/avloppsboj-87-75-mm-2000058976)
 - [Slip coupling (75 mm)](https://www.biltema.se/bygg/vvs/sanitet-och-vatten/avlopp/inomhusavlopp-graa/inomhusavlopp-graa-75-mm/avloppsror-skjutmuff-75-mm-2000059003)
 - [End plug (75 mm)](https://www.biltema.se/bygg/vvs/sanitet-och-vatten/avlopp/inomhusavlopp-graa/inomhusavlopp-graa-75-mm/avloppsror-andstopp-75-mm-2000059011)
+
+## Hardware Architecture
+The following diagram illustrates how the chosen modules connect to each other, including the specific GPIO pins on the XIAO ESP32-S3 used to control the audio and power modules.
+
+```mermaid
+flowchart TD
+    %% Define Nodes
+    Batt[3S 18650 Battery Pack<br>11.1V - 12.6V]
+    Buck[DC/DC Buck Converter<br>12V to 5V]
+    
+    subgraph Control [Control & Comm]
+        ESP[XIAO ESP32-S3]
+        LoRa[Wio SX1262 LoRa]
+    end
+    
+    subgraph Audio [Audio Processing]
+        DAC[PCM5102A I2S DAC]
+        Amp[TPA3118 Mono Amplifier]
+        Spk((Visaton FR 8 WP))
+    end
+
+    %% Power Routing
+    Batt -- 12V VCC --> Amp
+    Batt -- 12V VCC --> Buck
+    Buck -- 5V VCC --> ESP
+    Buck -- 5V VCC --> DAC
+    
+    %% Ground Routing
+    Batt -. GND .-> Buck
+    Batt -. GND .-> Amp
+    Buck -. GND .-> ESP
+    Buck -. GND .-> DAC
+    
+    %% Signal Routing
+    ESP -- "GPIO 8 (D8) -> BCLK" --> DAC
+    ESP -- "GPIO 9 (D9) -> LRCK" --> DAC
+    ESP -- "GPIO 10 (D10) -> DIN" --> DAC
+    
+    %% LoRa is pre-wired on the XIAO kit, but we show logical connection
+    ESP <-->|"Internal SPI (SCK, MISO, MOSI, NSS)"| LoRa
+    
+    %% Audio Routing
+    DAC -- "Analog Audio L-Out -> IN" --> Amp
+    Amp -- "Amplified Signal (+/-)" --> Spk
+    
+    %% Power Management
+    ESP -- "GPIO 3 (D3) -> SD/MUTE Pin" --> Amp
+
+    classDef power fill:#f9d0c4,stroke:#333,stroke-width:2px;
+    classDef logic fill:#d4e6f1,stroke:#333,stroke-width:2px;
+    classDef audio fill:#d5f5e3,stroke:#333,stroke-width:2px;
+    
+    class Batt,Buck power;
+    class ESP,LoRa logic;
+    class DAC,Amp,Spk audio;
+```
