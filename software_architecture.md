@@ -1,0 +1,206 @@
+# forestChirp Software Architecture & Communication Protocol
+
+This document outlines the high-level software architecture, synchronization protocol, power-saving sleep strategy, and LoRa packet design for the **forestChirp** audio nodes.
+
+---
+
+## 1. Node Roles & Network Configuration
+
+To simplify code maintenance, a single firmware image is deployed to all nodes. Each node identifies its role during booting:
+
+*   **Node ID Configuration:**
+    *   **Node 0:** Master Node (1 node)
+    *   **Nodes 1 to 4:** Slave Nodes (4 nodes)
+    *   *Implementation:* The Node ID is configured via a build flag in [platformio.ini](file:///d:/Git_forestChirp/platformio.ini) or read from a configuration file in the internal Flash memory (LittleFS).
+*   **Behavioral Differences:**
+    *   **Master Node (Node 0):** Manages the master clock, schedules chirping sequences, generates random seeds, and broadcasts synchronization beacons. It does not play audio itself (or it can, but its primary function is coordination).
+    *   **Slave Nodes (Nodes 1–4):** Keep their local clocks synchronized to the Master's clock, listen for playback triggers, and execute timed audio playback.
+
+---
+
+## 2. Synchronization & Sequencer Protocol
+
+To achieve a coordinated spatial "call-and-response" effect across multiple speakers situated tens of meters apart, the nodes must share a common timeline with sub-100 ms accuracy.
+
+### A. Time Synchronization (Slotted Master Clock)
+LoRa has noticeable transmission latency (10–30 ms depending on the spreading factor). To sync clocks:
+1.  The Master node periodically broadcasts a `TIME_SYNC` packet containing its current system uptime (in milliseconds) and a packet sequence number.
+2.  Upon receiving the packet, a Slave node calculates its local clock offset:
+    ```
+    Offset = Master_Uptime + Expected_Airtime_Latency - Slave_Local_Uptime
+    ```
+3.  The Slave maintains a virtual clock:
+    ```
+    Virtual_Time = Slave_Local_Uptime + Offset
+    ```
+
+### B. Coordinated Playback (Call-and-Response)
+Instead of starting playback immediately upon receiving a trigger (which would suffer from variable LoRa latency), all playbacks are scheduled in the future:
+
+1.  **Trigger Message:** The Master broadcasts a `TRIGGER_SEQUENCE` message.
+2.  **Target Time:** The message specifies a future target start time (e.g., `Target_Start_Time = Current_Virtual_Time + 500 ms`). This ensures all nodes receive and parse the packet well before the countdown finishes.
+3.  **Relative Offsets:** The message contains a **Sequence ID** (referencing a pre-defined pattern) or a **Random Seed**.
+4.  **Local Execution:** Each node reads the timeline of the selected sequence. For example:
+    *   *Sequence 1 (Cuckoo Call-and-Response):*
+        *   Node 1 plays `Gök/Gök-01.mp3` at `Target_Start_Time + 0 ms`
+        *   Node 2 plays `Gök/Gök-02.mp3` at `Target_Start_Time + 1500 ms`
+        *   Node 3 plays `Gök/Gök-01.mp3` at `Target_Start_Time + 3000 ms`
+    *   Each node sets an internal timer and plays its assigned file when its specific time is reached.
+
+### C. Seed-Based Randomized Playback (Bandwidth-Efficient Spatial Audio)
+To create non-repeating, natural forest soundscapes without sending large audio playlists over the air:
+1.  The Master broadcasts a `TRIGGER_RANDOM` command containing a 32-bit **Random Seed** and a **Folder ID** (e.g. `Bofink`, `Gök`, or `Melodies`).
+2.  All nodes run the same pseudo-random number generator (PRNG) initialized with the **same seed**.
+3.  Each node independently generates the exact same playback schedule:
+    *   *Calculated schedule:* Node 2 plays file 3 at 200 ms; Node 1 plays file 1 at 1400 ms; Node 4 plays file 5 at 3100 ms.
+4.  Each node executes only the events matching its own Node ID. This allows high-complexity spatial audio patterns using a single 8-byte LoRa command!
+
+---
+
+## 3. Power Management & Sleep Strategy
+
+Because the nodes are battery-powered, keeping the ESP32-S3 and LoRa modules active continuously will drain the batteries rapidly. 
+
+*   **ESP32-S3 Active Current:** ~100 mA
+*   **ESP32-S3 Deep Sleep Current:** ~10 uA
+*   **TPA3118 Amp Standby (Muted) Current:** < 1 mA (using the SD/MUTE pin)
+
+Two low-power strategies are viable for this hardware configuration:
+
+---
+
+### Strategy A: Slotted Time Synchronization Schedule (Duty Cycling)
+The network operates on a synchronized schedule where both the microcontroller and radio go to sleep, waking up at pre-determined intervals:
+
+```
+|<----------------------- 5 Minute Total Cycle ----------------------->|
+|-- 10 Sec Active Window --|----------------- 4 Min 50 Sec Sleep ----------------|
+| Sync & Trigger Broadcast |               ESP32-S3 in Deep Sleep                |
+| LoRa Rx Active           |               LoRa in Sleep Mode                    |
+| Audio Playback           |               Amp Shutdown (SD/MUTE Low)            |
+```
+
+1.  **Awake Window (e.g., 10 seconds):**
+    *   Every 5 minutes, all nodes wake up via internal RTC timers.
+    *   Slaves open their LoRa receivers in continuous receive mode (`RX_CONTINUOUS`).
+    *   The Master sends a `TIME_SYNC` packet and any `TRIGGER_SEQUENCE` packets.
+    *   Nodes play sounds, muting/unmuting the amplifier before and after playback.
+2.  **Sleep Period (e.g., 4 minutes 50 seconds):**
+    *   The ESP32-S3 puts the SX1262 LoRa module into sleep mode.
+    *   The ESP32-S3 pulls the TPA3118 Amp SD/MUTE pin LOW to shut down the amplifier.
+    *   The ESP32-S3 enters Deep Sleep, configuring its internal RTC timer to wake up for the next slot.
+3.  **Power Consumption & Battery Life:**
+    *   Awake (10s): 100 mA
+    *   Sleep (290s): 10 uA (ESP32) + 20 uA (LoRa sleep) + 1.0 mA (DC/DC buck converter quiescent current) ≈ 1.03 mA
+    *   Average Current Consumption:
+        ```
+        I_avg = ((10s * 100mA) + (290s * 1.03mA)) / 300s ≈ 4.33 mA
+        ```
+    *   Runtime (3500 mAh battery): **~808 hours (33 days)** of continuous 24/7 operation.
+
+---
+
+### Strategy B: LoRa Wake-on-Radio (WOR) using SX1262 CAD / RxDutyCycle
+In this strategy, the **ESP32-S3 stays in Deep Sleep** indefinitely, while the **SX1262 LoRa chip remains partially active in a low-power listening state**. When a valid packet preamble is detected, the SX1262 wakes up the ESP32-S3 to parse the message and play the audio.
+
+#### 1. Hardware Compatibility
+*   On the Seeed Studio XIAO ESP32-S3 with Wio-SX1262 kit, the **DIO1 interrupt pin** of the SX1262 is physically routed to **GPIO 1** of the ESP32-S3.
+*   **GPIO 1 is an RTC-capable pin (RTC_GPIO1)**. This means it remains active during Deep Sleep and can be configured as an external wakeup source:
+    ```cpp
+    esp_sleep_enable_ext0_wakeup(GPIO_NUM_1, 1); // Wake up when GPIO 1 goes HIGH
+    ```
+
+#### 2. SX1262 Low-Power Listening Modes
+Instead of keeping the SX1262 receiver on continuously (which draws ~4.5 mA), the SX1262 is configured in **Rx Duty Cycle / Channel Activity Detection (CAD)** mode:
+*   The SX1262 sleeps for most of the cycle, waking up automatically every 200 ms to check the channel for a LoRa preamble (taking ~5 ms).
+*   **Average SX1262 Current in WOR mode:** drops from 4.5 mA to **~0.3 mA**.
+*   **Transmission Requirements:** To guarantee the sleeping Slaves detect the trigger, the Master must send a command packet with an **extended preamble** (at least 250 ms long) to bridge the 200 ms sleep gaps of the Slaves.
+*   **Wake-up Event Flow:**
+    1.  The Master transmits a packet with a long preamble.
+    2.  The Slave SX1262 detects the preamble during a CAD check, receives the payload, and pulls its **DIO1 (GPIO 1)** line HIGH.
+    3.  The ESP32-S3 wakes up immediately (within 15 ms).
+    4.  The ESP32-S3 boots, reads the packet over SPI, unmutes the amplifier, plays the audio sequence, and then returns to Deep Sleep.
+
+#### 3. Power Consumption & Battery Life:
+*   Sleep State (Standby): 10 uA (ESP32 deep sleep) + 300 uA (SX1262 CAD duty cycle) + 1.0 mA (DC/DC buck converter quiescent current) ≈ 1.31 mA.
+*   Average Current Consumption (assuming sporadic sound playbacks): **~1.4 mA**.
+*   Runtime (3500 mAh battery): **~2500 hours (104 days / ~3.4 months)** of continuous 24/7 operation.
+
+---
+
+### Comparison & Recommendation
+
+| Criteria | Strategy A (Slotted Sync) | Strategy B (Wake-on-Radio / WOR) |
+|---|---|---|
+| **Average Sleep Current** | ~4.33 mA | **~1.40 mA** |
+| **Battery Life (24/7)** | ~33 days | **~104 days** |
+| **Latency** | Sleep interval (e.g. up to 5 min) | **Instant (< 250 ms)** |
+| **Code Complexity** | High (requires clock-drift tracking) | **Low (no clock sync required)** |
+| **Vulnerability** | Clock drift can cause missed windows | High-frequency noise or other LoRa nodes can trigger false wakeups |
+
+**Recommendation:**
+**Strategy B (Wake-on-Radio with CAD)** is the superior choice for this project. It is simpler to implement (since you do not need to maintain synchronous network time over long periods), reacts instantly to the Master's commands, and extends battery life from 1 month to **over 3 months**.
+
+*Note: To prevent false wakeups from other LoRa networks, the firmware should configure a unique **Sync Word** and use software ID validation immediately upon boot. If the packet is not addressed to the node, the ESP32 should go back to sleep in under 20 ms.*
+
+---
+
+## 4. LoRa Packet Design
+
+To keep airtime to a minimum (reducing collision probability and power consumption), packets use a compact binary format. The maximum packet size is limited to 16 bytes.
+
+All packets share a common **3-Byte Header**:
+*   **Byte 0: Network Preamble (0xC7)** — Identifies the packet as belonging to the forestChirp network.
+*   **Byte 1: Sender ID (0–4)** — Node ID of the sender.
+*   **Byte 2: Packet Type** — Declares the command/payload structure.
+
+### Packet Types & Payloads
+
+#### 1. Time Sync Beacon (`Packet Type = 0x01`)
+Sent by the Master at the start of every active window.
+```
++-------------+-------------+-------------+-----------------------------+
+| Header (3B) | Seq Num(1B) |  Padding    |     Master Uptime (4B)      |
+| 0xC7 | 0x00 |    0x01     |    0x00     | [uint32_t millisecond tick] |
++-------------+-------------+-------------+-----------------------------+
+Total Size: 8 Bytes
+```
+
+#### 2. Trigger Sequence (`Packet Type = 0x02`)
+Triggers a pre-defined static spatial sequence.
+```
++-------------+-------------+-----------------------------+
+| Header (3B) | Sequence ID |   Target Start Time (4B)    |
+| 0xC7 | 0x00 |    0x02     | [uint32_t virtual ms tick]  |
++-------------+-------------+-----------------------------+
+Total Size: 8 Bytes
+```
+
+#### 3. Trigger Random Call (`Packet Type = 0x03`)
+Triggers a seed-based randomized spatial sequence.
+```
++-------------+-------------+-----------------------------+-----------------------------+
+| Header (3B) |  Folder ID  |     Random Seed (4B)        |   Target Start Time (4B)    |
+| 0xC7 | 0x00 |  [0x01-0x07]|        [uint32_t]           | [uint32_t virtual ms tick]  |
++-------------+-------------+-----------------------------+-----------------------------+
+Total Size: 12 Bytes
+```
+*Folder IDs:*
+*   `0x01`: Bofink
+*   `0x02`: Grönsångare
+*   `0x03`: Gök
+*   `0x04`: Sommargylling
+*   `0x05`: Spillkråka
+*   `0x06`: Taltrast
+*   `0x07`: Trädgårdssångare
+*   `0xFF`: Surprise Melodies / Unexpected Sounds
+
+#### 4. Node Status Report (`Packet Type = 0x04`)
+Sent by Slaves to the Master (optional, for debugging/telemetry).
+```
++-------------+------------------+------------------+
+| Header (3B) | Battery Volts(2B)|  Last RSSI (1B)  |
+| 0xC7 | Node | [uint16_t in mV] | [int8_t dBm RSSI]|
++-------------+------------------+------------------+
+Total Size: 6 Bytes
+```

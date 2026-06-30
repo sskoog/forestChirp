@@ -1,0 +1,27 @@
+.pio/build/seeed_xiao_esp32s3/lib30e/ESP8266Audio/libopus/opus_projection_decoder.c.o: \
+ .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/opus_projection_decoder.c \
+ .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/config.h \
+ .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/celt/mathops.h \
+ .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/celt/arch.h \
+ .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/celt/../opus_types.h \
+ .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/celt/../opus_defines.h \
+ .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/celt/../opus_types.h \
+ .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/celt/fixed_generic.h \
+ .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/celt/entcode.h \
+ .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/celt/ecintrin.h \
+ .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/celt/os_support.h \
+ .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/celt/os_support.h \
+ .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/opus_private.h \
+ .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/celt/arch.h \
+ .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/opus.h \
+ .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/opus_types.h \
+ .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/opus_defines.h \
+ .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/celt/celt.h \
+ .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/celt/../opus_custom.h \
+ .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/celt/../opus_defines.h \
+ .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/celt/entenc.h \
+ .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/celt/entdec.h \
+ .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/opus_projection.h \
+ .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/opus_multistream.h \
+ .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/mapping_matrix.h \
+ .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/celt/stack_alloc.h

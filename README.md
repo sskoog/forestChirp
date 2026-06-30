@@ -28,11 +28,17 @@ To build the 5 audio nodes, the following hardware components have been selected
 ### Audio Processing and Amplification
 - **[PCM5102A I2S Audio DAC Module](https://www.aliexpress.com/item/1005012309127592.html):** Converts the digital audio signal from the ESP32 to a high-quality analog signal.
 - **[TPA3118 Mono Audio Amplifier Module](https://www.aliexpress.com/item/1005006733031132.html):** Amplifies the analog audio to drive the speaker.
-- **Visaton FR 8 WP Audio Driver:** A weather-resistant, full-range 8 cm speaker to play the chirps and melodies. ([4 Ohm version](https://www.soundimports.eu/en/visaton-fr-8-wp-4.html) / [8 Ohm version](https://www.soundimports.eu/en/visaton-fr-8-wp-8.html))
+
+Selected Speakers:
+- **[Visaton FR 8 WP-8 Audio Driver](https://www.soundimports.eu/en/visaton-fr-8-wp-8.html):** Weather-resistant, 8 Ohm, full-range 8 cm driver. (Purchased: 8)
+- **[Visaton FR 8 WP-4 Audio Driver](https://www.soundimports.eu/en/visaton-fr-8-wp-4.html):** Weather-resistant, 4 Ohm, full-range 8 cm driver. (Purchased: 2)
+- **[Visaton 5070 polyester speaker damping](https://www.soundimports.eu/en/visaton-5070.html):** (Purchased: 1)
 
 ### Power Source
-- **[18650 NCR18650B Li-ion Cells](https://www.aliexpress.com/item/1005011987484509.html):** High-capacity rechargeable batteries to power the nodes.
-- **[18650 3S Battery Cell Holder](https://www.aliexpress.com/item/1005010478463080.html):** Holds three 18650 cells, providing a ~11.1V to 12.6V power supply, which is well-suited for driving the TPA3118 amplifier.
+- **[18650 Li-ion Cells](https://www.aliexpress.com/item/1005012522320501.html):** 3500 mAh discharge INR18650-MJ1 3.7 V rechargeable.
+- **[18650 3S Battery Cell Holder](https://www.aliexpress.com/item/1005010370197901.html):** Battery holder with simple charging controller for three 18650 cells connected in series, providing a ~11.1V to 12.6V power supply, which is well-suited for driving the TPA3118 amplifier. (Purchased: 4)
+- **[18650 3S Battery Cell Holder](https://www.aliexpress.com/item/1005010478463080.html):** Battery holder for three 18650 cells in series (3S1P), providing 11.1V to 12.6V. (Purchased: 4)
+- **[DC-DC Buck Converter Module (5V-30 V to 5 V, 3 A)](https://www.aliexpress.com/item/1005006386474036.html):** Regulates the 12V battery power rail down to a stable 5.0V to power the ESP32-S3 and the PCM5102A DAC with up to 96% efficiency. (Purchased: 6)
 
 ### Enclosure
 The enclosure is constructed from various 75 mm plastic pipes to create a flexible, air-tight, and weather-resistant casing that can be hung in trees:
@@ -40,6 +46,11 @@ The enclosure is constructed from various 75 mm plastic pipes to create a flexib
 - [87° bend (75 mm)](https://www.biltema.se/bygg/vvs/sanitet-och-vatten/avlopp/inomhusavlopp-graa/inomhusavlopp-graa-75-mm/avloppsboj-87-75-mm-2000058976)
 - [Slip coupling (75 mm)](https://www.biltema.se/bygg/vvs/sanitet-och-vatten/avlopp/inomhusavlopp-graa/inomhusavlopp-graa-75-mm/avloppsror-skjutmuff-75-mm-2000059003)
 - [End plug (75 mm)](https://www.biltema.se/bygg/vvs/sanitet-och-vatten/avlopp/inomhusavlopp-graa/inomhusavlopp-graa-75-mm/avloppsror-andstopp-75-mm-2000059011)
+- See more detailed BOM / purchase list in datasheets/pipes.xlsx.
+
+### Misc electronics
+- 1 x Push button (for user interface) (https://www.amazon.se/dp/B0F29624H6?ref=ppx_yo2ov_dt_b_fed_asin_title). 12 mm diamter, occupies ~20 mm internal space (cylinder volume).
+
 
 ## Hardware Architecture
 The following diagram illustrates how the chosen modules connect to each other, including the specific GPIO pins on the XIAO ESP32-S3 used to control the audio and power modules.
@@ -58,12 +69,13 @@ flowchart TD
     subgraph Audio [Audio Processing]
         DAC[PCM5102A I2S DAC]
         Amp[TPA3118 Mono Amplifier]
-        Spk((Visaton FR 8 WP))
+        Spk1((Visaton FR 8 WP))
+        Spk2((Visaton FR 8 WP))
     end
 
     %% Power Routing
     Batt -- 12V VCC --> Amp
-    Batt -- 12V VCC --> Buck
+    Batt -- 12V VCC --> Buck DC/DC
     Buck -- 5V VCC --> ESP
     Buck -- 5V VCC --> DAC
     
@@ -83,7 +95,8 @@ flowchart TD
     
     %% Audio Routing
     DAC -- "Analog Audio L-Out -> IN" --> Amp
-    Amp -- "Amplified Signal (+/-)" --> Spk
+    Amp -- "Amplified Signal (+/-)" --> Spk1
+    Amp -- "Amplified Signal (+/-)" --> Spk2
     
     %% Power Management
     ESP -- "GPIO 3 (D3) -> SD/MUTE Pin" --> Amp
