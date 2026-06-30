@@ -49,17 +49,24 @@ The enclosure is constructed from various 75 mm plastic pipes to create a flexib
 - See more detailed BOM / purchase list in datasheets/pipes.xlsx.
 
 ### Misc electronics
-- 1 x Push button (for user interface) (https://www.amazon.se/dp/B0F29624H6?ref=ppx_yo2ov_dt_b_fed_asin_title). 12 mm diamter, occupies ~20 mm internal space (cylinder volume).
-
+- 1 x Push button (with built-in status LED) ([Amazon Link](https://www.amazon.se/dp/B0F29624H6?ref=ppx_yo2ov_dt_b_fed_asin_title)). 12 mm diameter, active-LOW push-button with active-HIGH status LED.
+- Resistors: 1 x $1\text{ M}\Omega$, 1 x $220\text{ k}\Omega$ (for high-impedance voltage divider).
+- Capacitor: 1 x $0.1\text{ }\mu\text{F}$ ceramic capacitor (placed in parallel with the $220\text{ k}\Omega$ resistor to prevent ADC sampling errors).
 
 ## Hardware Architecture
-The following diagram illustrates how the chosen modules connect to each other, including the specific GPIO pins on the XIAO ESP32-S3 used to control the audio and power modules.
+The following diagram illustrates how the chosen modules connect to each other, including the specific GPIO pins on the XIAO ESP32-S3 used to control the audio, LoRa, power, button, and status LED.
 
 ```mermaid
 flowchart TD
     %% Define Nodes
     Batt[3S 18650 Battery Pack<br>11.1V - 12.6V]
     Buck[DC/DC Buck Converter<br>12V to 5V]
+    Divider[Resistor Divider<br>1M / 220k]
+    
+    subgraph UI [User Interface]
+        Button[Push Button<br>Active-LOW]
+        LED[Status LED<br>Active-HIGH]
+    end
     
     subgraph Control [Control & Comm]
         ESP[XIAO ESP32-S3]
@@ -76,19 +83,21 @@ flowchart TD
     %% Power Routing
     Batt -- 12V VCC --> Amp
     Batt -- 12V VCC --> Buck DC/DC
+    Batt -- 12V VCC --> Divider
     Buck -- 5V VCC --> ESP
     Buck -- 5V VCC --> DAC
     
     %% Ground Routing
     Batt -. GND .-> Buck
     Batt -. GND .-> Amp
+    Divider -. GND .-> Buck
     Buck -. GND .-> ESP
     Buck -. GND .-> DAC
     
     %% Signal Routing
-    ESP -- "GPIO 8 (D8) -> BCLK" --> DAC
-    ESP -- "GPIO 9 (D9) -> LRCK" --> DAC
-    ESP -- "GPIO 10 (D10) -> DIN" --> DAC
+    ESP -- "GPIO 7 (D8) -> BCLK" --> DAC
+    ESP -- "GPIO 8 (D9) -> LRCK" --> DAC
+    ESP -- "GPIO 9 (D10) -> DIN" --> DAC
     
     %% LoRa is pre-wired on the XIAO kit, but we show logical connection
     ESP <-->|"Internal SPI (SCK, MISO, MOSI, NSS)"| LoRa
@@ -99,13 +108,23 @@ flowchart TD
     Amp -- "Amplified Signal (+/-)" --> Spk2
     
     %% Power Management
-    ESP -- "GPIO 3 (D3) -> SD/MUTE Pin" --> Amp
+    ESP -- "GPIO 4 (D3) -> SD/MUTE Pin" --> Amp
+    
+    %% Analog Monitoring
+    Divider -- "Scale Factor 1/5.545 -> GPIO 1 (D0)" --> ESP
+    
+    %% User Interface Connections
+    Button -- "Button Press -> GPIO 2 (D1)" --> ESP
+    ESP -- "LED Drive -> GPIO 3 (D2)" --> LED
 
     classDef power fill:#f9d0c4,stroke:#333,stroke-width:2px;
     classDef logic fill:#d4e6f1,stroke:#333,stroke-width:2px;
     classDef audio fill:#d5f5e3,stroke:#333,stroke-width:2px;
+    classDef ui_cls fill:#fef9e7,stroke:#333,stroke-width:2px;
     
-    class Batt,Buck power;
+    class Batt,Buck,Divider power;
     class ESP,LoRa logic;
-    class DAC,Amp,Spk audio;
+    class DAC,Amp,Spk1,Spk2 audio;
+    class Button,LED ui_cls;
 ```
+
