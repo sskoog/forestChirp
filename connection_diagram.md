@@ -27,7 +27,7 @@ This dedicated bus routing provides two major benefits:
 | :--- | :--- | :--- | :--- |
 | **D0** | GPIO 1 | Battery ADC Input | Resistor Divider Midpoint ($R_1$ / $R_2$) & Capacitor $C_1$ |
 | **D1** | GPIO 2 | Push Button Input | Push Button Switch (Terminal 1) |
-| **D2** | GPIO 3 | Virtual GND | Push Button Switch (Terminal 2) (Software GND) |
+| **D2** | GPIO 3 | Unused | *Leave header pin empty* (Formerly Virtual GND) |
 | **D3** | GPIO 4 | Amplifier Shutdown (`SD`) | TPA3118 Amp `SD` (or `MUTE` / `EN`) |
 | **D4** | GPIO 5 | I2S BCLK | PCM5102A DAC **BCK** |
 | **D5** | GPIO 6 | I2S LRCK | PCM5102A DAC **LCK** |
@@ -37,7 +37,7 @@ This dedicated bus routing provides two major benefits:
 | **D9** | GPIO 8 | LoRa SPI MISO | *Leave header pin empty* (routed internally via B2B) |
 | **D10** | GPIO 9 | LoRa SPI MOSI | *Leave header pin empty* (routed internally via B2B) |
 | **5V** | — | 5V Power Output/Input | DC-DC Buck Converter **Vout+** & DAC **VCC** |
-| **GND** | — | System Ground | Common Ground Rail (Buck Vout-, DAC GND, Amp GND, LED Cathode, Battery Divider $R_2$) |
+| **GND** | — | System Ground | Common Ground Rail (Buck Vout-, DAC GND, Amp GND, LED Cathode, Battery Divider $R_2$, Push Button Switch Terminal 2) |
 
 ---
 
@@ -108,12 +108,15 @@ The PCM5102A converts the digital audio stream to analog. Because I2S has been r
 ### B. TPA3118 Mono Amplifier Module
 This module amplifies the mono analog signal to drive the Visaton speaker.
 
-*   **VCC / PVCC** -> **+12V** (direct from battery)
+> [!IMPORTANT]
+> **Power Supply Constraint:** The TPA3118 amplifier requires a **minimum supply of 7.5V** to function. It will remain completely silent if powered by a 5V source or directly from the ESP32's USB power. Tie VCC directly to the battery rail (11.1V - 12.6V).
+
+*   **VCC / PVCC** -> **+12V** (direct from battery, minimum 7.5V required)
 *   **GND** -> **GND** (Power Ground)
 *   **IN+** -> **L-OUT** (from DAC)
 *   **IN-** -> **AGND** (from DAC)
 *   **MUTE / SD / EN** -> **D3** of XIAO
-    *   *Note: In the firmware, pulling D3 HIGH enables the amplifier, and pulling D3 LOW mutes it to eliminate idle noise during LoRa transmission.*
+    *   *Note: In the firmware, pulling D3 HIGH enables the amplifier, and pulling D3 LOW mutes it. **D3 (GPIO 4) is held LOW during deep sleep** via hardware pad hold registers. This prevents the pin from floating, which would otherwise turn the amplifier back on and cause loud static/noise while the chip is asleep.*
 *   **OUT+** / **OUT-** -> Connect directly to the **Visaton FR 8 WP Speaker** terminals.
 
 ### C. Battery Voltage Divider
@@ -129,11 +132,11 @@ Since the battery voltage exceeds the ESP32-S3's ADC limit (max ~3.1V under the 
 > The $0.1\text{ }\mu\text{F}$ capacitor is essential. Because $R_1$ is very large (1M Ohm), the high input impedance of the ADC sample-and-hold circuit would otherwise cause reading errors. The capacitor acts as a charge reservoir to ensure stable analog readings.
 
 ### D. Push Button & Status LED
-The push button with a built-in status LED provides manual playback triggers and visual battery status checks. Using a software-driven virtual ground for the button allows a solderless, splice-free assembly.
+The push button with a built-in status LED provides manual playback triggers and visual battery status checks.
 
 *   **Button Switch Contacts:**
     *   Terminal 1 -> **D1** of XIAO (configured as `INPUT_PULLUP` in code)
-    *   Terminal 2 -> **D2** of XIAO (configured as a Virtual GND output **LOW** in code, held during deep sleep)
+    *   Terminal 2 -> **GND** (System Ground)
 *   **Status LED Contacts:**
     *   Anode (+) -> **D7** of XIAO **through a 220–330 Ohm current-limiting resistor**.
     *   Cathode (-) -> **GND** (System Ground)
@@ -208,7 +211,6 @@ graph TD
     
     %% UI Signals
     XIAO -- "D1 (GPIO 2)" --> Btn
-    XIAO -- "D2 (GPIO 3) - Virtual GND" --> Btn
     XIAO -- "D7 (GPIO 44) -> Resistor" --> LED
     
     %% Common GNDs
@@ -218,6 +220,7 @@ graph TD
     DAC -.-> GND
     Amp -.-> GND
     LED -.-> GND
+    Btn -.-> GND
     
     class Batt,Buck power;
     class XIAO,Btn,LED,DAC,Amp module;

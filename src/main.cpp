@@ -9,17 +9,18 @@
 #include <WiFi.h>
 #include <WebServer.h>
 #include <Update.h>
+#include <driver/rtc_io.h>
 
 // ESP32-S3 Pin Definitions (Seeed Studio XIAO ESP32-S3 Pinout)
 #define I2S_BCLK      D4  // GPIO 5 (Silkscreen D4)
 #define I2S_LRCK      D5  // GPIO 6 (Silkscreen D5)
 #define I2S_DOUT      D6  // GPIO 43 (Silkscreen D6)
-#define AMP_SD_PIN    D3  // GPIO 4 (Silkscreen D3)
+#define AMP_SD_PIN    D3  // GPIO 4 (Silkscreen D3) - Active-HIGH to enable TPA3118 Amp. Held LOW during deep sleep to prevent noise. (Note: Amp requires min 7.5V VCC)
 
 // LED-Button Pin Definitions
 #define BUTTON_PIN      D1  // GPIO 2 (Silkscreen D1) - Active-LOW (Internal pull-up)
 #define LED_PIN         D7  // GPIO 44 (Silkscreen D7) - Active-HIGH Status LED
-#define VIRTUAL_GND_PIN D2  // GPIO 3 (Silkscreen D2) - Virtual Ground for Push Button
+// #define VIRTUAL_GND_PIN D2  // GPIO 3 (Silkscreen D2) - (Disabled: Button now wired to proper physical GND)
 #define BATTERY_ADC_PIN D0  // GPIO 1 (Silkscreen D0) - Analog input for battery voltage divider
 
 // Configuration Parameters
@@ -280,9 +281,8 @@ void goToSleep() {
   // Turn off Status LED
   digitalWrite(LED_PIN, LOW);
   
-  // Keep Virtual Ground LOW and hold its state during deep sleep
-  digitalWrite(VIRTUAL_GND_PIN, LOW);
-  gpio_hold_en(GPIO_NUM_3);
+  // Keep Amp Shutdown LOW and hold it during deep sleep
+  gpio_hold_en(GPIO_NUM_4); // D3 / GPIO 4 (AMP_SD_PIN)
   gpio_deep_sleep_hold_en();
   
   // Put LoRa module to sleep
@@ -291,11 +291,14 @@ void goToSleep() {
   // 1. Enable Sleep Timer wakeup
   esp_sleep_enable_timer_wakeup(PLAY_INTERVAL * 1000ULL);
   
-  // 2. Enable Button wakeup (GPIO 2 / D1) on LOW transition
-  esp_sleep_enable_ext0_wakeup(GPIO_NUM_2, 0); // 0 = LOW
+  // 2. Configure RTC pull-up on Button pin (GPIO 2 / D1) manually (required for ext1 wakeup)
+  rtc_gpio_init(GPIO_NUM_2);
+  rtc_gpio_set_direction(GPIO_NUM_2, RTC_GPIO_MODE_INPUT_ONLY);
+  rtc_gpio_pullup_en(GPIO_NUM_2);
+  rtc_gpio_pulldown_dis(GPIO_NUM_2);
   
-  // 3. Enable LoRa DIO1 wakeup (GPIO 39 / D11) on HIGH transition
-  esp_sleep_enable_ext1_wakeup(1ULL << GPIO_NUM_39, ESP_EXT1_WAKEUP_ANY_HIGH);
+  // 3. Enable robust EXT1 wakeup on D1 (GPIO 2) LOW transition (safer on ESP32-S3 than ext0)
+  esp_sleep_enable_ext1_wakeup(1ULL << GPIO_NUM_2, ESP_EXT1_WAKEUP_ANY_LOW);
 
   Serial.println("[Power] Deep Sleep active. Goodnight.");
   Serial.flush();
@@ -445,7 +448,7 @@ void checkOtaAndResetTriggers() {
   esp_sleep_wakeup_cause_t wakeup_cause = esp_sleep_get_wakeup_cause();
   bool buttonState = (digitalRead(BUTTON_PIN) == LOW);
   
-  if (wakeup_cause == ESP_SLEEP_WAKEUP_EXT0 || buttonState) {
+  if (wakeup_cause == ESP_SLEEP_WAKEUP_EXT0 || wakeup_cause == ESP_SLEEP_WAKEUP_EXT1 || buttonState) {
     Serial.println("[Button] Boot/Wakeup triggered by Button.");
     playRandomSound();
   } else {
@@ -457,8 +460,6 @@ void checkOtaAndResetTriggers() {
 
 void setup() {
   Serial.begin(115200);
-  uint32_t start = millis();
-  while (!Serial && (millis() - start < 3000));
   
   Serial.println("\n=========================================");
   Serial.println("forestChirp Node - Active Power-Managed Firmware");
@@ -467,15 +468,13 @@ void setup() {
   // Initialize Random Seed using internal ESP entropy
   randomSeed(esp_random());
 
-  // Release deep sleep hold on Virtual GND pin so we can drive it normally
-  gpio_hold_dis(GPIO_NUM_3);
-
+  // Release deep sleep hold configurations and restore button pin to digital mode
+  gpio_hold_dis(GPIO_NUM_4); // D3 / GPIO 4 (AMP_SD_PIN)
+  rtc_gpio_deinit(GPIO_NUM_2);
+ 
   // Setup I/O Pin Modes
   pinMode(AMP_SD_PIN, OUTPUT);
   digitalWrite(AMP_SD_PIN, LOW); // Mute/sleep amplifier initially
-  
-  pinMode(VIRTUAL_GND_PIN, OUTPUT);
-  digitalWrite(VIRTUAL_GND_PIN, LOW); // Keep virtual ground LOW
   
   pinMode(LED_PIN, OUTPUT);
   digitalWrite(LED_PIN, LOW); // LED OFF initially
