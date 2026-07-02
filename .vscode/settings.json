@@ -1,0 +1,8 @@
+{
+    "chat.tools.terminal.autoApprove": {
+        "/^d:/Git_forestChirp/\\.venv/Scripts/python\\.exe -c \"import sys,platformio,ipykernel; print\\(sys\\.executable\\); print\\('platformio', platformio\\.__version__\\); print\\('ipykernel', ipykernel\\.__version__\\)\"$/": {
+            "approve": true,
+            "matchCommandLine": true
+        }
+    }
+}

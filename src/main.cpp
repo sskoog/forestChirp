@@ -11,9 +11,9 @@
 #include <Update.h>
 
 // ESP32-S3 Pin Definitions (Seeed Studio XIAO ESP32-S3 Pinout)
-#define I2S_BCLK      D8  // GPIO 7 (Silkscreen D8)
-#define I2S_LRCK      D9  // GPIO 8 (Silkscreen D9)
-#define I2S_DOUT      D10 // GPIO 9 (Silkscreen D10)
+#define I2S_BCLK      D4  // GPIO 5 (Silkscreen D4)
+#define I2S_LRCK      D5  // GPIO 6 (Silkscreen D5)
+#define I2S_DOUT      D6  // GPIO 43 (Silkscreen D6)
 #define AMP_SD_PIN    D3  // GPIO 4 (Silkscreen D3)
 
 // LED-Button Pin Definitions
@@ -38,11 +38,22 @@ public:
         cutoffFrequency = HIGH_PASS_FREQ;
         currentSampleRate = 44100; // Fallback default
         CalculateFilterCoefficients();
+        SetVolume(63); // Default to 25% volume (63)
     }
     
     void SetHighPassCutoff(float cutoffHz) {
         cutoffFrequency = cutoffHz;
         CalculateFilterCoefficients();
+    }
+
+    void SetVolume(uint8_t vol) {
+        if (vol == 0) {
+            volumeGain = 0.0f;
+        } else {
+            // Map 1..255 to -50.8 dB .. 0 dB in steps of 0.2 dB
+            float db = (vol - 255) * 0.2f;
+            volumeGain = pow(10.0f, db / 20.0f);
+        }
     }
     
     virtual bool SetRate(int hz) override {
@@ -61,10 +72,13 @@ public:
         x0_prev = x0;
         y1_prev = y0;
         
-        // Clamp output to valid 16-bit range
-        int16_t filtered = (int16_t)constrain(y0, -32768, 32767);
+        // 3. Apply software volume gain
+        float scaled = y0 * volumeGain;
         
-        // 3. Output the mixed, filtered mono sample to both channels
+        // Clamp output to valid 16-bit range
+        int16_t filtered = (int16_t)constrain(scaled, -32768, 32767);
+        
+        // 4. Output the mixed, filtered mono sample to both channels
         sample[0] = filtered;
         sample[1] = filtered;
         
@@ -75,6 +89,7 @@ private:
     float cutoffFrequency;
     int currentSampleRate;
     float alpha;
+    float volumeGain;
     
     // Previous sample variables (history) for high-pass difference equation
     float x0_prev = 0.0f;
@@ -313,15 +328,7 @@ void scanSoundFiles() {
   Serial.println(mp3Files.size());
 }
 
-void playRandomSound() {
-  if (mp3Files.empty()) {
-    Serial.println("[Playback] No MP3 files in memory!");
-    return;
-  }
-  
-  int idx = random(0, mp3Files.size());
-  String targetFile = mp3Files[idx];
-  
+void playSound(const String& targetFile, uint8_t volume = 63) {
   Serial.print("[Playback] Triggering: ");
   Serial.println(targetFile);
   
@@ -342,17 +349,30 @@ void playRandomSound() {
     return;
   }
   
+  // Set software volume gain
+  out->SetVolume(volume);
+  
   // Power on/enable the audio amplifier (pull SD high)
   digitalWrite(AMP_SD_PIN, HIGH);
   delay(15); // Wait 15ms for amplifier biasing to prevent "pop" sound
   
   playStartTime = millis();
   if (mp3->begin(fileSource, out)) {
-    Serial.println("[Playback] Running...");
+    Serial.printf("[Playback] Running at volume: %u\n", volume);
   } else {
     Serial.println("[Playback] Error: Failed to start MP3 decoder.");
     digitalWrite(AMP_SD_PIN, LOW); // Mute amplifier
   }
+}
+
+void playRandomSound() {
+  if (mp3Files.empty()) {
+    Serial.println("[Playback] No MP3 files in memory!");
+    return;
+  }
+  
+  int idx = random(0, mp3Files.size());
+  playSound(mp3Files[idx]); // Uses default volume (63 / 25%)
 }
 
 // Check if we booted up from button and handle double click reset or long press OTA

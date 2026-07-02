@@ -25,6 +25,7 @@ struct PlayEvent {
     uint8_t  target_node_id; // 0 for broadcast, 1-5 for specific node
     uint16_t sound_id;       // Maps to "0000.mp3" -> "xxxx.mp3"
     uint32_t play_time;      // Absolute RTC time (in ms or epoch) to trigger sound
+    uint8_t  audio_volume;   // Software volume gain/attenuation (0 = mute, 255 = 0dB/max, steps of 0.2dB)
 } __attribute__((packed));
 
 struct LoRaPacket {
