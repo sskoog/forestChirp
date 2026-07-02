@@ -54,6 +54,9 @@ The enclosure is constructed from various 75 mm plastic pipes to create a flexib
 - Capacitor: 1 x $0.1\text{ }\mu\text{F}$ ceramic capacitor (placed in parallel with the $220\text{ k}\Omega$ resistor to prevent ADC sampling errors).
 
 ## Hardware Architecture
+
+For detailed assembly instructions, pinout tables, and wiring advice, refer to the **[Connection Diagram & Assembly Guide](connection_diagram.md)**.
+
 The following diagram illustrates how the chosen modules connect to each other, including the specific GPIO pins on the XIAO ESP32-S3 used to control the audio, LoRa, power, button, and status LED.
 
 ```mermaid
@@ -94,10 +97,10 @@ flowchart TD
     Buck -. GND .-> ESP
     Buck -. GND .-> DAC
     
-    %% Signal Routing
-    ESP -- "GPIO 7 (D8) -> BCLK" --> DAC
-    ESP -- "GPIO 8 (D9) -> LRCK" --> DAC
-    ESP -- "GPIO 9 (D10) -> DIN" --> DAC
+    %% Signal Routing (Decoupled layout)
+    ESP -- "GPIO 5 (D4) -> BCLK" --> DAC
+    ESP -- "GPIO 6 (D5) -> LRCK" --> DAC
+    ESP -- "GPIO 43 (D6) -> DIN" --> DAC
     
     %% LoRa is pre-wired on the XIAO kit, but we show logical connection
     ESP <-->|"Internal SPI (SCK, MISO, MOSI, NSS)"| LoRa
