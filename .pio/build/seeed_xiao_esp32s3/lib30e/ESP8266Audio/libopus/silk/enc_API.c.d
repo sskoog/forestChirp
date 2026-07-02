@@ -1,2 +1,0 @@
-.pio/build/seeed_xiao_esp32s3/lib30e/ESP8266Audio/libopus/silk/enc_API.c.o: \
- .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/silk/enc_API.c

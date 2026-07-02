@@ -202,72 +202,72 @@
  C:/Users/stefa/.platformio/packages/framework-arduinoespressif32/cores/esp32/esp32-hal-spi.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/ArduinoHal.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/modules/CC1101/CC1101.h \
- d:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\typedef.h \
- d:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\module.h \
- d:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\protocols\physicallayer\physicallayer.h \
- d:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\typedef.h \
- d:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\module.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\typedef.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\module.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\protocols\physicallayer\physicallayer.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\typedef.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\module.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/modules/LLCC68/LLCC68.h \
- d:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\typedef.h \
- d:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\module.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\typedef.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\module.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/modules/LLCC68/../SX126x/SX1262.h \
- d:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\typedef.h \
- d:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\module.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\typedef.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\module.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/modules/LLCC68/../SX126x/SX126x.h \
- d:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\protocols\physicallayer\physicallayer.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\protocols\physicallayer\physicallayer.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/modules/LR11x0/LR1110.h \
- d:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\typedef.h \
- d:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\module.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\typedef.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\module.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/modules/LR11x0/LR11x0.h \
- d:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\protocols\physicallayer\physicallayer.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\protocols\physicallayer\physicallayer.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/modules/LR11x0/LR1120.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/modules/LR11x0/LR1121.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/modules/LR11x0/LR1120.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/modules/nRF24/nRF24.h \
- d:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\module.h \
- d:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\typedef.h \
- d:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\protocols\physicallayer\physicallayer.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\module.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\typedef.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\protocols\physicallayer\physicallayer.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/modules/RF69/RF69.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/modules/RF69/../../TypeDef.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/modules/RF69/../../Module.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/modules/RF69/../../protocols/PhysicalLayer/PhysicalLayer.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/modules/RFM2x/RFM22.h \
- d:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\typedef.h \
- d:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\module.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\typedef.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\module.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/modules/RFM2x/../Si443x/Si443x.h \
- d:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\typedef.h \
- d:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\module.h \
- d:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\protocols\physicallayer\physicallayer.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\typedef.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\module.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\protocols\physicallayer\physicallayer.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/modules/RFM2x/../Si443x/Si4432.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/modules/RFM2x/../Si443x/Si443x.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/modules/RFM2x/RFM23.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/modules/RFM2x/../Si443x/Si4431.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/modules/RFM2x/../Si443x/Si4432.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/modules/Si443x/Si4430.h \
- d:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\typedef.h \
- d:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\module.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\typedef.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\module.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/modules/Si443x/Si4432.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/modules/Si443x/Si4431.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/modules/Si443x/Si4432.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/modules/SX123x/SX1231.h \
- d:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\typedef.h \
- d:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\module.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\typedef.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\module.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/modules/SX123x/../RF69/RF69.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/modules/SX123x/SX1233.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/modules/SX123x/SX1231.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/modules/SX126x/SX1261.h \
- d:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\typedef.h \
- d:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\module.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\typedef.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\module.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/modules/SX126x/SX126x.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/modules/SX126x/SX1262.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/modules/SX126x/SX1262.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/modules/SX126x/SX1268.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/modules/SX126x/STM32WLx.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/modules/SX127x/SX1272.h \
- d:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\typedef.h \
- d:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\module.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\typedef.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\module.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/modules/SX127x/SX127x.h \
- d:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\protocols\physicallayer\physicallayer.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\protocols\physicallayer\physicallayer.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/modules/SX127x/SX1273.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/modules/SX127x/SX1272.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/modules/SX127x/SX1276.h \
@@ -276,81 +276,81 @@
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/modules/SX127x/SX1278.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/modules/SX127x/SX1279.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/modules/SX128x/SX1280.h \
- d:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\typedef.h \
- d:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\module.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\typedef.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\module.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/modules/SX128x/SX128x.h \
- d:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\protocols\physicallayer\physicallayer.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\protocols\physicallayer\physicallayer.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/modules/SX128x/SX1281.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/modules/SX128x/SX1281.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/modules/SX128x/SX1282.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/modules/SX128x/SX1280.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/protocols/PhysicalLayer/PhysicalLayer.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/protocols/AFSK/AFSK.h \
- d:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\typedef.h \
- d:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\module.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\typedef.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\module.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/protocols/AFSK/../PhysicalLayer/PhysicalLayer.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/protocols/AX25/AX25.h \
- d:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\typedef.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\typedef.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/protocols/AX25/../PhysicalLayer/PhysicalLayer.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/protocols/AX25/../AFSK/AFSK.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/protocols/AX25/../BellModem/BellModem.h \
- d:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\typedef.h \
- d:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\module.h \
- d:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\arduinohal.h \
- d:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\TypeDef.h \
- d:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\protocols\physicallayer\physicallayer.h \
- d:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\protocols\afsk\afsk.h \
- d:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\protocols\print\print.h \
- d:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\protocols\print\ITA2String.h \
- d:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\typedef.h \
- d:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\protocols\print\ita2string.h \
- d:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\utils\crc.h \
- d:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\typedef.h \
- d:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\module.h \
- d:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\arduinohal.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\typedef.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\module.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\arduinohal.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\TypeDef.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\protocols\physicallayer\physicallayer.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\protocols\afsk\afsk.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\protocols\print\print.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\protocols\print\ITA2String.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\typedef.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\protocols\print\ita2string.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\utils\crc.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\typedef.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\module.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\arduinohal.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/protocols/Hellschreiber/Hellschreiber.h \
- d:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\typedef.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\typedef.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/protocols/Hellschreiber/../PhysicalLayer/PhysicalLayer.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/protocols/Hellschreiber/../AFSK/AFSK.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/protocols/Hellschreiber/../Print/Print.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/protocols/Morse/Morse.h \
- d:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\typedef.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\typedef.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/protocols/Morse/../PhysicalLayer/PhysicalLayer.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/protocols/Morse/../AFSK/AFSK.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/protocols/Morse/../Print/Print.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/protocols/Pager/Pager.h \
- d:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\typedef.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\typedef.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/protocols/Pager/../PhysicalLayer/PhysicalLayer.h \
- d:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\utils\fec.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\utils\fec.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/protocols/RTTY/RTTY.h \
- d:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\typedef.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\typedef.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/protocols/RTTY/../PhysicalLayer/PhysicalLayer.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/protocols/RTTY/../AFSK/AFSK.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/protocols/RTTY/../Print/Print.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/protocols/RTTY/../Print/ITA2String.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/protocols/SSTV/SSTV.h \
- d:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\typedef.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\typedef.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/protocols/SSTV/../PhysicalLayer/PhysicalLayer.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/protocols/SSTV/../AFSK/AFSK.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/protocols/FSK4/FSK4.h \
- d:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\typedef.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\typedef.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/protocols/FSK4/../PhysicalLayer/PhysicalLayer.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/protocols/FSK4/../AFSK/AFSK.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/protocols/APRS/APRS.h \
- d:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\typedef.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\typedef.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/protocols/APRS/../PhysicalLayer/PhysicalLayer.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/protocols/APRS/../AX25/AX25.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/protocols/ExternalRadio/ExternalRadio.h \
- d:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\typedef.h \
- d:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\module.h \
- d:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\arduinohal.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\typedef.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\module.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\arduinohal.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/protocols/ExternalRadio/../PhysicalLayer/PhysicalLayer.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/protocols/Print/Print.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/protocols/BellModem/BellModem.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/protocols/LoRaWAN/LoRaWAN.h \
- d:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\typedef.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\typedef.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/protocols/LoRaWAN/../PhysicalLayer/PhysicalLayer.h \
- d:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\utils\cryptography.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\utils\cryptography.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/utils/CRC.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/utils/Cryptography.h \
  include/forest_protocol.h \

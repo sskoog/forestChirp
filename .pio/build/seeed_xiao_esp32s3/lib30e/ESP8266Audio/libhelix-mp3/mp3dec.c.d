@@ -1,5 +1,0 @@
-.pio/build/seeed_xiao_esp32s3/lib30e/ESP8266Audio/libhelix-mp3/mp3dec.c.o: \
- .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libhelix-mp3/mp3dec.c \
- .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libhelix-mp3/mp3common.h \
- .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libhelix-mp3/mp3dec.h \
- .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libhelix-mp3/statname.h

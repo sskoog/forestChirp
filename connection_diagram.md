@@ -27,17 +27,17 @@ This dedicated bus routing provides two major benefits:
 | :--- | :--- | :--- | :--- |
 | **D0** | GPIO 1 | Battery ADC Input | Resistor Divider Midpoint ($R_1$ / $R_2$) & Capacitor $C_1$ |
 | **D1** | GPIO 2 | Push Button Input | Push Button Switch (Terminal 1) |
-| **D2** | GPIO 3 | Status LED Output | Push Button LED Anode (+) via $R_{LED}$ resistor |
+| **D2** | GPIO 3 | Virtual GND | Push Button Switch (Terminal 2) (Software GND) |
 | **D3** | GPIO 4 | Amplifier Shutdown (`SD`) | TPA3118 Amp `SD` (or `MUTE` / `EN`) |
 | **D4** | GPIO 5 | I2S BCLK | PCM5102A DAC **BCK** |
 | **D5** | GPIO 6 | I2S LRCK | PCM5102A DAC **LCK** |
 | **D6** | GPIO 43 | I2S DOUT | PCM5102A DAC **DIN** |
-| **D7** | GPIO 44 | Unused | *Disconnected (Available for expansion)* |
+| **D7** | GPIO 44 | Status LED Output | Push Button LED Anode (+) via $R_{LED}$ resistor |
 | **D8** | GPIO 7 | LoRa SPI SCK | *Leave header pin empty* (routed internally via B2B) |
 | **D9** | GPIO 8 | LoRa SPI MISO | *Leave header pin empty* (routed internally via B2B) |
 | **D10** | GPIO 9 | LoRa SPI MOSI | *Leave header pin empty* (routed internally via B2B) |
 | **5V** | — | 5V Power Output/Input | DC-DC Buck Converter **Vout+** & DAC **VCC** |
-| **GND** | — | System Ground | Common Ground Rail (Buck Vout-, DAC GND, Amp GND, Button GND, LED Cathode, Battery Divider $R_2$) |
+| **GND** | — | System Ground | Common Ground Rail (Buck Vout-, DAC GND, Amp GND, LED Cathode, Battery Divider $R_2$) |
 
 ---
 
@@ -129,17 +129,17 @@ Since the battery voltage exceeds the ESP32-S3's ADC limit (max ~3.1V under the 
 > The $0.1\text{ }\mu\text{F}$ capacitor is essential. Because $R_1$ is very large (1M Ohm), the high input impedance of the ADC sample-and-hold circuit would otherwise cause reading errors. The capacitor acts as a charge reservoir to ensure stable analog readings.
 
 ### D. Push Button & Status LED
-The push button with a built-in status LED provides manual playback triggers and visual battery status checks.
+The push button with a built-in status LED provides manual playback triggers and visual battery status checks. Using a software-driven virtual ground for the button allows a solderless, splice-free assembly.
 
 *   **Button Switch Contacts:**
-    *   Terminal 1 -> **D1** of XIAO (configured as `INPUT_PULLUP` in code; pressing pulls it to GND)
-    *   Terminal 2 -> **GND**
+    *   Terminal 1 -> **D1** of XIAO (configured as `INPUT_PULLUP` in code)
+    *   Terminal 2 -> **D2** of XIAO (configured as a Virtual GND output **LOW** in code, held during deep sleep)
 *   **Status LED Contacts:**
-    *   Anode (+) -> **D2** of XIAO **through a 220–330 Ohm current-limiting resistor**.
-    *   Cathode (-) -> **GND**
+    *   Anode (+) -> **D7** of XIAO **through a 220–330 Ohm current-limiting resistor**.
+    *   Cathode (-) -> **GND** (System Ground)
 
 > [!WARNING]
-> Do not connect the LED anode directly to D2 without a resistor unless the button datasheet explicitly specifies a built-in resistor for 3.3V operation. Running a bare LED directly from a GPIO pin can burn out both the LED and the ESP32-S3 pin.
+> Do not connect the LED anode directly to D7 without a resistor unless the button datasheet explicitly specifies a built-in resistor for 3.3V operation. Running a bare LED directly from a GPIO pin can burn out both the LED and the ESP32-S3 pin.
 
 ---
 
@@ -208,7 +208,8 @@ graph TD
     
     %% UI Signals
     XIAO -- "D1 (GPIO 2)" --> Btn
-    XIAO -- "D2 (GPIO 3) -> Resistor" --> LED
+    XIAO -- "D2 (GPIO 3) - Virtual GND" --> Btn
+    XIAO -- "D7 (GPIO 44) -> Resistor" --> LED
     
     %% Common GNDs
     Batt -.-> GND
@@ -216,7 +217,6 @@ graph TD
     XIAO -.-> GND
     DAC -.-> GND
     Amp -.-> GND
-    Btn -.-> GND
     LED -.-> GND
     
     class Batt,Buck power;

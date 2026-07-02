@@ -17,9 +17,10 @@
 #define AMP_SD_PIN    D3  // GPIO 4 (Silkscreen D3)
 
 // LED-Button Pin Definitions
-#define BUTTON_PIN    D1  // GPIO 2 (Silkscreen D1) - Active-LOW (Internal pull-up)
-#define LED_PIN       D2  // GPIO 3 (Silkscreen D2) - Active-HIGH Status LED
-#define BATTERY_ADC_PIN D0 // GPIO 1 (Silkscreen D0) - Analog input for battery voltage divider
+#define BUTTON_PIN      D1  // GPIO 2 (Silkscreen D1) - Active-LOW (Internal pull-up)
+#define LED_PIN         D7  // GPIO 44 (Silkscreen D7) - Active-HIGH Status LED
+#define VIRTUAL_GND_PIN D2  // GPIO 3 (Silkscreen D2) - Virtual Ground for Push Button
+#define BATTERY_ADC_PIN D0  // GPIO 1 (Silkscreen D0) - Analog input for battery voltage divider
 
 // Configuration Parameters
 #define HIGH_PASS_FREQ  150.0f  // Configurable digital high-pass filter cutoff in Hz
@@ -279,6 +280,11 @@ void goToSleep() {
   // Turn off Status LED
   digitalWrite(LED_PIN, LOW);
   
+  // Keep Virtual Ground LOW and hold its state during deep sleep
+  digitalWrite(VIRTUAL_GND_PIN, LOW);
+  gpio_hold_en(GPIO_NUM_3);
+  gpio_deep_sleep_hold_en();
+  
   // Put LoRa module to sleep
   radio.sleep();
 
@@ -359,6 +365,7 @@ void playSound(const String& targetFile, uint8_t volume = 63) {
   playStartTime = millis();
   if (mp3->begin(fileSource, out)) {
     Serial.printf("[Playback] Running at volume: %u\n", volume);
+    digitalWrite(LED_PIN, HIGH); // Turn Status LED ON during playback
   } else {
     Serial.println("[Playback] Error: Failed to start MP3 decoder.");
     digitalWrite(AMP_SD_PIN, LOW); // Mute amplifier
@@ -375,105 +382,72 @@ void playRandomSound() {
   playSound(mp3Files[idx]); // Uses default volume (63 / 25%)
 }
 
-// Check if we booted up from button and handle double click reset or long press OTA
-void checkOtaAndResetTriggers() {
-  esp_sleep_wakeup_cause_t wakeup_cause = esp_sleep_get_wakeup_cause();
+// Non-blocking button tracking state
+uint32_t buttonPressTime = 0;
+bool buttonLastState = HIGH;
+uint32_t lastClickTime = 0;
+int buttonClickCount = 0;
+bool buttonHeldChecked = false;
+
+void handleButton() {
+  bool buttonState = digitalRead(BUTTON_PIN);
   
-  // Read initial state of the button
-  bool buttonState = (digitalRead(BUTTON_PIN) == LOW);
-  
-  if (wakeup_cause == ESP_SLEEP_WAKEUP_EXT0 || buttonState) {
-    Serial.println("[Button] Wakeup/Boot button press detected. Checking hold time...");
+  // Detect press (falling edge)
+  if (buttonState == LOW && buttonLastState == HIGH) {
+    buttonPressTime = millis();
+    buttonHeldChecked = false;
     
-    // Light LED solid to show we are evaluating button
-    digitalWrite(LED_PIN, HIGH);
+    Serial.println("[Button] Press detected! Interrupting and playing new sound...");
+    playRandomSound();
     
-    uint32_t pressStart = millis();
-    bool isHeld = true;
-    
-    while (millis() - pressStart < 3000) {
-      if (digitalRead(BUTTON_PIN) == HIGH) {
-        isHeld = false;
-        break;
-      }
-      delay(30);
+    if (millis() - lastClickTime > 1500) {
+      buttonClickCount = 1;
+    } else {
+      buttonClickCount++;
     }
-    
-    if (isHeld) {
-      Serial.println("[Button] Long press (3s+) detected! Triggering OTA Mode.");
+    lastClickTime = millis();
+  }
+  
+  // Detect long press (held down for 3 seconds)
+  if (buttonState == LOW && !buttonHeldChecked) {
+    if (millis() - buttonPressTime >= 3000) {
+      Serial.println("[Button] Long press detected! Entering OTA Mode.");
+      buttonHeldChecked = true;
       // Flash LED rapidly to confirm transition
       for (int i = 0; i < 8; i++) {
-        digitalWrite(LED_PIN, !digitalRead(LED_PIN));
+        digitalWrite(LED_PIN, HIGH);
+        delay(80);
+        digitalWrite(LED_PIN, LOW);
         delay(80);
       }
       enterOTAMode();
-    } else {
-      // Short press: Read battery voltage and display status through LED
-      Serial.println("[Button] Short press detected. Reading battery voltage...");
-      float volts = readBatteryVoltage();
-      
-      if (volts >= 11.4f) {
-        // Battery Healthy (>3.8V/cell): 3 slow blinks
-        Serial.println("[Status] Battery healthy. Blinking 3 times.");
-        for (int i = 0; i < 3; i++) {
-          digitalWrite(LED_PIN, HIGH);
-          delay(200);
-          digitalWrite(LED_PIN, LOW);
-          delay(200);
-        }
-      } else if (volts >= 10.5f) {
-        // Battery Warning (3.5V - 3.8V/cell): 2 medium blinks
-        Serial.println("[Status] Battery moderate. Blinking 2 times.");
-        for (int i = 0; i < 2; i++) {
-          digitalWrite(LED_PIN, HIGH);
-          delay(150);
-          digitalWrite(LED_PIN, LOW);
-          delay(150);
-        }
-      } else {
-        // Battery Critical (<3.5V/cell): 10 rapid flashes
-        Serial.println("[Status] Battery CRITICAL! Rapid flashing warning...");
-        for (int i = 0; i < 10; i++) {
-          digitalWrite(LED_PIN, HIGH);
-          delay(80);
-          digitalWrite(LED_PIN, LOW);
-          delay(80);
-        }
-      }
-      
-      // Check if button is pressed rapidly 3 times for a Soft-Reset
-      uint32_t trackingStart = millis();
-      int clickCount = 1;
-      bool lastState = HIGH;
-      
-      while (millis() - trackingStart < 1500) {
-        bool curState = digitalRead(BUTTON_PIN);
-        if (curState == LOW && lastState == HIGH) {
-          clickCount++;
-          // Blink LED on each registration click
-          digitalWrite(LED_PIN, HIGH);
-          delay(40);
-          digitalWrite(LED_PIN, LOW);
-          Serial.printf("[Button] Rapid click #%d registered\n", clickCount);
-        }
-        lastState = curState;
-        delay(20);
-      }
-      
-      if (clickCount >= 3) {
-        Serial.println("[Button] Rapid triple-click! Resetting ESP32...");
-        for (int i = 0; i < 6; i++) {
-          digitalWrite(LED_PIN, HIGH);
-          delay(50);
-          digitalWrite(LED_PIN, LOW);
-          delay(50);
-        }
-        ESP.restart();
-      } else {
-        // Trigger manual audio playback and then deep sleep when done
-        playRandomSound();
-      }
     }
+  }
+  
+  // Detect triple-click reset
+  if (buttonClickCount >= 3) {
+    Serial.println("[Button] Triple-click detected! Resetting ESP32...");
+    buttonClickCount = 0;
+    for (int i = 0; i < 6; i++) {
+      digitalWrite(LED_PIN, HIGH);
+      delay(50);
+      digitalWrite(LED_PIN, LOW);
+      delay(50);
+    }
+    ESP.restart();
+  }
+  
+  buttonLastState = buttonState;
+}
+
+// Check if we booted up from button
+void checkOtaAndResetTriggers() {
+  esp_sleep_wakeup_cause_t wakeup_cause = esp_sleep_get_wakeup_cause();
+  bool buttonState = (digitalRead(BUTTON_PIN) == LOW);
+  
+  if (wakeup_cause == ESP_SLEEP_WAKEUP_EXT0 || buttonState) {
+    Serial.println("[Button] Boot/Wakeup triggered by Button.");
+    playRandomSound();
   } else {
     // Woken up by Timer: Play a random sound, then go to sleep
     Serial.println("[System] Timer wakeup. Triggering playback...");
@@ -493,14 +467,24 @@ void setup() {
   // Initialize Random Seed using internal ESP entropy
   randomSeed(esp_random());
 
+  // Release deep sleep hold on Virtual GND pin so we can drive it normally
+  gpio_hold_dis(GPIO_NUM_3);
+
   // Setup I/O Pin Modes
   pinMode(AMP_SD_PIN, OUTPUT);
   digitalWrite(AMP_SD_PIN, LOW); // Mute/sleep amplifier initially
+  
+  pinMode(VIRTUAL_GND_PIN, OUTPUT);
+  digitalWrite(VIRTUAL_GND_PIN, LOW); // Keep virtual ground LOW
   
   pinMode(LED_PIN, OUTPUT);
   digitalWrite(LED_PIN, LOW); // LED OFF initially
   
   pinMode(BUTTON_PIN, INPUT_PULLUP);
+  buttonLastState = digitalRead(BUTTON_PIN);
+  if (buttonLastState == LOW) {
+    buttonPressTime = millis();
+  }
 
   // Mount LittleFS filesystem
   Serial.print("[LittleFS] Mounting... ");
@@ -554,11 +538,15 @@ void loop() {
     return;
   }
 
+  // Poll button state
+  handleButton();
+
   // Feed the MP3 decoder if running
   if (mp3 && mp3->isRunning()) {
     if (!mp3->loop()) {
       mp3->stop();
       digitalWrite(AMP_SD_PIN, LOW); // Mute amplifier when done
+      digitalWrite(LED_PIN, LOW);    // Turn Status LED OFF when done
       Serial.print("[Playback] Finished playing. Duration: ");
       Serial.print(millis() - playStartTime);
       Serial.println(" ms");

@@ -1,0 +1,36 @@
+.pio/build/seeed_xiao_esp32s3/liba16/ESP8266Audio/libopus/silk/fixed/burg_modified_FIX.c.o: \
+ .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/silk/fixed/burg_modified_FIX.c \
+ .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/silk/fixed/../../config.h \
+ .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/silk/fixed/../SigProc_FIX.h \
+ .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/silk/fixed/../typedef.h \
+ .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/silk/fixed/../../opus_types.h \
+ .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/silk/fixed/../../opus_defines.h \
+ .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/silk/fixed/../../opus_types.h \
+ .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/silk/fixed/../resampler_structs.h \
+ .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/silk/fixed/../macros.h \
+ .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/silk/fixed/../../config.h \
+ .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/silk/fixed/../../celt/arch.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\esp8266audio\src\libopus\opus_types.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\esp8266audio\src\libopus\opus_defines.h \
+ .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/silk/fixed/../../celt/fixed_generic.h \
+ .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/silk/fixed/../../celt/ecintrin.h \
+ .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/silk/fixed/../../celt/arch.h \
+ .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/silk/fixed/../../celt/cpu_support.h \
+ .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/silk/fixed/../Inlines.h \
+ .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/silk/fixed/../MacroCount.h \
+ .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/silk/fixed/../MacroDebug.h \
+ .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/silk/fixed/../define.h \
+ .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/silk/fixed/../errors.h \
+ .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/silk/fixed/../tuning_parameters.h \
+ .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/silk/fixed/../../celt/pitch.h \
+ .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/silk/fixed/../../celt/modes.h \
+ .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/silk/fixed/../../celt/celt.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\esp8266audio\src\libopus\opus_custom.h \
+ c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\esp8266audio\src\libopus\opus_defines.h \
+ .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/silk/fixed/../../celt/entenc.h \
+ .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/silk/fixed/../../celt/entcode.h \
+ .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/silk/fixed/../../celt/ecintrin.h \
+ .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/silk/fixed/../../celt/entdec.h \
+ .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/silk/fixed/../../celt/mdct.h \
+ .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/silk/fixed/../../celt/kiss_fft.h \
+ .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/silk/fixed/../../celt/cpu_support.h
