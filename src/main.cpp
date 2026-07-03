@@ -17,10 +17,8 @@
 #define I2S_DOUT      D6  // GPIO 43 (Silkscreen D6)
 #define AMP_SD_PIN    D3  // GPIO 4 (Silkscreen D3) - Active-HIGH to enable TPA3118 Amp. Held LOW during deep sleep to prevent noise. (Note: Amp requires min 7.5V VCC)
 
-// LED-Button Pin Definitions
-#define BUTTON_PIN      D1  // GPIO 2 (Silkscreen D1) - Active-LOW (Internal pull-up)
+#define BUTTON_PIN      D2  // GPIO 3 (Silkscreen D2) - Active-LOW Button Input (connected to physical GND)
 #define LED_PIN         D7  // GPIO 44 (Silkscreen D7) - Active-HIGH Status LED
-// #define VIRTUAL_GND_PIN D2  // GPIO 3 (Silkscreen D2) - (Disabled: Button now wired to proper physical GND)
 #define BATTERY_ADC_PIN D0  // GPIO 1 (Silkscreen D0) - Analog input for battery voltage divider
 
 // Configuration Parameters
@@ -291,14 +289,14 @@ void goToSleep() {
   // 1. Enable Sleep Timer wakeup
   esp_sleep_enable_timer_wakeup(PLAY_INTERVAL * 1000ULL);
   
-  // 2. Configure RTC pull-up on Button pin (GPIO 2 / D1) manually (required for ext1 wakeup)
-  rtc_gpio_init(GPIO_NUM_2);
-  rtc_gpio_set_direction(GPIO_NUM_2, RTC_GPIO_MODE_INPUT_ONLY);
-  rtc_gpio_pullup_en(GPIO_NUM_2);
-  rtc_gpio_pulldown_dis(GPIO_NUM_2);
+  // 2. Configure RTC pull-up on Button pin (GPIO 3 / D2) manually (required for ext1 wakeup)
+  rtc_gpio_init(GPIO_NUM_3);
+  rtc_gpio_set_direction(GPIO_NUM_3, RTC_GPIO_MODE_INPUT_ONLY);
+  rtc_gpio_pullup_en(GPIO_NUM_3);
+  rtc_gpio_pulldown_dis(GPIO_NUM_3);
   
-  // 3. Enable robust EXT1 wakeup on D1 (GPIO 2) LOW transition (safer on ESP32-S3 than ext0)
-  esp_sleep_enable_ext1_wakeup(1ULL << GPIO_NUM_2, ESP_EXT1_WAKEUP_ANY_LOW);
+  // 3. Enable robust EXT1 wakeup on D2 (GPIO 3) LOW transition (safer on ESP32-S3 than ext0)
+  esp_sleep_enable_ext1_wakeup(1ULL << GPIO_NUM_3, ESP_EXT1_WAKEUP_ANY_LOW);
 
   Serial.println("[Power] Deep Sleep active. Goodnight.");
   Serial.flush();
@@ -470,7 +468,7 @@ void setup() {
 
   // Release deep sleep hold configurations and restore button pin to digital mode
   gpio_hold_dis(GPIO_NUM_4); // D3 / GPIO 4 (AMP_SD_PIN)
-  rtc_gpio_deinit(GPIO_NUM_2);
+  rtc_gpio_deinit(GPIO_NUM_3);
  
   // Setup I/O Pin Modes
   pinMode(AMP_SD_PIN, OUTPUT);
