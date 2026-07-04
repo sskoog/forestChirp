@@ -377,8 +377,8 @@ void playSound(const String& targetFile, uint8_t volume = 63) {
     Serial.printf("[Playback] Running at volume: %u\n", volume);
     digitalWrite(LED_PIN, HIGH); // Turn Status LED ON during playback
     
-    // Wait for I2S clocks to stabilize and the DAC analog output bias to settle silently (100ms)
-    delay(100);
+    // Wait for I2S clocks to stabilize and the DAC analog output bias to settle silently (10ms)
+    delay(10);
     
     // Enable the audio amplifier
     digitalWrite(AMP_SD_PIN, HIGH);
@@ -598,7 +598,8 @@ void loop() {
   if (mp3 && mp3->isRunning()) {
     if (!mp3->loop()) {
       mp3->stop();                   // Stop the MP3 decoder and I2S clocks first (DAC enters silent window)
-      digitalWrite(AMP_SD_PIN, LOW); // Immediately mute/shutdown the amplifier
+      delay(250);                    // Wait 250ms during the DAC's silent window
+      digitalWrite(AMP_SD_PIN, LOW); // Mute/shutdown the amplifier
       digitalWrite(LED_PIN, LOW);    // Turn Status LED OFF when done
       Serial.print("[Playback] Finished playing. Duration: ");
       Serial.print(millis() - playStartTime);
