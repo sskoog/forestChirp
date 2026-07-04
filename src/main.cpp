@@ -11,6 +11,8 @@
 #include <Update.h>
 #include <driver/rtc_io.h>
 
+#define DEBUG_NO_SLEEP 0 // Set to 1 to disable deep sleep and enable active serial debugging
+
 // ESP32-S3 Pin Definitions (Seeed Studio XIAO ESP32-S3 Pinout)
 #define I2S_BCLK      D4  // GPIO 5 (Silkscreen D4)
 #define I2S_LRCK      D7  // GPIO 44 (Silkscreen D7) - Relocated to avoid conflict on D5
@@ -299,9 +301,20 @@ void goToSleep() {
   // 3. Enable robust EXT1 wakeup on D2 (GPIO 3) LOW transition (safer on ESP32-S3 than ext0)
   esp_sleep_enable_ext1_wakeup(1ULL << GPIO_NUM_3, ESP_EXT1_WAKEUP_ANY_LOW);
 
-  Serial.println("[Power] Deep Sleep active. Goodnight.");
+  // Print pin states right before sleep
+  Serial.println("Pin States right before sleep (1=HIGH, 0=LOW):");
+  Serial.print("  D0 (GPIO 1 / Battery Monitor): "); Serial.println(digitalRead(D0));
+  Serial.print("  D1 (GPIO 2 / LORA_BUSY):       "); Serial.println(digitalRead(D1));
+  Serial.print("  D2 (GPIO 3 / BUTTON_PIN):      "); Serial.println(digitalRead(BUTTON_PIN));
+  Serial.print("  D3 (GPIO 4 / AMP_SD_PIN):      "); Serial.println(digitalRead(AMP_SD_PIN));
+  Serial.print("  D4 (GPIO 5 / I2S_BCLK):        "); Serial.println(digitalRead(D4));
+  Serial.print("  D5 (GPIO 6 / LED_PIN):         "); Serial.println(digitalRead(LED_PIN));
+  Serial.print("  D6 (GPIO 43 / I2S_DOUT):       "); Serial.println(digitalRead(D6));
+  Serial.print("  D7 (GPIO 44 / I2S_LRCK):       "); Serial.println(digitalRead(D7));
+  
+  Serial.println("[Power] Deep Sleep active. Goodnight. Waiting 5s before shutting down USB...");
   Serial.flush();
-  delay(10);
+  delay(5000); // 5-second delay so logs can flash to Serial Monitor
   
   esp_deep_sleep_start();
 }
@@ -442,9 +455,40 @@ void handleButton() {
   buttonLastState = buttonState;
 }
 
-// Check if we booted up from button
 void checkOtaAndResetTriggers() {
   esp_sleep_wakeup_cause_t wakeup_cause = esp_sleep_get_wakeup_cause();
+  
+  // Wait a moment for serial connection to stabilize
+  delay(500);
+  
+  Serial.println("\n--- [DIAGNOSTIC BOOT REPORT] ---");
+  Serial.print("Wakeup Cause: ");
+  switch (wakeup_cause) {
+    case ESP_SLEEP_WAKEUP_UNDEFINED: Serial.println("UNDEFINED (Power-on Reset / Crash)"); break;
+    case ESP_SLEEP_WAKEUP_ALL: Serial.println("ALL"); break;
+    case ESP_SLEEP_WAKEUP_EXT0: Serial.println("EXT0"); break;
+    case ESP_SLEEP_WAKEUP_EXT1: Serial.println("EXT1 (Button Wakeup)"); break;
+    case ESP_SLEEP_WAKEUP_TIMER: Serial.println("TIMER (60s Sleep)"); break;
+    case ESP_SLEEP_WAKEUP_TOUCHPAD: Serial.println("TOUCHPAD"); break;
+    case ESP_SLEEP_WAKEUP_ULP: Serial.println("ULP"); break;
+    case ESP_SLEEP_WAKEUP_GPIO: Serial.println("GPIO"); break;
+    case ESP_SLEEP_WAKEUP_UART: Serial.println("UART"); break;
+    default: Serial.println(wakeup_cause); break;
+  }
+  
+  // Print exact pin logic states
+  Serial.println("Pin States (HIGH=1, LOW=0):");
+  Serial.print("  D0 (GPIO 1 / Battery Monitor): "); Serial.println(digitalRead(D0));
+  Serial.print("  D1 (GPIO 2 / LORA_BUSY):       "); Serial.println(digitalRead(D1));
+  Serial.print("  D2 (GPIO 3 / BUTTON_PIN):      "); Serial.println(digitalRead(BUTTON_PIN));
+  Serial.print("  D3 (GPIO 4 / AMP_SD_PIN):      "); Serial.println(digitalRead(AMP_SD_PIN));
+  Serial.print("  D4 (GPIO 5 / I2S_BCLK):        "); Serial.println(digitalRead(D4));
+  Serial.print("  D5 (GPIO 6 / LED_PIN):         "); Serial.println(digitalRead(LED_PIN));
+  Serial.print("  D6 (GPIO 43 / I2S_DOUT):       "); Serial.println(digitalRead(D6));
+  Serial.print("  D7 (GPIO 44 / I2S_LRCK):       "); Serial.println(digitalRead(D7));
+  Serial.println("--------------------------------\n");
+  Serial.flush();
+  
   bool buttonState = (digitalRead(BUTTON_PIN) == LOW);
   
   if (wakeup_cause == ESP_SLEEP_WAKEUP_EXT0 || wakeup_cause == ESP_SLEEP_WAKEUP_EXT1 || buttonState) {
@@ -549,11 +593,25 @@ void loop() {
       Serial.print(millis() - playStartTime);
       Serial.println(" ms");
       
+#if DEBUG_NO_SLEEP
+      Serial.println("[Debug] Playback finished. Staying awake (sleep disabled).");
+#else
       // Audio is complete, go back to deep sleep
       goToSleep();
+#endif
     }
   } else {
+#if DEBUG_NO_SLEEP
+    // Just print the button state every 1 second and don't sleep
+    static unsigned long lastDebugPrint = 0;
+    if (millis() - lastDebugPrint > 1000) {
+      lastDebugPrint = millis();
+      Serial.print("[Debug] Alive. BUTTON_PIN (D2) state: ");
+      Serial.println(digitalRead(BUTTON_PIN) == LOW ? "LOW (Pressed)" : "HIGH (Released)");
+    }
+#else
     // If not running and not in OTA mode, we should go back to sleep immediately
     goToSleep();
+#endif
   }
 }
