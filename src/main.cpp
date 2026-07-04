@@ -27,9 +27,9 @@
 #define OTA_TIMEOUT     900000  // OTA mode inactive timeout (15 minutes in ms)
 
 // Battery Divider Constants
-#define BATTERY_R1      1000000.0f  // 1M Ohm high-side resistor
-#define BATTERY_R2      220000.0f   // 220k Ohm low-side resistor
-#define BATTERY_DIVIDER_RATIO ((BATTERY_R1 + BATTERY_R2) / BATTERY_R2) // 5.545 ratio
+#define BATTERY_R1      330000.0f   // 330k Ohm high-side resistor
+#define BATTERY_R2      100000.0f   // 100k Ohm low-side resistor
+#define BATTERY_DIVIDER_RATIO ((BATTERY_R1 + BATTERY_R2) / BATTERY_R2) // 4.30 ratio
 
 // Custom Audio Output Class for Downmixing and Digital High-Pass Filtering
 class FilteredAudioOutputI2S : public AudioOutputI2S {

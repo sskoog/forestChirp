@@ -120,11 +120,11 @@ This module amplifies the mono analog signal to drive the Visaton speaker.
 *   **OUT+** / **OUT-** -> Connect directly to the **Visaton FR 8 WP Speaker** terminals.
 
 ### C. Battery Voltage Divider
-Since the battery voltage exceeds the ESP32-S3's ADC limit (max ~3.1V under the code's 11dB attenuation setting), a high-impedance divider scales the voltage by a factor of $\approx 5.545$.
+Since the battery voltage exceeds the ESP32-S3's ADC limit (max ~3.1V under the code's 11dB attenuation setting), a high-impedance divider scales the voltage by a factor of $\approx 4.30$.
 
-1.  Connect one end of a **1M Ohm resistor ($R_1$)** to the **+12V Battery Rail**.
+1.  Connect one end of a **330k Ohm resistor ($R_1$)** to the **+12V Battery Rail**.
 2.  Connect the other end of $R_1$ to **D0** on the XIAO.
-3.  Connect one end of a **220k Ohm resistor ($R_2$)** to **D0** on the XIAO.
+3.  Connect one end of a **100k Ohm resistor ($R_2$)** to **D0** on the XIAO.
 4.  Connect the other end of $R_2$ to **GND**.
 5.  Connect a **0.1 uF ceramic capacitor ($C_1$)** in parallel with $R_2$ (one lead to **D0**, one lead to **GND**).
 
