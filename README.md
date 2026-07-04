@@ -117,8 +117,8 @@ flowchart TD
     Divider -- "Scale Factor 1/4.30 -> GPIO 1 (D0)" --> ESP
     
     %% User Interface Connections
-    Button -- "Button Press -> GPIO 6 (D5)" --> ESP
-    ESP -- "LED Drive -> GPIO 3 (D2)" --> LED
+    Button -- "Button Press -> GPIO 3 (D2)" --> ESP
+    ESP -- "LED Drive -> GPIO 6 (D5)" --> LED
 
     classDef power fill:#f9d0c4,stroke:#333,stroke-width:2px;
     classDef logic fill:#d4e6f1,stroke:#333,stroke-width:2px;

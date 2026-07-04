@@ -27,10 +27,10 @@ This dedicated bus routing provides two major benefits:
 | :--- | :--- | :--- | :--- |
 | **D0** | GPIO 1 | Battery ADC Input | Resistor Divider Midpoint ($R_1$ / $R_2$) & Capacitor $C_1$ |
 | **D1** | GPIO 2 | Unused | *Leave header pin empty* |
-| **D2** | GPIO 3 | Status LED Output | Push Button LED Anode (+) via $R_{LED}$ resistor |
+| **D2** | GPIO 3 | Push Button Input | Push Button Switch (Terminal 1) |
 | **D3** | GPIO 4 | Amplifier Shutdown (`SD`) | TPA3118 Amp `SD` (or `MUTE` / `EN`) |
 | **D4** | GPIO 5 | I2S BCLK | PCM5102A DAC **BCK** |
-| **D5** | GPIO 6 | Push Button Input | Push Button Switch (Terminal 1) |
+| **D5** | GPIO 6 | Status LED Output | Push Button LED Anode (+) via $R_{LED}$ resistor |
 | **D6** | GPIO 43 | I2S DOUT | PCM5102A DAC **DIN** |
 | **D7** | GPIO 44 | I2S LRCK | PCM5102A DAC **LCK** |
 | **D8** | GPIO 7 | LoRa SPI SCK | *Leave header pin empty* (routed internally via B2B) |
@@ -135,10 +135,10 @@ Since the battery voltage exceeds the ESP32-S3's ADC limit (max ~3.1V under the 
 The push button with a built-in status LED provides manual playback triggers and visual battery status checks.
 
 *   **Button Switch Contacts:**
-    *   Terminal 1 -> **D5** of XIAO (configured as `INPUT_PULLUP` in code)
+    *   Terminal 1 -> **D2** of XIAO (configured as `INPUT_PULLUP` in code)
     *   Terminal 2 -> **GND** (System Ground)
 *   **Status LED Contacts:**
-    *   Anode (+) -> **D2** of XIAO **through a 220–330 Ohm current-limiting resistor**.
+    *   Anode (+) -> **D5** of XIAO **through a 220–330 Ohm current-limiting resistor**.
     *   Cathode (-) -> **GND** (System Ground)
 
 > [!WARNING]
@@ -210,8 +210,8 @@ graph TD
     Amp -- "OUT+ / OUT-" --> Spk
     
     %% UI Signals
-    XIAO -- "D5 (GPIO 6)" --> Btn
-    XIAO -- "D2 (GPIO 3) -> Resistor" --> LED
+    XIAO -- "D2 (GPIO 3)" --> Btn
+    XIAO -- "D5 (GPIO 6) -> Resistor" --> LED
     
     %% Common GNDs
     Batt -.-> GND
