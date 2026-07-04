@@ -596,21 +596,25 @@ void loop() {
 
   // Feed the MP3 decoder if running
   if (mp3 && mp3->isRunning()) {
-    // Check if we are near the end of the file (last 3000 bytes, ~150ms)
-    if (fileSource) {
-      uint32_t pos = fileSource->getPos();
-      uint32_t size = fileSource->getSize();
-      if (size > 0 && (size - pos) < 3000) {
-        if (digitalRead(AMP_SD_PIN) == HIGH) {
-          digitalWrite(AMP_SD_PIN, LOW); // Mute amplifier early to prevent end-of-stream decoding pop
-          Serial.println("[Playback] Muting amplifier early to prevent end-of-stream pop.");
-        }
-      }
-    }
-
     if (!mp3->loop()) {
-      mp3->stop();                   // Stop the MP3 decoder and I2S clocks
-      digitalWrite(AMP_SD_PIN, LOW); // Ensure amplifier is fully muted/shutdown
+      Serial.println("[Playback] Decoder finished. Flushing I2S with silence before shutdown...");
+      
+      // Flush remaining audio out and feed silence to keep clocks running during mute transition
+      int16_t silentSample[2] = {0, 0};
+      for (int i = 0; i < 5000; i++) {
+        out->ConsumeSample(silentSample);
+      }
+      
+      // Mute/shutdown the amplifier in absolute, clocked digital silence
+      digitalWrite(AMP_SD_PIN, LOW);
+      
+      // Wait for amplifier shutdown to stabilize while still generating silent clocks
+      for (int i = 0; i < 5000; i++) {
+        out->ConsumeSample(silentSample);
+      }
+      
+      // Finally, stop the MP3 decoder and turn off I2S clocks
+      mp3->stop();
       digitalWrite(LED_PIN, LOW);    // Turn Status LED OFF when done
       Serial.print("[Playback] Finished playing. Duration: ");
       Serial.print(millis() - playStartTime);
