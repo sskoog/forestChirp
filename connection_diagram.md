@@ -27,12 +27,12 @@ This dedicated bus routing provides two major benefits:
 | :--- | :--- | :--- | :--- |
 | **D0** | GPIO 1 | Battery ADC Input | Resistor Divider Midpoint ($R_1$ / $R_2$) & Capacitor $C_1$ |
 | **D1** | GPIO 2 | Unused | *Leave header pin empty* |
-| **D2** | GPIO 3 | Push Button Input | Push Button Switch (Terminal 1) |
+| **D2** | GPIO 3 | Status LED Output | Push Button LED Anode (+) via $R_{LED}$ resistor |
 | **D3** | GPIO 4 | Amplifier Shutdown (`SD`) | TPA3118 Amp `SD` (or `MUTE` / `EN`) |
 | **D4** | GPIO 5 | I2S BCLK | PCM5102A DAC **BCK** |
-| **D5** | GPIO 6 | I2S LRCK | PCM5102A DAC **LCK** |
+| **D5** | GPIO 6 | Push Button Input | Push Button Switch (Terminal 1) |
 | **D6** | GPIO 43 | I2S DOUT | PCM5102A DAC **DIN** |
-| **D7** | GPIO 44 | Status LED Output | Push Button LED Anode (+) via $R_{LED}$ resistor |
+| **D7** | GPIO 44 | I2S LRCK | PCM5102A DAC **LCK** |
 | **D8** | GPIO 7 | LoRa SPI SCK | *Leave header pin empty* (routed internally via B2B) |
 | **D9** | GPIO 8 | LoRa SPI MISO | *Leave header pin empty* (routed internally via B2B) |
 | **D10** | GPIO 9 | LoRa SPI MOSI | *Leave header pin empty* (routed internally via B2B) |
@@ -90,7 +90,7 @@ The PCM5102A converts the digital audio stream to analog. Because I2S has been r
 *   **VCC** -> **5V** (from Buck Converter Vout+)
 *   **GND** -> **GND** (System Ground)
 *   **BCK** -> **D4** of XIAO
-*   **LCK** -> **D5** of XIAO
+*   **LCK** -> **D7** of XIAO
 *   **DIN** -> **D6** of XIAO
 *   **SCK** -> **GND** (Analog System Clock: **Must be connected to GND** to trigger the internal PLL for generating SCK from BCK. If left floating, the DAC will not output audio!)
 
@@ -135,10 +135,10 @@ Since the battery voltage exceeds the ESP32-S3's ADC limit (max ~3.1V under the 
 The push button with a built-in status LED provides manual playback triggers and visual battery status checks.
 
 *   **Button Switch Contacts:**
-    *   Terminal 1 -> **D2** of XIAO (configured as `INPUT_PULLUP` in code)
+    *   Terminal 1 -> **D5** of XIAO (configured as `INPUT_PULLUP` in code)
     *   Terminal 2 -> **GND** (System Ground)
 *   **Status LED Contacts:**
-    *   Anode (+) -> **D7** of XIAO **through a 220–330 Ohm current-limiting resistor**.
+    *   Anode (+) -> **D2** of XIAO **through a 220–330 Ohm current-limiting resistor**.
     *   Cathode (-) -> **GND** (System Ground)
 
 > [!WARNING]
@@ -196,9 +196,9 @@ graph TD
     Buck -- "5V Vout+" --> XIAO
     Buck -- "5V Vout+" --> DAC
     
-    %% Audio Pins (Decoupled to D4, D5, D6)
+    %% Audio Pins (Decoupled)
     XIAO -- "D4 (GPIO 5) - BCLK" --> DAC
-    XIAO -- "D5 (GPIO 6) - LRCK" --> DAC
+    XIAO -- "D7 (GPIO 44) - LRCK" --> DAC
     XIAO -- "D6 (GPIO 43) - DIN" --> DAC
     
     %% Mute Control
@@ -210,8 +210,8 @@ graph TD
     Amp -- "OUT+ / OUT-" --> Spk
     
     %% UI Signals
-    XIAO -- "D2 (GPIO 3)" --> Btn
-    XIAO -- "D7 (GPIO 44) -> Resistor" --> LED
+    XIAO -- "D5 (GPIO 6)" --> Btn
+    XIAO -- "D2 (GPIO 3) -> Resistor" --> LED
     
     %% Common GNDs
     Batt -.-> GND
