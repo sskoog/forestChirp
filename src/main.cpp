@@ -377,8 +377,8 @@ void playSound(const String& targetFile, uint8_t volume = 63) {
     Serial.printf("[Playback] Running at volume: %u\n", volume);
     digitalWrite(LED_PIN, HIGH); // Turn Status LED ON during playback
     
-    // Wait for I2S clocks to stabilize and the DAC analog output bias to settle silently (400ms)
-    delay(400);
+    // Wait for I2S clocks to stabilize and the DAC analog output bias to settle silently (1000ms)
+    delay(1000);
     
     // Enable the audio amplifier
     digitalWrite(AMP_SD_PIN, HIGH);
