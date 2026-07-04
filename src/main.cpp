@@ -372,14 +372,16 @@ void playSound(const String& targetFile, uint8_t volume = 63) {
   // Set software volume gain
   out->SetVolume(volume);
   
-  // Power on/enable the audio amplifier (pull SD high)
-  digitalWrite(AMP_SD_PIN, HIGH);
-  delay(15); // Wait 15ms for amplifier biasing to prevent "pop" sound
-  
   playStartTime = millis();
   if (mp3->begin(fileSource, out)) {
     Serial.printf("[Playback] Running at volume: %u\n", volume);
     digitalWrite(LED_PIN, HIGH); // Turn Status LED ON during playback
+    
+    // Wait for I2S clocks to stabilize and the DAC analog output bias to settle silently
+    delay(100);
+    
+    // Enable the audio amplifier
+    digitalWrite(AMP_SD_PIN, HIGH);
   } else {
     Serial.println("[Playback] Error: Failed to start MP3 decoder.");
     digitalWrite(AMP_SD_PIN, LOW); // Mute amplifier
@@ -595,8 +597,9 @@ void loop() {
   // Feed the MP3 decoder if running
   if (mp3 && mp3->isRunning()) {
     if (!mp3->loop()) {
-      mp3->stop();
-      digitalWrite(AMP_SD_PIN, LOW); // Mute amplifier when done
+      digitalWrite(AMP_SD_PIN, LOW); // Mute amplifier FIRST when done to prevent end-of-track pop
+      delay(10);                     // Let the amplifier mute completely
+      mp3->stop();                   // Then stop the MP3 decoder and I2S clocks
       digitalWrite(LED_PIN, LOW);    // Turn Status LED OFF when done
       Serial.print("[Playback] Finished playing. Duration: ");
       Serial.print(millis() - playStartTime);
