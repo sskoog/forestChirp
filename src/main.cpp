@@ -599,16 +599,11 @@ void loop() {
     if (!mp3->loop()) {
       Serial.println("[Playback] Decoder finished. Flushing I2S with silence before shutdown...");
       
-      // Flush remaining audio out and feed silence to keep clocks running during mute transition
-      int16_t silentSample[2] = {0, 0};
-      for (int i = 0; i < 5000; i++) {
-        out->ConsumeSample(silentSample);
-      }
-      
-      // Mute/shutdown the amplifier in absolute, clocked digital silence
+      // Mute/shutdown the amplifier immediately (while DAC is still active and clocked)
       digitalWrite(AMP_SD_PIN, LOW);
       
-      // Wait for amplifier shutdown to stabilize while still generating silent clocks
+      // Feed silence for 5000 samples to let the amplifier fully shut down before clocks stop
+      int16_t silentSample[2] = {0, 0};
       for (int i = 0; i < 5000; i++) {
         out->ConsumeSample(silentSample);
       }
