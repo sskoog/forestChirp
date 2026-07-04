@@ -11,7 +11,7 @@
 #include <Update.h>
 #include <driver/rtc_io.h>
 
-#define DEBUG_NO_SLEEP 0 // Set to 1 to disable deep sleep and enable active serial debugging
+#define DEBUG_NO_SLEEP 1 // Set to 1 to disable deep sleep and enable active serial debugging
 
 // ESP32-S3 Pin Definitions (Seeed Studio XIAO ESP32-S3 Pinout)
 #define I2S_BCLK      D4  // GPIO 5 (Silkscreen D4)
@@ -569,6 +569,9 @@ void setup() {
   checkOtaAndResetTriggers();
 }
 
+// Non-blocking timer for active debugging playback
+unsigned long lastPlaybackTime = 0;
+
 void loop() {
   // If OTA Mode is active, service client web requests and breathe the LED
   if (otaModeActive) {
@@ -601,6 +604,7 @@ void loop() {
       
 #if DEBUG_NO_SLEEP
       Serial.println("[Debug] Playback finished. Staying awake (sleep disabled).");
+      lastPlaybackTime = millis(); // Reset timer after playback finishes
 #else
       // Audio is complete, go back to deep sleep
       goToSleep();
@@ -608,11 +612,18 @@ void loop() {
     }
   } else {
 #if DEBUG_NO_SLEEP
+    // Automatic timer playback in awake mode
+    if (millis() - lastPlaybackTime > PLAY_INTERVAL) {
+      lastPlaybackTime = millis();
+      Serial.println("[System] Timer trigger (awake mode). Playing random sound...");
+      playRandomSound();
+    }
+
     // Just print the button state every 1 second and don't sleep
     static unsigned long lastDebugPrint = 0;
     if (millis() - lastDebugPrint > 1000) {
       lastDebugPrint = millis();
-      Serial.print("[Debug] Alive. BUTTON_PIN (D2) state: ");
+      Serial.print("[Debug] Alive. BUTTON_PIN (D3) state: ");
       Serial.println(digitalRead(BUTTON_PIN) == LOW ? "LOW (Pressed)" : "HIGH (Released)");
     }
 #else
