@@ -17,15 +17,15 @@
 #define I2S_BCLK      D4  // GPIO 5 (Silkscreen D4)
 #define I2S_LRCK      D7  // GPIO 44 (Silkscreen D7) - Relocated to avoid conflict on D5
 #define I2S_DOUT      D6  // GPIO 43 (Silkscreen D6)
-#define AMP_SD_PIN    D3  // GPIO 4 (Silkscreen D3) - Active-HIGH to enable TPA3118 Amp. Held LOW during deep sleep to prevent noise. (Note: Amp requires min 7.5V VCC)
+#define AMP_SD_PIN    D2  // GPIO 3 (Silkscreen D2) - Active-HIGH to enable TPA3118 Amp. Held LOW during deep sleep to prevent noise.
 
-#define BUTTON_PIN      D2  // GPIO 3 (Silkscreen D2) - Active-LOW Button Input (connected to physical GND, shared with LORA_RST reset pin)
+#define BUTTON_PIN      D3  // GPIO 4 (Silkscreen D3) - Active-LOW Button Input (connected to physical GND, shared with LORA_SPI_NSS)
 #define LED_PIN         D5  // GPIO 6 (Silkscreen D5) - Active-HIGH Status LED (shared with LORA_RF_SW1)
 #define BATTERY_ADC_PIN D0  // GPIO 1 (Silkscreen D0) - Analog input for battery voltage divider
 
 // Configuration Parameters
 #define HIGH_PASS_FREQ  150.0f  // Configurable digital high-pass filter cutoff in Hz
-#define PLAY_INTERVAL   60000   // Sleep interval between playbacks (1 minute in ms)
+#define PLAY_INTERVAL   15000   // Sleep interval between playbacks (15 seconds in ms)
 #define OTA_TIMEOUT     900000  // OTA mode inactive timeout (15 minutes in ms)
 
 // Battery Divider Constants
@@ -282,8 +282,7 @@ void goToSleep() {
   digitalWrite(LED_PIN, LOW);
   
   // Keep Amp Shutdown LOW and hold it during deep sleep.
-  // We DO NOT hold GPIO 3 (D2) because it is now our BUTTON_PIN, which needs to go LOW to trigger wakeup.
-  gpio_hold_en(GPIO_NUM_4); // D3 / GPIO 4 (AMP_SD_PIN)
+  gpio_hold_en(GPIO_NUM_3); // D2 / GPIO 3 (AMP_SD_PIN)
   gpio_deep_sleep_hold_en();
   
   // Put LoRa module to sleep
@@ -292,21 +291,21 @@ void goToSleep() {
   // 1. Enable Sleep Timer wakeup
   esp_sleep_enable_timer_wakeup(PLAY_INTERVAL * 1000ULL);
   
-  // 2. Configure RTC pull-up on Button pin (GPIO 3 / D2) manually (required for ext1 wakeup)
-  rtc_gpio_init(GPIO_NUM_3);
-  rtc_gpio_set_direction(GPIO_NUM_3, RTC_GPIO_MODE_INPUT_ONLY);
-  rtc_gpio_pullup_en(GPIO_NUM_3);
-  rtc_gpio_pulldown_dis(GPIO_NUM_3);
+  // 2. Configure RTC pull-up on Button pin (GPIO 4 / D3) manually (required for ext1 wakeup)
+  rtc_gpio_init(GPIO_NUM_4);
+  rtc_gpio_set_direction(GPIO_NUM_4, RTC_GPIO_MODE_INPUT_ONLY);
+  rtc_gpio_pullup_en(GPIO_NUM_4);
+  rtc_gpio_pulldown_dis(GPIO_NUM_4);
   
-  // 3. Enable robust EXT1 wakeup on D2 (GPIO 3) LOW transition (safer on ESP32-S3 than ext0)
-  esp_sleep_enable_ext1_wakeup(1ULL << GPIO_NUM_3, ESP_EXT1_WAKEUP_ANY_LOW);
+  // 3. Enable robust EXT1 wakeup on D3 (GPIO 4) LOW transition (safer on ESP32-S3 than ext0)
+  esp_sleep_enable_ext1_wakeup(1ULL << GPIO_NUM_4, ESP_EXT1_WAKEUP_ANY_LOW);
 
   // Print pin states right before sleep
   Serial.println("Pin States right before sleep (1=HIGH, 0=LOW):");
   Serial.print("  D0 (GPIO 1 / Battery Monitor): "); Serial.println(digitalRead(D0));
   Serial.print("  D1 (GPIO 2 / LORA_BUSY):       "); Serial.println(digitalRead(D1));
-  Serial.print("  D2 (GPIO 3 / BUTTON_PIN):      "); Serial.println(digitalRead(BUTTON_PIN));
-  Serial.print("  D3 (GPIO 4 / AMP_SD_PIN):      "); Serial.println(digitalRead(AMP_SD_PIN));
+  Serial.print("  D2 (GPIO 3 / AMP_SD_PIN):      "); Serial.println(digitalRead(AMP_SD_PIN));
+  Serial.print("  D3 (GPIO 4 / BUTTON_PIN):      "); Serial.println(digitalRead(BUTTON_PIN));
   Serial.print("  D4 (GPIO 5 / I2S_BCLK):        "); Serial.println(digitalRead(D4));
   Serial.print("  D5 (GPIO 6 / LED_PIN):         "); Serial.println(digitalRead(LED_PIN));
   Serial.print("  D6 (GPIO 43 / I2S_DOUT):       "); Serial.println(digitalRead(D6));
@@ -480,8 +479,8 @@ void checkOtaAndResetTriggers() {
   Serial.println("Pin States (HIGH=1, LOW=0):");
   Serial.print("  D0 (GPIO 1 / Battery Monitor): "); Serial.println(digitalRead(D0));
   Serial.print("  D1 (GPIO 2 / LORA_BUSY):       "); Serial.println(digitalRead(D1));
-  Serial.print("  D2 (GPIO 3 / BUTTON_PIN):      "); Serial.println(digitalRead(BUTTON_PIN));
-  Serial.print("  D3 (GPIO 4 / AMP_SD_PIN):      "); Serial.println(digitalRead(AMP_SD_PIN));
+  Serial.print("  D2 (GPIO 3 / AMP_SD_PIN):      "); Serial.println(digitalRead(AMP_SD_PIN));
+  Serial.print("  D3 (GPIO 4 / BUTTON_PIN):      "); Serial.println(digitalRead(BUTTON_PIN));
   Serial.print("  D4 (GPIO 5 / I2S_BCLK):        "); Serial.println(digitalRead(D4));
   Serial.print("  D5 (GPIO 6 / LED_PIN):         "); Serial.println(digitalRead(LED_PIN));
   Serial.print("  D6 (GPIO 43 / I2S_DOUT):       "); Serial.println(digitalRead(D6));
@@ -512,21 +511,40 @@ void setup() {
   randomSeed(esp_random());
 
   // Release deep sleep hold configurations and restore button pin to digital mode
-  gpio_hold_dis(GPIO_NUM_4); // D3 / GPIO 4 (AMP_SD_PIN)
-  rtc_gpio_deinit(GPIO_NUM_3); // D2 / GPIO 3 (BUTTON_PIN)
- 
-  // Setup I/O Pin Modes
-  pinMode(AMP_SD_PIN, OUTPUT);
-  digitalWrite(AMP_SD_PIN, LOW); // Mute/sleep amplifier initially
-  
+  gpio_hold_dis(GPIO_NUM_3); // D2 / GPIO 3 (AMP_SD_PIN)
+  rtc_gpio_deinit(GPIO_NUM_4); // D3 / GPIO 4 (BUTTON_PIN)
+
+  // Configure Status LED initially
   pinMode(LED_PIN, OUTPUT);
   digitalWrite(LED_PIN, LOW); // LED OFF initially
+
+  // Initialize LoRa FIRST (while D2 / AMP_SD_PIN is in high-impedance input mode to avoid resetting the radio)
+  pinMode(BUTTON_PIN, INPUT_PULLUP);
+  pinMode(AMP_SD_PIN, INPUT); // Leave reset pin floating so RadioLib's GPIO 42 can control it!
   
+  // Initialize LoRa
+  Serial.print("[LoRa] Initializing SX1262... ");
+  int state = radio.begin(LORA_FREQ, LORA_BW, LORA_SF, LORA_CR, LORA_SYNC_WORD, LORA_POWER, LORA_PREAMBLE);
+  if (state == RADIOLIB_ERR_NONE) {
+    Serial.println("success!");
+    radio.setNodeAddress(2); // Example Follower ID
+    radio.setBroadcastAddress(NODE_ID_BROADCAST);
+    radio.sleep(); // Put it to sleep immediately!
+  } else {
+    Serial.print("failed, code ");
+    Serial.println(state);
+  }
+
+  // Re-configure BUTTON_PIN (D3 / GPIO 4) as input-pullup to release it from SPI NSS control
   pinMode(BUTTON_PIN, INPUT_PULLUP);
   buttonLastState = digitalRead(BUTTON_PIN);
   if (buttonLastState == LOW) {
     buttonPressTime = millis();
   }
+
+  // Now configure AMP_SD_PIN as output and mute the amplifier
+  pinMode(AMP_SD_PIN, OUTPUT);
+  digitalWrite(AMP_SD_PIN, LOW); // Mute/sleep amplifier initially
 
   // Mount LittleFS filesystem
   Serial.print("[LittleFS] Mounting... ");
@@ -546,18 +564,6 @@ void setup() {
   out->SetHighPassCutoff(HIGH_PASS_FREQ);
   out->SetPinout(I2S_BCLK, I2S_LRCK, I2S_DOUT);
   mp3 = new AudioGeneratorMP3();
-
-  // Initialize LoRa
-  Serial.print("[LoRa] Initializing SX1262... ");
-  int state = radio.begin(LORA_FREQ, LORA_BW, LORA_SF, LORA_CR, LORA_SYNC_WORD, LORA_POWER, LORA_PREAMBLE);
-  if (state == RADIOLIB_ERR_NONE) {
-    Serial.println("success!");
-    radio.setNodeAddress(2); // Example Follower ID
-    radio.setBroadcastAddress(NODE_ID_BROADCAST);
-  } else {
-    Serial.print("failed, code ");
-    Serial.println(state);
-  }
 
   // Handle wake-up logic, button states, and OTA mode triggers
   checkOtaAndResetTriggers();
