@@ -150,22 +150,20 @@ private:
     } wav_header;
 };
 
-// Test mode state (1: no filters/dither, 2: dither only, 3: HPF only, 4: HPF + dither)
-volatile int currentTestMode = 1;
+// DSP Mode state (1: minimal Left channel 1/4, 2: Left channel + volume gain, 3: Stereo mix + volume gain, 4: Left channel + 200Hz HPF + volume gain)
+volatile int currentDspMode = 1;
 
 // Custom Audio Output Class for Downmixing and Digital High-Pass Filtering
 class FilteredAudioOutputI2S : public AudioOutputI2S {
 public:
     FilteredAudioOutputI2S() : AudioOutputI2S(0, EXTERNAL_I2S, 16) {
-        cutoffFrequency = HIGH_PASS_FREQ;
         currentSampleRate = 44100; // Fallback default
         CalculateFilterCoefficients();
-        SetVolume(63); // Default to 25% volume (63)
+        volumeGain = 0.1f; // Default gain
     }
     
     void SetHighPassCutoff(float cutoffHz) {
-        cutoffFrequency = cutoffHz;
-        CalculateFilterCoefficients();
+        // Obsoleted by potentiometer modes
     }
 
     void SetVolume(uint8_t vol) {
@@ -183,53 +181,62 @@ public:
     }
     
     virtual bool ConsumeSample(int16_t sample[2]) override {
-        // 1. Play Left channel only, bypassing stereo-to-mono downmixing
-        float x0 = (float)sample[0];
-        float processed = x0;
-        
-        // 2. High-Pass Filter (using floating-point math)
-        if (cutoffFrequency == 0.0f) {
-            processed = x0;
-            x0_prev = x0;
-            y1_prev = 0.0f;
-        } else {
-            float y0 = alpha_float * (y1_prev + x0 - x0_prev);
-            x0_prev = x0;
-            y1_prev = y0;
-            processed = y0;
+        switch (currentDspMode) {
+            case 1: {
+                // 1. Minimal processing: Left channel, scale by 1/4 (divide by 4), NO FLOAT OPERATIONS!
+                int16_t val = sample[0] >> 2;
+                sample[0] = val;
+                sample[1] = val;
+                return AudioOutputI2S::ConsumeSample(sample);
+            }
+            case 2: {
+                // 2. Only scale gain using the currently implemented method
+                float x0 = (float)sample[0];
+                float scaled = x0 * volumeGain;
+                int16_t filtered = (int16_t)constrain(roundf(scaled), -32768, 32767);
+                sample[0] = filtered;
+                sample[1] = filtered;
+                return AudioOutputI2S::ConsumeSample(sample);
+            }
+            case 3: {
+                // 3. Mix input left and right, and then apply gain
+                float x0 = (float)((int32_t)sample[0] + sample[1]) / 2.0f;
+                float scaled = x0 * volumeGain;
+                int16_t filtered = (int16_t)constrain(roundf(scaled), -32768, 32767);
+                sample[0] = filtered;
+                sample[1] = filtered;
+                return AudioOutputI2S::ConsumeSample(sample);
+            }
+            case 4:
+            default: {
+                // 4. Scale gain and apply HP-filter with fixed cutoff 200 Hz
+                float x0 = (float)sample[0];
+                float y0 = alpha_200hz * (y1_prev + x0 - x0_prev);
+                x0_prev = x0;
+                y1_prev = y0;
+                
+                float scaled = y0 * volumeGain;
+                int16_t filtered = (int16_t)constrain(roundf(scaled), -32768, 32767);
+                sample[0] = filtered;
+                sample[1] = filtered;
+                return AudioOutputI2S::ConsumeSample(sample);
+            }
         }
-        
-        // 3. Apply software volume gain
-        float scaled = processed * volumeGain;
-        
-        // Clamp output to valid 16-bit range
-        int16_t filtered = (int16_t)constrain(roundf(scaled), -32768, 32767);
-        
-        // 4. Output the mixed, filtered mono sample to both channels
-        sample[0] = filtered;
-        sample[1] = filtered;
-        
-        return AudioOutputI2S::ConsumeSample(sample);
     }
     
 private:
-    float cutoffFrequency;
     int currentSampleRate;
-    float alpha_float = 0.0f;
-    float volumeGain;
+    float alpha_200hz = 0.0f;
+    float volumeGain = 0.1f;
     
     // Previous sample variables (history) for floating-point high-pass
     float x0_prev = 0.0f;
     float y1_prev = 0.0f;
     
     void CalculateFilterCoefficients() {
-        if (cutoffFrequency == 0.0f) {
-            alpha_float = 0.0f;
-            return;
-        }
         float dt = 1.0f / currentSampleRate;
-        float RC = 1.0f / (2.0f * PI * cutoffFrequency);
-        alpha_float = RC / (RC + dt);
+        float RC = 1.0f / (2.0f * PI * 200.0f); // Fixed 200 Hz
+        alpha_200hz = RC / (RC + dt);
     }
 };
 
@@ -249,7 +256,6 @@ float smoothedVolY = 0.0f;
 const float emaAlpha = 0.02f; // Smooth out ADC noise
 volatile int lastRawFreq = 0;
 volatile int lastRawVol = 0;
-volatile float targetCutoffFreq = 200.0f;
 
 void readPotentiometers() {
     lastRawFreq = analogRead(D1);
@@ -273,16 +279,11 @@ void readPotentiometers() {
         out->SetVolumeGain(targetVolume);
     }
     
-    // 2. Map HPF Cutoff pot (D1) logarithmically from 30 Hz to 5000 Hz (5 kHz), with <2% bypass zone
-    if (smoothedFreqX < 0.02f) {
-        targetCutoffFreq = 0.0f; // Bypassed
-    } else {
-        float w = (smoothedFreqX - 0.02f) / 0.98f;
-        targetCutoffFreq = 30.0f * powf(166.6667f, w); // 30 Hz to 5000 Hz
-    }
-    if (out) {
-        out->SetHighPassCutoff(targetCutoffFreq);
-    }
+    // 2. Map D1 potentiometer to DSP Mode (1 to 4 linearly)
+    int mode = (int)(smoothedFreqX * 4.0f) + 1;
+    if (mode < 1) mode = 1;
+    if (mode > 4) mode = 4;
+    currentDspMode = mode;
 }
 
 void playTestTone() {
@@ -904,7 +905,7 @@ void loop() {
   if (millis() - lastDebugPrint > 1000) {
     lastDebugPrint = millis();
     float curTemp = readCPUTemperature();
-    Serial.printf("[System] HPF Cutoff: %.1f Hz | Volume Gain: %.4f | Bat: %.2f V | CPU: %.1f C\n",
-                  targetCutoffFreq, targetVolume, readBatteryVoltage(), curTemp);
+    Serial.printf("[System] DSP Mode: %d | Volume Gain: %.4f | Bat: %.2f V | CPU: %.1f C\n",
+                  currentDspMode, targetVolume, readBatteryVoltage(), curTemp);
   }
 }
