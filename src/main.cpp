@@ -219,7 +219,7 @@ public:
                 // 1. Minimal processing: Left channel, scale by 1/4 (divide by 4), NO FLOAT OPERATIONS!
                 int16_t val = sample[0] >> 2;
                 sample[0] = val;
-                sample[1] = val;
+                sample[1] = 0; // Feed 0-data to unused Right channel
                 return AudioOutputI2S::ConsumeSample(sample);
             }
             case 2: {
@@ -228,7 +228,7 @@ public:
                 float scaled = x0 * volumeGain;
                 int16_t filtered = (int16_t)constrain(roundf(scaled), -32768, 32767);
                 sample[0] = filtered;
-                sample[1] = filtered;
+                sample[1] = 0; // Feed 0-data to unused Right channel
                 return AudioOutputI2S::ConsumeSample(sample);
             }
             case 3: {
@@ -237,7 +237,7 @@ public:
                 float scaled = x0 * volumeGain;
                 int16_t filtered = (int16_t)constrain(roundf(scaled), -32768, 32767);
                 sample[0] = filtered;
-                sample[1] = filtered;
+                sample[1] = 0; // Feed 0-data to unused Right channel
                 return AudioOutputI2S::ConsumeSample(sample);
             }
             case 4:
@@ -251,7 +251,7 @@ public:
                 float scaled = y0 * volumeGain;
                 int16_t filtered = (int16_t)constrain(roundf(scaled), -32768, 32767);
                 sample[0] = filtered;
-                sample[1] = filtered;
+                sample[1] = 0; // Feed 0-data to unused Right channel
                 return AudioOutputI2S::ConsumeSample(sample);
             }
         }
