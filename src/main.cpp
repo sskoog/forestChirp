@@ -216,19 +216,19 @@ float readBatteryVoltage() {
   // Classify SOC regions for 3S Li-ion battery pack
   const char* socRegion = "UNKNOWN";
   if (batteryVoltage >= 11.70f) {
-    socRegion = "HIGH (>= 65% SOC)";
+    socRegion = "HIGH";
   } else if (batteryVoltage >= 11.10f) {
-    socRegion = "MEDIUM (25% - 65% SOC)";
+    socRegion = "MEDIUM";
   } else if (batteryVoltage >= 9.00f) {
-    socRegion = "LOW (< 25% SOC)";
+    socRegion = "LOW";
   } else {
-    socRegion = "CRITICAL (EMPTY)";
+    socRegion = "CRITICAL";
   }
   
   // Keep internal ESP32 calibration for reference comparison
   uint32_t pinVoltageMV = analogReadMilliVolts(BATTERY_ADC_PIN);
   
-  Serial.printf("[Battery] Raw ADC: %u | Calibrated: %.3f V | SOC Region: %s | ESP32-Cal: %u mV (Calculated: %.2f V)\n", 
+  Serial.printf("[Battery] Raw ADC: %u | Calibrated: %.3f V | SOC: %s | ESP32-Cal: %u mV (Calculated: %.2f V)\n", 
                 rawADC, batteryVoltage, socRegion, pinVoltageMV, (pinVoltageMV / 1000.0f) * BATTERY_DIVIDER_RATIO);
   return batteryVoltage;
 }
