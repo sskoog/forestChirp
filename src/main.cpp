@@ -218,8 +218,8 @@ public:
             case 1: {
                 // 1. Minimal processing: Left channel, scale by 1/4 (divide by 4), NO FLOAT OPERATIONS!
                 int16_t val = sample[0] >> 2;
-                sample[0] = val; // Play on physical Right channel (DAC R-OUT)
-                sample[1] = 0;   // Mute physical Left channel (DAC L-OUT)
+                sample[0] = val; // Mirror mono to both physical outputs
+                sample[1] = val;
                 return AudioOutputI2S::ConsumeSample(sample);
             }
             case 2: {
@@ -227,8 +227,8 @@ public:
                 float x0 = (float)sample[0];
                 float scaled = x0 * volumeGain;
                 int16_t filtered = (int16_t)constrain(roundf(scaled), -32768, 32767);
-                sample[0] = filtered; // Play on physical Right channel (DAC R-OUT)
-                sample[1] = 0;        // Mute physical Left channel (DAC L-OUT)
+                sample[0] = filtered; // Mirror mono to both physical outputs
+                sample[1] = filtered;
                 return AudioOutputI2S::ConsumeSample(sample);
             }
             case 3: {
@@ -236,8 +236,8 @@ public:
                 float x0 = (float)((int32_t)sample[0] + sample[1]) / 2.0f;
                 float scaled = x0 * volumeGain;
                 int16_t filtered = (int16_t)constrain(roundf(scaled), -32768, 32767);
-                sample[0] = filtered; // Play on physical Right channel (DAC R-OUT)
-                sample[1] = 0;        // Mute physical Left channel (DAC L-OUT)
+                sample[0] = filtered; // Mirror mono to both physical outputs
+                sample[1] = filtered;
                 return AudioOutputI2S::ConsumeSample(sample);
             }
             case 4:
@@ -250,8 +250,8 @@ public:
                 
                 float scaled = y0 * volumeGain;
                 int16_t filtered = (int16_t)constrain(roundf(scaled), -32768, 32767);
-                sample[0] = filtered; // Play on physical Right channel (DAC R-OUT)
-                sample[1] = 0;        // Mute physical Left channel (DAC L-OUT)
+                sample[0] = filtered; // Mirror mono to both physical outputs
+                sample[1] = filtered;
                 return AudioOutputI2S::ConsumeSample(sample);
             }
         }
@@ -352,7 +352,7 @@ void playTestTone() {
     delay(10);
     
     Serial.println("[Playback] Starting continuous sine wave generator...");
-    out->SetVolume(128); // Force gain = 1.0f in our custom class
+    out->SetVolume(1.0f); // Force unity gain (gain = 1.0f)
     wavGen->begin(sineSource, out);
     delay(50);
     printI2SRegisters();
@@ -883,7 +883,7 @@ void setup() {
   audioLogger = &Serial;
   out = new FilteredAudioOutputI2S();
   out->SetHighPassCutoff(HIGH_PASS_FREQ);
-  out->SetPinout(I2S_BCLK, I2S_LRCK, I2S_DOUT);
+  out->SetPinout(I2S_BCLK, I2S_LRCK, I2S_DOUT, D7);
   mp3 = new AudioGeneratorMP3();
 
   // Handle wake-up logic, button states, and OTA mode triggers
