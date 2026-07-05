@@ -255,13 +255,15 @@ EndlessSineSource *sineSource = nullptr;
 float smoothedFreqX = 0.0f;
 float smoothedVolY = 0.0f;
 const float emaAlpha = 0.02f; // Smooth out ADC noise
+volatile int lastRawFreq = 0;
+volatile int lastRawVol = 0;
 
 void readPotentiometers() {
-    int rawFreq = analogRead(D1);
-    int rawVol = analogRead(D8);
+    lastRawFreq = analogRead(D1);
+    lastRawVol = analogRead(D8);
     
-    float x = (float)rawFreq / 4095.0f;
-    float y = (float)rawVol / 4095.0f;
+    float x = (float)lastRawFreq / 4095.0f;
+    float y = (float)lastRawVol / 4095.0f;
     
     // Exponential Moving Average filter
     smoothedFreqX = (emaAlpha * x) + ((1.0f - emaAlpha) * smoothedFreqX);
@@ -836,6 +838,10 @@ void setup() {
   pinMode(D1, INPUT);
   pinMode(D8, INPUT);
   
+  // Configure D9 as a virtual 3.3V power source
+  pinMode(D9, OUTPUT);
+  digitalWrite(D9, HIGH);
+  
   // Start endless test tone playback
   playTestTone();
 }
@@ -879,7 +885,7 @@ void loop() {
   if (millis() - lastDebugPrint > 500) {
     lastDebugPrint = millis();
     float curTemp = readCPUTemperature();
-    Serial.printf("[TestTone] Mode: %d | Freq: %.1f Hz | Amp: %.4f | Bat: %.2f V | CPU: %.1f C\n",
-                  currentTestMode, targetFrequency, targetVolume, readBatteryVoltage(), curTemp);
+    Serial.printf("[TestTone] Mode: %d | Freq: %.1f Hz | Amp: %.4f | RawFreq (D1): %d | RawVol (D8): %d | Bat: %.2f V | CPU: %.1f C\n",
+                  currentTestMode, targetFrequency, targetVolume, lastRawFreq, lastRawVol, readBatteryVoltage(), curTemp);
   }
 }
