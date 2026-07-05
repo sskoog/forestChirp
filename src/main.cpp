@@ -169,8 +169,11 @@ public:
     }
 
     void SetVolume(uint8_t vol) {
-        // Set gain to 1.0 (unity gain) for test tone potentiometer control
-        volumeGain = 1.0f;
+        // Obsoleted by potentiometer SetVolumeGain
+    }
+    
+    void SetVolumeGain(float gain) {
+        volumeGain = gain;
     }
     
     virtual bool SetRate(int hz) override {
@@ -184,32 +187,25 @@ public:
         float x0 = (float)sample[0];
         float processed = x0;
         
-        // 2. High-Pass Filter check (using floating-point math)
-        if (currentTestMode == 3 || currentTestMode == 4) {
+        // 2. High-Pass Filter (using floating-point math)
+        if (cutoffFrequency == 0.0f) {
+            processed = x0;
+            x0_prev = x0;
+            y1_prev = 0.0f;
+        } else {
             float y0 = alpha_float * (y1_prev + x0 - x0_prev);
             x0_prev = x0;
             y1_prev = y0;
             processed = y0;
-        } else {
-            // Keep history updated to prevent pops on mode switch
-            x0_prev = x0;
-            y1_prev = 0.0f;
-            processed = x0;
         }
         
-        // 3. Apply software volume gain (fixed 1/16)
+        // 3. Apply software volume gain
         float scaled = processed * volumeGain;
-        
-        // 4. Dithering check
-        if (currentTestMode == 2 || currentTestMode == 4) {
-            float dither = fast_randf() + fast_randf();
-            scaled += dither;
-        }
         
         // Clamp output to valid 16-bit range
         int16_t filtered = (int16_t)constrain(roundf(scaled), -32768, 32767);
         
-        // 5. Output the mixed, filtered mono sample to both channels
+        // 4. Output the mixed, filtered mono sample to both channels
         sample[0] = filtered;
         sample[1] = filtered;
         
@@ -226,15 +222,11 @@ private:
     float x0_prev = 0.0f;
     float y1_prev = 0.0f;
     
-    // LCG PRNG state for fast dithering
-    uint32_t lcg_state = 123456789;
-    
-    inline float fast_randf() {
-        lcg_state = lcg_state * 1664525 + 1013904223;
-        return (float(lcg_state) / (float)UINT32_MAX) - 0.5f;
-    }
-    
     void CalculateFilterCoefficients() {
+        if (cutoffFrequency == 0.0f) {
+            alpha_float = 0.0f;
+            return;
+        }
         float dt = 1.0f / currentSampleRate;
         float RC = 1.0f / (2.0f * PI * cutoffFrequency);
         alpha_float = RC / (RC + dt);
@@ -257,6 +249,7 @@ float smoothedVolY = 0.0f;
 const float emaAlpha = 0.02f; // Smooth out ADC noise
 volatile int lastRawFreq = 0;
 volatile int lastRawVol = 0;
+volatile float targetCutoffFreq = 200.0f;
 
 void readPotentiometers() {
     lastRawFreq = analogRead(D1);
@@ -269,9 +262,27 @@ void readPotentiometers() {
     smoothedFreqX = (emaAlpha * x) + ((1.0f - emaAlpha) * smoothedFreqX);
     smoothedVolY = (emaAlpha * y) + ((1.0f - emaAlpha) * smoothedVolY);
     
-    // Logarithmic mapping: Freq 20 Hz to 20 kHz, Vol 1/127 to 0.66
-    targetFrequency = 20.0f * powf(1000.0f, smoothedFreqX);
-    targetVolume = (1.0f / 127.0f) * powf(83.82f, smoothedVolY);
+    // 1. Map Volume pot (D8) logarithmically (1% to 100% -> 0.005 to 0.5 gain)
+    if (smoothedVolY < 0.01f) {
+        targetVolume = 0.0f; // Mute
+    } else {
+        float z = (smoothedVolY - 0.01f) / 0.99f;
+        targetVolume = 0.005f * powf(100.0f, z);
+    }
+    if (out) {
+        out->SetVolumeGain(targetVolume);
+    }
+    
+    // 2. Map HPF Cutoff pot (D1) logarithmically from 50 Hz to 1000 Hz, with <2% bypass zone
+    if (smoothedFreqX < 0.02f) {
+        targetCutoffFreq = 0.0f; // Bypassed
+    } else {
+        float w = (smoothedFreqX - 0.02f) / 0.98f;
+        targetCutoffFreq = 50.0f * powf(20.0f, w); // 50 Hz to 1000 Hz
+    }
+    if (out) {
+        out->SetHighPassCutoff(targetCutoffFreq);
+    }
 }
 
 void playTestTone() {
@@ -687,19 +698,8 @@ void handleButton() {
   // 3. Click timeout processor
   if (clickTimerActive && (millis() - lastClickTime >= 400)) {
     if (buttonClickCount == 1) {
-      // Cycle through test modes (1 to 4)
-      currentTestMode = (currentTestMode % 4) + 1;
-      Serial.println("\n==================================================");
-      Serial.print("[Test Mode] Switched to Mode ");
-      Serial.print(currentTestMode);
-      Serial.print(": ");
-      switch (currentTestMode) {
-        case 1: Serial.println("No filters, no dithering"); break;
-        case 2: Serial.println("No HP-filter, dithering ON"); break;
-        case 3: Serial.println("HP-filter at 200 Hz, no dithering"); break;
-        case 4: Serial.println("HP-filter at 200 Hz, dithering ON"); break;
-      }
-      Serial.println("==================================================");
+      Serial.println("[Button] Single-press detected! Playing new random sound...");
+      playRandomSound();
     } else if (buttonClickCount >= 5) {
       Serial.println("[Button] Rapid 5-click toggle detected! Resetting ESP32...");
       for (int i = 0; i < 6; i++) {
@@ -841,9 +841,6 @@ void setup() {
   // Configure D9 as a virtual 3.3V power source
   pinMode(D9, OUTPUT);
   digitalWrite(D9, HIGH);
-  
-  // Start endless test tone playback
-  playTestTone();
 }
 
 // Non-blocking timer for active debugging playback
@@ -866,26 +863,48 @@ void loop() {
     return;
   }
 
-  // Poll button state (to cycle HPF/dither test modes)
+  // Poll button state (to process clicks and holds)
   handleButton();
 
-  // Read potentiometers and calculate targetFrequency and targetVolume
+  // Read potentiometers to update dynamic volume and HPF cutoff
   readPotentiometers();
 
-  // Feed the WAV generator for endless sine wave playback
-  if (wavGen && wavGen->isRunning()) {
-    if (!wavGen->loop()) {
-      Serial.println("[Playback] WAV Generator stopped.");
-      wavGen->stop();
+  // Feed the MP3 decoder if running
+  if (mp3 && mp3->isRunning()) {
+    if (!mp3->loop()) {
+      Serial.println("[Playback] Decoder finished. Flushing I2S with silence before shutdown...");
+      
+      // Mute/shutdown the amplifier immediately (while DAC is still active and clocked)
+      digitalWrite(AMP_SD_PIN, LOW);
+      
+      // Feed silence for 5000 samples to let the amplifier fully shut down before clocks stop
+      int16_t silentSample[2] = {0, 0};
+      for (int i = 0; i < 5000; i++) {
+        out->ConsumeSample(silentSample);
+      }
+      
+      // Finally, stop the MP3 decoder and turn off I2S clocks
+      mp3->stop();
+      digitalWrite(LED_PIN, LOW);    // Turn Status LED OFF when done
+      float endTemp = readCPUTemperature();
+      Serial.print("[Playback] Finished playing. Duration: ");
+      Serial.print(millis() - playStartTime);
+      if (endTemp > -200.0f) {
+        Serial.printf(" ms | CPU Temp: %.1f C\n", endTemp);
+      } else {
+        Serial.println(" ms");
+      }
+      
+      lastPlaybackTime = millis(); // Reset timer after playback finishes
     }
   }
 
-  // Print diagnostic status to Serial Monitor every 500 ms
+  // Print diagnostic status to Serial Monitor every 1000 ms
   static unsigned long lastDebugPrint = 0;
-  if (millis() - lastDebugPrint > 500) {
+  if (millis() - lastDebugPrint > 1000) {
     lastDebugPrint = millis();
     float curTemp = readCPUTemperature();
-    Serial.printf("[TestTone] Mode: %d | Freq: %.1f Hz | Amp: %.4f | Bat: %.2f V | CPU: %.1f C\n",
-                  currentTestMode, targetFrequency, targetVolume, readBatteryVoltage(), curTemp);
+    Serial.printf("[System] HPF Cutoff: %.1f Hz | Volume Gain: %.4f | Bat: %.2f V | CPU: %.1f C\n",
+                  targetCutoffFreq, targetVolume, readBatteryVoltage(), curTemp);
   }
 }
