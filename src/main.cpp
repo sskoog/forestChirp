@@ -196,14 +196,10 @@ float readBatteryVoltage() {
   analogSetPinAttenuation(BATTERY_ADC_PIN, ADC_11db);
   
   uint16_t rawADC = analogRead(BATTERY_ADC_PIN);
-  float raw = (float)rawADC;
   
-  // Apply 3rd-order polynomial calibration (Cubic fit) to resolve ADC non-linearities:
-  // y = -2.345478e-10 * x^3 + 1.531269e-06 * x^2 + 4.157585e-04 * x + 2.409376
-  float batteryVoltage = (-2.345478e-10f * raw * raw * raw) + 
-                         (1.531269e-06f * raw * raw) + 
-                         (4.157585e-04f * raw) + 
-                         2.409376f;
+  // Apply linear regression calibration (13V outlier and 14V overflow omitted):
+  // y = 0.00355580 * x + 0.38994660
+  float batteryVoltage = (0.00355580f * rawADC) + 0.38994660f;
   
   // Keep internal ESP32 calibration for reference comparison
   uint32_t pinVoltageMV = analogReadMilliVolts(BATTERY_ADC_PIN);
