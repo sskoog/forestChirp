@@ -156,7 +156,7 @@ volatile int currentDspMode = 1;
 // Custom Audio Output Class for Downmixing and Digital High-Pass Filtering
 class FilteredAudioOutputI2S : public AudioOutputI2S {
 public:
-    FilteredAudioOutputI2S() : AudioOutputI2S(0, EXTERNAL_I2S, 16) {
+    FilteredAudioOutputI2S() : AudioOutputI2S(0, EXTERNAL_I2S, 16, APLL_ENABLE) {
         currentSampleRate = 44100; // Fallback default
         CalculateFilterCoefficients();
         volumeGain = 0.1f; // Default gain
