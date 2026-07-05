@@ -66,27 +66,24 @@ public:
     
     virtual bool ConsumeSample(int16_t sample[2]) override {
         // 1. Play Left channel only, bypassing stereo-to-mono downmixing
-        int32_t mixed = sample[0];
+        float x0 = (float)sample[0];
+        float processed = x0;
         
-        int32_t processed = 0;
-        
-        // 2. High-Pass Filter check (using fixed-point math)
+        // 2. High-Pass Filter check (using floating-point math)
         if (currentTestMode == 3 || currentTestMode == 4) {
-            int32_t x0 = mixed;
-            // 64-bit multiplication to prevent intermediate overflow
-            int32_t y0 = (int32_t)(((int64_t)alpha_fixed * (y1_prev + x0 - x0_prev)) >> 16);
+            float y0 = alpha_float * (y1_prev + x0 - x0_prev);
             x0_prev = x0;
             y1_prev = y0;
             processed = y0;
         } else {
             // Keep history updated to prevent pops on mode switch
-            x0_prev = mixed;
-            y1_prev = 0;
-            processed = mixed;
+            x0_prev = x0;
+            y1_prev = 0.0f;
+            processed = x0;
         }
         
         // 3. Apply software volume gain (fixed 1/16)
-        float scaled = (float)processed * volumeGain;
+        float scaled = processed * volumeGain;
         
         // 4. Dithering check
         if (currentTestMode == 2 || currentTestMode == 4) {
@@ -107,12 +104,12 @@ public:
 private:
     float cutoffFrequency;
     int currentSampleRate;
-    int32_t alpha_fixed = 0;
+    float alpha_float = 0.0f;
     float volumeGain;
     
-    // Previous sample variables (history) for fixed-point high-pass
-    int32_t x0_prev = 0;
-    int32_t y1_prev = 0;
+    // Previous sample variables (history) for floating-point high-pass
+    float x0_prev = 0.0f;
+    float y1_prev = 0.0f;
     
     // LCG PRNG state for fast dithering
     uint32_t lcg_state = 123456789;
@@ -125,8 +122,7 @@ private:
     void CalculateFilterCoefficients() {
         float dt = 1.0f / currentSampleRate;
         float RC = 1.0f / (2.0f * PI * cutoffFrequency);
-        float alpha_float = RC / (RC + dt);
-        alpha_fixed = (int32_t)roundf(alpha_float * 65536.0f);
+        alpha_float = RC / (RC + dt);
     }
 };
 
