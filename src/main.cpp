@@ -3,6 +3,8 @@
 #include <AudioFileSourceLittleFS.h>
 #include <AudioFileSourceBuffer.h>
 #include <AudioGeneratorMP3.h>
+#include <AudioGeneratorWAV.h>
+#include <AudioFileSource.h>
 #include <AudioOutputI2S.h>
 #include <RadioLib.h>
 #include "forest_protocol.h"
@@ -35,6 +37,119 @@
 #define BATTERY_R2      100000.0f   // 100k Ohm low-side resistor
 #define BATTERY_DIVIDER_RATIO ((BATTERY_R1 + BATTERY_R2) / BATTERY_R2) // 4.30 ratio
 
+// Target tone parameters (controlled via pots)
+volatile float targetFrequency = 1000.0f;
+volatile float targetVolume = 0.1f;
+
+class EndlessSineSource : public AudioFileSource {
+public:
+    EndlessSineSource() {
+        pos = 0;
+        // Set up WAV header
+        uint32_t sample_per_sec = 44100;
+        uint16_t channels = 1;
+        uint16_t bits_per_sample = 16;
+        uint32_t bytes_per_sec = sample_per_sec * channels * bits_per_sample / 8;
+        uint32_t data_len = 0x7FFF0000; // Large arbitrary length (infinite)
+        
+        // RIFF chunk
+        memcpy(wav_header.riff.chunk_id, "RIFF", 4);
+        wav_header.riff.chunk_size = 4 + 8 + 16 + 8 + data_len;
+        memcpy(wav_header.riff.format, "WAVE", 4);
+        
+        // format chunk
+        memcpy(wav_header.format.chunk_id, "fmt ", 4);
+        wav_header.format.chunk_size = 16;
+        wav_header.format.format_tag = 1; // PCM
+        wav_header.format.channels = channels;
+        wav_header.format.sample_per_sec = sample_per_sec;
+        wav_header.format.avg_bytes_per_sec = bytes_per_sec;
+        wav_header.format.block_align = channels * bits_per_sample / 8;
+        wav_header.format.bits_per_sample = bits_per_sample;
+        
+        // data chunk
+        memcpy(wav_header.data.chunk_id, "data", 4);
+        wav_header.data.chunk_size = data_len;
+    }
+    
+    virtual ~EndlessSineSource() override {}
+    
+    virtual uint32_t read(void* data, uint32_t len) override {
+        uint8_t* d = reinterpret_cast<uint8_t*>(data);
+        uint32_t i = 0;
+        
+        while (i < len) {
+            uint32_t p = pos + i;
+            if (p < 44) {
+                // Header bytes
+                d[i] = wav_header.bytes[p];
+                i += 1;
+            } else {
+                // Generate sine samples (16-bit mono = 2 bytes per sample)
+                if (i + 1 < len) {
+                    int16_t* sampleOut = reinterpret_cast<int16_t*>(d + i);
+                    
+                    // Accumulate phase based on the current target frequency
+                    float phaseStep = (2.0f * PI * targetFrequency) / 44100.0f;
+                    phase += phaseStep;
+                    if (phase >= 2.0f * PI) {
+                        phase -= 2.0f * PI;
+                    }
+                    
+                    // Calculate sine value scaled by targetVolume
+                    float raw_val = sinf(phase);
+                    float val = raw_val * targetVolume * 32767.0f;
+                    
+                    // Round and convert to 16-bit
+                    *sampleOut = (int16_t)constrain(roundf(val), -32768, 32767);
+                    i += 2;
+                } else {
+                    // Avoid partial sample writes at the end of buffer
+                    d[i] = 0;
+                    i += 1;
+                }
+            }
+        }
+        pos += i;
+        return i;
+    }
+    
+    virtual bool seek(int32_t pos, int dir) override { return false; }
+    virtual bool close() override { pos = 0; return true; }
+    virtual bool isOpen() override { return true; }
+    virtual uint32_t getSize() override { return 0x7FFFFFFF; }
+    virtual uint32_t getPos() override { return pos; }
+    
+private:
+    float phase = 0.0f;
+    uint32_t pos = 0;
+    
+    union WavHeader {
+        struct {
+            struct {
+                char chunk_id[4];
+                uint32_t chunk_size;
+                char format[4];
+            } riff;
+            struct {
+                char chunk_id[4];
+                uint32_t chunk_size;
+                uint16_t format_tag;
+                uint16_t channels;
+                uint32_t sample_per_sec;
+                uint32_t avg_bytes_per_sec;
+                uint16_t block_align;
+                uint16_t bits_per_sample;
+            } format;
+            struct {
+                char chunk_id[4];
+                uint32_t chunk_size;
+            } data;
+        };
+        uint8_t bytes[44];
+    } wav_header;
+};
+
 // Test mode state (1: no filters/dither, 2: dither only, 3: HPF only, 4: HPF + dither)
 volatile int currentTestMode = 1;
 
@@ -54,8 +169,8 @@ public:
     }
 
     void SetVolume(uint8_t vol) {
-        // Bypass logarithmic gain scaling: set digital gain to a constant 1/16 (0.0625)
-        volumeGain = 1.0f / 16.0f;
+        // Set gain to 1.0 (unity gain) for test tone potentiometer control
+        volumeGain = 1.0f;
     }
     
     virtual bool SetRate(int hz) override {
@@ -131,6 +246,55 @@ AudioGeneratorMP3 *mp3 = nullptr;
 AudioFileSourceLittleFS *fileSource = nullptr;
 AudioFileSourceBuffer *buff = nullptr;
 FilteredAudioOutputI2S *out = nullptr;
+
+// Test Tone Components
+AudioGeneratorWAV *wavGen = nullptr;
+EndlessSineSource *sineSource = nullptr;
+
+// Potentiometer reading variables
+float smoothedFreqX = 0.0f;
+float smoothedVolY = 0.0f;
+const float emaAlpha = 0.02f; // Smooth out ADC noise
+
+void readPotentiometers() {
+    int rawFreq = analogRead(D1);
+    int rawVol = analogRead(D8);
+    
+    float x = (float)rawFreq / 4095.0f;
+    float y = (float)rawVol / 4095.0f;
+    
+    // Exponential Moving Average filter
+    smoothedFreqX = (emaAlpha * x) + ((1.0f - emaAlpha) * smoothedFreqX);
+    smoothedVolY = (emaAlpha * y) + ((1.0f - emaAlpha) * smoothedVolY);
+    
+    // Logarithmic mapping: Freq 20 Hz to 20 kHz, Vol 1/127 to 1.0
+    targetFrequency = 20.0f * powf(1000.0f, smoothedFreqX);
+    targetVolume = (1.0f / 127.0f) * powf(127.0f, smoothedVolY);
+}
+
+void playTestTone() {
+    if (mp3 && mp3->isRunning()) {
+        mp3->stop();
+    }
+    if (wavGen && wavGen->isRunning()) {
+        wavGen->stop();
+    }
+    
+    if (!sineSource) {
+        sineSource = new EndlessSineSource();
+    }
+    if (!wavGen) {
+        wavGen = new AudioGeneratorWAV();
+    }
+    
+    // Power on the TPA3118 amplifier
+    digitalWrite(AMP_SD_PIN, HIGH);
+    delay(10);
+    
+    Serial.println("[Playback] Starting continuous sine wave generator...");
+    out->SetVolume(128); // Force gain = 1.0f in our custom class
+    wavGen->begin(sineSource, out);
+}
 
 // Sound library catalog
 std::vector<String> mp3Files;
@@ -534,8 +698,6 @@ void handleButton() {
         case 4: Serial.println("HP-filter at 200 Hz, dithering ON"); break;
       }
       Serial.println("==================================================");
-      
-      playSound("/Trapeze.mp3", 128);
     } else if (buttonClickCount >= 5) {
       Serial.println("[Button] Rapid 5-click toggle detected! Resetting ESP32...");
       for (int i = 0; i < 6; i++) {
@@ -631,22 +793,9 @@ void setup() {
   pinMode(LED_PIN, OUTPUT);
   digitalWrite(LED_PIN, LOW); // LED OFF initially
 
-  // Initialize LoRa FIRST (while D2 / AMP_SD_PIN is in high-impedance input mode to avoid resetting the radio)
+  // Initialize LoRa is disabled to free ADC pins D8, D9, D10 for potentiometers
   pinMode(BUTTON_PIN, INPUT_PULLUP);
-  pinMode(AMP_SD_PIN, INPUT); // Leave reset pin floating so RadioLib's GPIO 42 can control it!
-  
-  // Initialize LoRa
-  Serial.print("[LoRa] Initializing SX1262... ");
-  int state = radio.begin(LORA_FREQ, LORA_BW, LORA_SF, LORA_CR, LORA_SYNC_WORD, LORA_POWER, LORA_PREAMBLE);
-  if (state == RADIOLIB_ERR_NONE) {
-    Serial.println("success!");
-    radio.setNodeAddress(2); // Example Follower ID
-    radio.setBroadcastAddress(NODE_ID_BROADCAST);
-    radio.sleep(); // Put it to sleep immediately!
-  } else {
-    Serial.print("failed, code ");
-    Serial.println(state);
-  }
+  Serial.println("[LoRa] SX1262 LoRa module disabled. D8/D9/D10 pins freed.");
 
   // Re-configure BUTTON_PIN (D3 / GPIO 4) as input-pullup to release it from SPI NSS control
   pinMode(BUTTON_PIN, INPUT_PULLUP);
@@ -682,6 +831,13 @@ void setup() {
 
   // Handle wake-up logic, button states, and OTA mode triggers
   checkOtaAndResetTriggers();
+  
+  // Initialize Potentiometer ADC input pins
+  pinMode(D1, INPUT);
+  pinMode(D8, INPUT);
+  
+  // Start endless test tone playback
+  playTestTone();
 }
 
 // Non-blocking timer for active debugging playback
@@ -704,63 +860,26 @@ void loop() {
     return;
   }
 
-  // Poll button state
+  // Poll button state (to cycle HPF/dither test modes)
   handleButton();
 
-  // Feed the MP3 decoder if running
-  if (mp3 && mp3->isRunning()) {
-    if (!mp3->loop()) {
-      Serial.println("[Playback] Decoder finished. Flushing I2S with silence before shutdown...");
-      
-      // Mute/shutdown the amplifier immediately (while DAC is still active and clocked)
-      digitalWrite(AMP_SD_PIN, LOW);
-      
-      // Feed silence for 5000 samples to let the amplifier fully shut down before clocks stop
-      int16_t silentSample[2] = {0, 0};
-      for (int i = 0; i < 5000; i++) {
-        out->ConsumeSample(silentSample);
-      }
-      
-      // Finally, stop the MP3 decoder and turn off I2S clocks
-      mp3->stop();
-      digitalWrite(LED_PIN, LOW);    // Turn Status LED OFF when done
-      float endTemp = readCPUTemperature();
-      Serial.print("[Playback] Finished playing. Duration: ");
-      Serial.print(millis() - playStartTime);
-      if (endTemp > -200.0f) {
-        Serial.printf(" ms | CPU Temp: %.1f C\n", endTemp);
-      } else {
-        Serial.println(" ms");
-      }
-      
-#if DEBUG_NO_SLEEP
-      Serial.println("[Debug] Playback finished. Staying awake (sleep disabled).");
-      lastPlaybackTime = millis(); // Reset timer after playback finishes
-#else
-      // Audio is complete, go back to deep sleep
-      goToSleep();
-#endif
-    }
-  } else {
-#if DEBUG_NO_SLEEP
-    // Automatic timer playback in awake mode
-    if (millis() - lastPlaybackTime > PLAY_INTERVAL) {
-      lastPlaybackTime = millis();
-      Serial.println("[System] Timer trigger (awake mode). Playing random sound...");
-      playRandomSound();
-    }
+  // Read potentiometers and calculate targetFrequency and targetVolume
+  readPotentiometers();
 
-    // Just print the button and battery state every 1 second and don't sleep
-    static unsigned long lastDebugPrint = 0;
-    if (millis() - lastDebugPrint > 1000) {
-      lastDebugPrint = millis();
-      Serial.print("[Debug] Alive. BUTTON_PIN (D3) state: ");
-      Serial.print(digitalRead(BUTTON_PIN) == LOW ? "LOW (Pressed) | " : "HIGH (Released) | ");
-      readBatteryVoltage();
+  // Feed the WAV generator for endless sine wave playback
+  if (wavGen && wavGen->isRunning()) {
+    if (!wavGen->loop()) {
+      Serial.println("[Playback] WAV Generator stopped.");
+      wavGen->stop();
     }
-#else
-    // If not running and not in OTA mode, we should go back to sleep immediately
-    goToSleep();
-#endif
+  }
+
+  // Print diagnostic status to Serial Monitor every 500 ms
+  static unsigned long lastDebugPrint = 0;
+  if (millis() - lastDebugPrint > 500) {
+    lastDebugPrint = millis();
+    float curTemp = readCPUTemperature();
+    Serial.printf("[TestTone] Mode: %d | Freq: %.1f Hz | Amp: %.4f | Bat: %.2f V | CPU: %.1f C\n",
+                  currentTestMode, targetFrequency, targetVolume, readBatteryVoltage(), curTemp);
   }
 }
