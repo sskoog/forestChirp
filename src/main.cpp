@@ -54,8 +54,8 @@ public:
     }
 
     void SetVolume(uint8_t vol) {
-        // Bypass logarithmic gain scaling: set digital gain to a constant 1/16 (0.0625)
-        volumeGain = 1.0f / 16.0f;
+        // Bypass logarithmic gain scaling: set digital gain to a constant 1.0 (full scale)
+        volumeGain = 1.0f;
     }
     
     virtual bool SetRate(int hz) override {
