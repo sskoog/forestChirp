@@ -69,19 +69,13 @@ public:
         // 1. Mono downmixing: average Left and Right channels
         int32_t mixed = (int32_t(sample[0]) + sample[1]) / 2;
         
-        // 2. First-order High-Pass Filter: y[n] = alpha * (y[n-1] + x[n] - x[n-1])
-        float x0 = mixed;
-        float y0 = alpha * (y1_prev + x0 - x0_prev);
-        x0_prev = x0;
-        y1_prev = y0;
-        
-        // 3. Apply software volume gain
-        float scaled = y0 * volumeGain;
+        // 2. High-pass filter bypassed: use downmixed signal directly
+        float scaled = (float)mixed * volumeGain;
         
         // Clamp output to valid 16-bit range
         int16_t filtered = (int16_t)constrain(scaled, -32768, 32767);
         
-        // 4. Output the mixed, filtered mono sample to both channels
+        // 3. Output the mixed mono sample to both channels
         sample[0] = filtered;
         sample[1] = filtered;
         
