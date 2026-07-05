@@ -195,13 +195,16 @@ float readBatteryVoltage() {
   // Configure attenuation on the pin (allows reading up to ~3.1V)
   analogSetPinAttenuation(BATTERY_ADC_PIN, ADC_11db);
   
-  // Read using internal ESP calibration table to translate directly to millivolts
+  uint16_t rawADC = analogRead(BATTERY_ADC_PIN);
+  
+  // Apply linear regression calibration: Voltage = 0.00338578 * rawADC + 0.74727044
+  float batteryVoltage = (0.00338578f * rawADC) + 0.74727044f;
+  
+  // Keep internal ESP32 calibration for reference comparison
   uint32_t pinVoltageMV = analogReadMilliVolts(BATTERY_ADC_PIN);
   
-  // Scale back to real battery voltage
-  float batteryVoltage = (pinVoltageMV / 1000.0f) * BATTERY_DIVIDER_RATIO;
-  
-  Serial.printf("[Battery] ADC Pin: %u mV | Calculated Battery: %.2f V\n", pinVoltageMV, batteryVoltage);
+  Serial.printf("[Battery] Raw ADC: %u | Calibrated: %.2f V | ESP32-Cal: %u mV (Calculated: %.2f V)\n", 
+                rawADC, batteryVoltage, pinVoltageMV, (pinVoltageMV / 1000.0f) * BATTERY_DIVIDER_RATIO);
   return batteryVoltage;
 }
 
@@ -632,12 +635,13 @@ void loop() {
       playRandomSound();
     }
 
-    // Just print the button state every 1 second and don't sleep
+    // Just print the button and battery state every 1 second and don't sleep
     static unsigned long lastDebugPrint = 0;
     if (millis() - lastDebugPrint > 1000) {
       lastDebugPrint = millis();
       Serial.print("[Debug] Alive. BUTTON_PIN (D3) state: ");
-      Serial.println(digitalRead(BUTTON_PIN) == LOW ? "LOW (Pressed)" : "HIGH (Released)");
+      Serial.print(digitalRead(BUTTON_PIN) == LOW ? "LOW (Pressed) | " : "HIGH (Released) | ");
+      readBatteryVoltage();
     }
 #else
     // If not running and not in OTA mode, we should go back to sleep immediately

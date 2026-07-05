@@ -1,0 +1,18 @@
+Date: 2026-07-05
+Divider: 330k + 100k Ohm
+
+First-order Linear Regression Fit (predicting Voltage from Raw ADC):
+  Equation: Voltage = 0.00338578 * RawADC + 0.74727044
+  Slope (m): 0.00338578
+  Intercept (c): 0.74727044
+  R^2 Coefficient: 0.99655906
+  RMSE: 0.13921796 V
+
+Fitted Calibration Accuracy:
+  Raw ADC: 1592 | Measured Supply: 6.00 V | Pred: 6.137 V | Error: +0.137 V
+  Raw ADC: 1864 | Measured Supply: 7.00 V | Pred: 7.058 V | Error: +0.058 V
+  Raw ADC: 2139 | Measured Supply: 8.00 V | Pred: 7.989 V | Error: -0.011 V
+  Raw ADC: 2403 | Measured Supply: 9.00 V | Pred: 8.883 V | Error: -0.117 V
+  Raw ADC: 2680 | Measured Supply: 10.00 V | Pred: 9.821 V | Error: -0.179 V
+  Raw ADC: 3288 | Measured Supply: 12.00 V | Pred: 11.880 V | Error: -0.120 V
+  Raw ADC: 3687 | Measured Supply: 13.00 V | Pred: 13.231 V | Error: +0.231 V
