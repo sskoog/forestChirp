@@ -203,12 +203,12 @@ float readBatteryVoltage() {
   
   // Classify SOC regions for 3S Li-ion battery pack
   const char* socRegion = "UNKNOWN";
-  if (batteryVoltage >= 11.5f) {
-    socRegion = "HIGH";
-  } else if (batteryVoltage >= 10.2f) {
-    socRegion = "MEDIUM";
-  } else if (batteryVoltage >= 9.0f) {
-    socRegion = "LOW";
+  if (batteryVoltage >= 11.70f) {
+    socRegion = "HIGH (>= 65% SOC)";
+  } else if (batteryVoltage >= 11.10f) {
+    socRegion = "MEDIUM (25% - 65% SOC)";
+  } else if (batteryVoltage >= 9.00f) {
+    socRegion = "LOW (< 25% SOC)";
   } else {
     socRegion = "CRITICAL (EMPTY)";
   }
