@@ -1,6 +1,7 @@
 #include <Arduino.h>
 #include <LittleFS.h>
 #include <AudioFileSourceLittleFS.h>
+#include <AudioFileSourceBuffer.h>
 #include <AudioGeneratorMP3.h>
 #include <AudioOutputI2S.h>
 #include <RadioLib.h>
@@ -37,7 +38,7 @@
 // Custom Audio Output Class for Downmixing and Digital High-Pass Filtering
 class FilteredAudioOutputI2S : public AudioOutputI2S {
 public:
-    FilteredAudioOutputI2S() : AudioOutputI2S() {
+    FilteredAudioOutputI2S() : AudioOutputI2S(0, EXTERNAL_I2S, 16) {
         cutoffFrequency = HIGH_PASS_FREQ;
         currentSampleRate = 44100; // Fallback default
         CalculateFilterCoefficients();
@@ -102,6 +103,7 @@ private:
 // Audio Components
 AudioGeneratorMP3 *mp3 = nullptr;
 AudioFileSourceLittleFS *fileSource = nullptr;
+AudioFileSourceBuffer *buff = nullptr;
 FilteredAudioOutputI2S *out = nullptr;
 
 // Sound library catalog
@@ -383,6 +385,10 @@ void playSound(const String& targetFile, uint8_t volume = 63) {
   if (mp3 && mp3->isRunning()) {
     mp3->stop();
   }
+  if (buff) {
+    delete buff;
+    buff = nullptr;
+  }
   if (fileSource) {
     delete fileSource;
     fileSource = nullptr;
@@ -397,11 +403,11 @@ void playSound(const String& targetFile, uint8_t volume = 63) {
     return;
   }
   
-  // Set software volume gain
+  buff = new AudioFileSourceBuffer(fileSource, 4096);
   out->SetVolume(volume);
   
   playStartTime = millis();
-  if (mp3->begin(fileSource, out)) {
+  if (mp3->begin(buff, out)) {
     Serial.printf("[Playback] Running at volume: %u\n", volume);
     digitalWrite(LED_PIN, HIGH); // Turn Status LED ON during playback
     
