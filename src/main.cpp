@@ -65,8 +65,8 @@ public:
     }
     
     virtual bool ConsumeSample(int16_t sample[2]) override {
-        // 1. Mono downmixing: average Left and Right channels (in 32-bit signed)
-        int32_t mixed = (int32_t(sample[0]) + sample[1]) / 2;
+        // 1. Play Left channel only, bypassing stereo-to-mono downmixing
+        int32_t mixed = sample[0];
         
         int32_t processed = 0;
         
