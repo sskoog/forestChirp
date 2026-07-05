@@ -428,36 +428,54 @@ void playRandomSound() {
 }
 
 // Non-blocking button tracking state
+uint32_t lastDebounceTime = 0;
+bool lastRawState = HIGH;
+bool debouncedState = HIGH;
+
 uint32_t buttonPressTime = 0;
 bool buttonLastState = HIGH;
-uint32_t lastClickTime = 0;
-int buttonClickCount = 0;
 bool buttonHeldChecked = false;
 
+uint32_t lastClickTime = 0;
+int buttonClickCount = 0;
+bool clickTimerActive = false;
+
 void handleButton() {
-  bool buttonState = digitalRead(BUTTON_PIN);
+  bool rawState = digitalRead(BUTTON_PIN);
   
-  // Detect press (falling edge)
-  if (buttonState == LOW && buttonLastState == HIGH) {
-    buttonPressTime = millis();
-    buttonHeldChecked = false;
-    
-    Serial.println("[Button] Press detected! Interrupting and playing new sound...");
-    playRandomSound();
-    
-    if (millis() - lastClickTime > 1500) {
-      buttonClickCount = 1;
-    } else {
-      buttonClickCount++;
+  // 1. Debounce logic
+  if (rawState != lastRawState) {
+    lastDebounceTime = millis();
+  }
+  lastRawState = rawState;
+  
+  if ((millis() - lastDebounceTime) >= 100) {
+    // If the state has been stable for 100ms, update debounced state
+    if (rawState != debouncedState) {
+      debouncedState = rawState;
+      
+      if (debouncedState == LOW) {
+        // Falling edge (Press)
+        buttonPressTime = millis();
+        buttonHeldChecked = false;
+      } else {
+        // Rising edge (Release)
+        uint32_t holdDuration = millis() - buttonPressTime;
+        if (holdDuration < 3000) {
+          buttonClickCount++;
+          lastClickTime = millis();
+          clickTimerActive = true;
+        }
+      }
     }
-    lastClickTime = millis();
   }
   
-  // Detect long press (held down for 3 seconds)
-  if (buttonState == LOW && !buttonHeldChecked) {
-    if (millis() - buttonPressTime >= 3000) {
-      Serial.println("[Button] Long press detected! Entering OTA Mode.");
+  // 2. Active holding check (non-blocking)
+  if (debouncedState == LOW && !buttonHeldChecked) {
+    if ((millis() - buttonPressTime) >= 3000) {
       buttonHeldChecked = true;
+      Serial.println("[Button] Long press detected! Entering OTA Mode.");
+      
       // Flash LED rapidly to confirm transition
       for (int i = 0; i < 8; i++) {
         digitalWrite(LED_PIN, HIGH);
@@ -469,20 +487,26 @@ void handleButton() {
     }
   }
   
-  // Detect triple-click reset
-  if (buttonClickCount >= 3) {
-    Serial.println("[Button] Triple-click detected! Resetting ESP32...");
-    buttonClickCount = 0;
-    for (int i = 0; i < 6; i++) {
-      digitalWrite(LED_PIN, HIGH);
-      delay(50);
-      digitalWrite(LED_PIN, LOW);
-      delay(50);
+  // 3. Click timeout processor
+  if (clickTimerActive && (millis() - lastClickTime >= 400)) {
+    if (buttonClickCount == 1) {
+      Serial.println("[Button] Single-press detected! Starting random MP3...");
+      playRandomSound();
+    } else if (buttonClickCount >= 5) {
+      Serial.println("[Button] Rapid 5-click toggle detected! Resetting ESP32...");
+      for (int i = 0; i < 6; i++) {
+        digitalWrite(LED_PIN, HIGH);
+        delay(50);
+        digitalWrite(LED_PIN, LOW);
+        delay(50);
+      }
+      ESP.restart();
     }
-    ESP.restart();
+    
+    // Clear counts
+    buttonClickCount = 0;
+    clickTimerActive = false;
   }
-  
-  buttonLastState = buttonState;
 }
 
 void checkOtaAndResetTriggers() {
@@ -582,6 +606,8 @@ void setup() {
   // Re-configure BUTTON_PIN (D3 / GPIO 4) as input-pullup to release it from SPI NSS control
   pinMode(BUTTON_PIN, INPUT_PULLUP);
   buttonLastState = digitalRead(BUTTON_PIN);
+  lastRawState = buttonLastState;
+  debouncedState = buttonLastState;
   if (buttonLastState == LOW) {
     buttonPressTime = millis();
   }
