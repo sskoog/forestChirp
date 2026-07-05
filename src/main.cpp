@@ -35,6 +35,9 @@
 #define BATTERY_R2      100000.0f   // 100k Ohm low-side resistor
 #define BATTERY_DIVIDER_RATIO ((BATTERY_R1 + BATTERY_R2) / BATTERY_R2) // 4.30 ratio
 
+// Test mode state (1: no filters/dither, 2: dither only, 3: HPF only, 4: HPF + dither)
+volatile int currentTestMode = 1;
+
 // Custom Audio Output Class for Downmixing and Digital High-Pass Filtering
 class FilteredAudioOutputI2S : public AudioOutputI2S {
 public:
@@ -51,8 +54,8 @@ public:
     }
 
     void SetVolume(uint8_t vol) {
-        // Bypass logarithmic gain scaling: set digital gain to a constant 1/32 (0.03125)
-        volumeGain = 1.0f / 32.0f;
+        // Bypass logarithmic gain scaling: set digital gain to a constant 1/16 (0.0625)
+        volumeGain = 1.0f / 16.0f;
     }
     
     virtual bool SetRate(int hz) override {
@@ -65,21 +68,33 @@ public:
         // 1. Mono downmixing: average Left and Right channels
         int32_t mixed = (int32_t(sample[0]) + sample[1]) / 2;
         
-        // 2. First-order High-Pass Filter: y[n] = alpha * (y[n-1] + x[n] - x[n-1])
-        float x0 = mixed;
-        float y0 = alpha * (y1_prev + x0 - x0_prev);
-        x0_prev = x0;
-        y1_prev = y0;
+        float processed = 0.0f;
         
-        // 3. Apply software volume gain (fixed 1/32)
-        float scaled = y0 * volumeGain;
+        // 2. High-Pass Filter check
+        if (currentTestMode == 3 || currentTestMode == 4) {
+            float x0 = mixed;
+            float y0 = alpha * (y1_prev + x0 - x0_prev);
+            x0_prev = x0;
+            y1_prev = y0;
+            processed = y0;
+        } else {
+            // Keep history updated to prevent pops on mode switch
+            x0_prev = mixed;
+            y1_prev = 0.0f;
+            processed = mixed;
+        }
         
-        // 4. Add Triangular Probability Density Function (TPDF) Dither to reduce quantization noise
-        float dither = fast_randf() + fast_randf();
-        float dithered = scaled + dither;
+        // 3. Apply software volume gain (fixed 1/16)
+        float scaled = processed * volumeGain;
+        
+        // 4. Dithering check
+        if (currentTestMode == 2 || currentTestMode == 4) {
+            float dither = fast_randf() + fast_randf();
+            scaled += dither;
+        }
         
         // Clamp output to valid 16-bit range
-        int16_t filtered = (int16_t)constrain(roundf(dithered), -32768, 32767);
+        int16_t filtered = (int16_t)constrain(roundf(scaled), -32768, 32767);
         
         // 5. Output the mixed, filtered mono sample to both channels
         sample[0] = filtered;
@@ -508,8 +523,21 @@ void handleButton() {
   // 3. Click timeout processor
   if (clickTimerActive && (millis() - lastClickTime >= 400)) {
     if (buttonClickCount == 1) {
-      Serial.println("[Button] Single-press detected! Starting random MP3...");
-      playRandomSound();
+      // Cycle through test modes (1 to 4)
+      currentTestMode = (currentTestMode % 4) + 1;
+      Serial.println("\n==================================================");
+      Serial.print("[Test Mode] Switched to Mode ");
+      Serial.print(currentTestMode);
+      Serial.print(": ");
+      switch (currentTestMode) {
+        case 1: Serial.println("No filters, no dithering"); break;
+        case 2: Serial.println("No HP-filter, dithering ON"); break;
+        case 3: Serial.println("HP-filter at 200 Hz, no dithering"); break;
+        case 4: Serial.println("HP-filter at 200 Hz, dithering ON"); break;
+      }
+      Serial.println("==================================================");
+      
+      playSound("/Trapeze.mp3", 128);
     } else if (buttonClickCount >= 5) {
       Serial.println("[Button] Rapid 5-click toggle detected! Resetting ESP32...");
       for (int i = 0; i < 6; i++) {
@@ -579,6 +607,7 @@ void setup() {
   Serial.println("\n=========================================");
   Serial.println("forestChirp Node - Active Power-Managed Firmware");
   Serial.println("=========================================");
+  Serial.println("[Test Mode] Initialized. Mode 1 (No filters, no dithering) active.");
 
   // Initialize on-board temperature sensor (ESP-IDF 4.x API)
   temp_sensor_config_t temp_sensor_config = TSENS_CONFIG_DEFAULT();
