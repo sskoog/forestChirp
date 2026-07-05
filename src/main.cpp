@@ -183,32 +183,31 @@ public:
     }
     
     virtual bool ConsumeSample(int16_t sample[2]) override {
-        int16_t out_sample[2];
         switch (currentDspMode) {
             case 1: {
                 // 1. Minimal processing: Left channel, scale by 1/4 (divide by 4), NO FLOAT OPERATIONS!
                 int16_t val = sample[0] >> 2;
-                out_sample[0] = val;
-                out_sample[1] = val;
-                break;
+                sample[0] = val;
+                sample[1] = val;
+                return AudioOutputI2S::ConsumeSample(sample);
             }
             case 2: {
                 // 2. Only scale gain using the currently implemented method
                 float x0 = (float)sample[0];
                 float scaled = x0 * volumeGain;
                 int16_t filtered = (int16_t)constrain(roundf(scaled), -32768, 32767);
-                out_sample[0] = filtered;
-                out_sample[1] = filtered;
-                break;
+                sample[0] = filtered;
+                sample[1] = filtered;
+                return AudioOutputI2S::ConsumeSample(sample);
             }
             case 3: {
                 // 3. Mix input left and right, and then apply gain
                 float x0 = (float)((int32_t)sample[0] + sample[1]) / 2.0f;
                 float scaled = x0 * volumeGain;
                 int16_t filtered = (int16_t)constrain(roundf(scaled), -32768, 32767);
-                out_sample[0] = filtered;
-                out_sample[1] = filtered;
-                break;
+                sample[0] = filtered;
+                sample[1] = filtered;
+                return AudioOutputI2S::ConsumeSample(sample);
             }
             case 4:
             default: {
@@ -220,17 +219,11 @@ public:
                 
                 float scaled = y0 * volumeGain;
                 int16_t filtered = (int16_t)constrain(roundf(scaled), -32768, 32767);
-                out_sample[0] = filtered;
-                out_sample[1] = filtered;
-                break;
+                sample[0] = filtered;
+                sample[1] = filtered;
+                return AudioOutputI2S::ConsumeSample(sample);
             }
         }
-        
-        // Software byte-swap to test for endianness mismatch
-        out_sample[0] = (int16_t)(((out_sample[0] & 0x00ff) << 8) | ((out_sample[0] & 0xff00) >> 8));
-        out_sample[1] = (int16_t)(((out_sample[1] & 0x00ff) << 8) | ((out_sample[1] & 0xff00) >> 8));
-        
-        return AudioOutputI2S::ConsumeSample(out_sample);
     }
     
 private:
@@ -295,6 +288,19 @@ void readPotentiometers() {
     currentDspMode = mode;
 }
 
+#include "soc/i2s_struct.h"
+#include "soc/i2s_reg.h"
+
+void printI2SRegisters() {
+    Serial.println("\n--- [I2S HARDWARE REGISTERS] ---");
+    Serial.printf("  I2S0 TX_CONF:     0x%08X\n", I2S0.tx_conf.val);
+    Serial.printf("  I2S0 TX_CONF1:    0x%08X\n", I2S0.tx_conf1.val);
+#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(4, 4, 0)
+    Serial.printf("  I2S0 TX_TDM_CTRL: 0x%08X\n", I2S0.tx_tdm_ctrl.val);
+#endif
+    Serial.println("--------------------------------\n");
+}
+
 void playTestTone() {
     if (mp3 && mp3->isRunning()) {
         mp3->stop();
@@ -317,6 +323,8 @@ void playTestTone() {
     Serial.println("[Playback] Starting continuous sine wave generator...");
     out->SetVolume(128); // Force gain = 1.0f in our custom class
     wavGen->begin(sineSource, out);
+    delay(50);
+    printI2SRegisters();
 }
 
 // Sound library catalog
@@ -631,6 +639,8 @@ void playSound(const String& targetFile, uint8_t volume = 63) {
     
     // Enable the audio amplifier
     digitalWrite(AMP_SD_PIN, HIGH);
+    delay(50);
+    printI2SRegisters();
   } else {
     Serial.println("[Playback] Error: Failed to start MP3 decoder.");
     digitalWrite(AMP_SD_PIN, LOW); // Mute amplifier
