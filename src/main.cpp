@@ -703,8 +703,8 @@ void handleButton() {
   // 3. Click timeout processor
   if (clickTimerActive && (millis() - lastClickTime >= 400)) {
     if (buttonClickCount == 1) {
-      Serial.println("[Button] Single-press detected! Playing new random sound...");
-      playRandomSound();
+      Serial.println("[Button] Single-press detected! Playing test tone...");
+      playTestTone();
     } else if (buttonClickCount >= 5) {
       Serial.println("[Button] Rapid 5-click toggle detected! Resetting ESP32...");
       for (int i = 0; i < 6; i++) {
@@ -875,6 +875,16 @@ void loop() {
 
   // Read potentiometers to update dynamic volume and HPF cutoff
   readPotentiometers();
+
+  // Feed the WAV generator (test tone) if running
+  if (wavGen && wavGen->isRunning()) {
+    if (!wavGen->loop()) {
+      Serial.println("[Playback] Test tone finished.");
+      wavGen->stop();
+      digitalWrite(AMP_SD_PIN, LOW); // Mute/sleep amplifier
+      digitalWrite(LED_PIN, LOW);
+    }
+  }
 
   // Feed the MP3 decoder if running
   if (mp3 && mp3->isRunning()) {
