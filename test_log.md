@@ -26,6 +26,14 @@ Software high-pass filter causing this?
   * Distortion is still present, but not relatively louder to music than in gain=0.012 case.
 * Introduce digital dithering to reduce quantization noise?
   * Tried an implementation and compared with/without. Could not hear any difference/improvement.
+* Measured VNEG on DAC (pin 5): -2.2 V during playback, -3.3 V during silence. Suspicious, should be ~-3.3V always when on!?
+* Tried a new DAC-board. No change, distortion still present to the same level.
+* Tried using older Arduino cores (mature I2S drivers): No improvement.
+* Tried shifting pins for I2S LRCK and DIN (potential confrlict with ESP32 UART): No improvement.
+* Tried setting ESP32 to left-justified data mode (corresponding to CAD HW-setting FMT=GND): No improvement
+
+**Resolution**
+* ??
 
 ### Sine-generator test.
 * Pot1: Volume/gain. From 0.01 (very quiet/nise floor) to 0.66 (overmodulation)

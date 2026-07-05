@@ -10,14 +10,12 @@ The core of each node is the **Seeed Studio XIAO ESP32-S3** plugged directly int
 *   **LoRa Control Lines (NSS, DIO1, NRST, BUSY)** and the **SPI Bus (SCK, MISO, MOSI)** are pre-wired through this underside B2B connector. No manual wiring is required for the radio module itself.
 *   The **left and right pin headers** on the top side of the XIAO remain completely open and accessible for plugging in female Dupont wires.
 
-### 🚀 Decoupled Pin Design (No Shared SPI/I2S)
-By using Dupont wires directly to the XIAO headers, we have moved the I2S DAC pins away from the shared SPI bus pins. This completely separates the audio and communication buses:
-*   **LoRa SPI Bus (D8, D9, D10)** is used internally via the B2B connector. **Keep the physical D8, D9, and D10 header pins empty/disconnected.**
-*   **I2S DAC Bus** is routed to **D4, D5, and D6**.
-
-This dedicated bus routing provides two major benefits:
-1.  **No Digital Noise Contention:** The DAC will never receive SPI data clocks, completely eliminating high-frequency digital screeching in the audio path when LoRa communicates.
-2.  **Simultaneous Operation:** The LoRa transceiver can remain active and listen for sync beacons or incoming packets even while the MP3 decoder is playing audio.
+### 🚀 Decoupled Pin Design & Potentiometer Reuse
+By using Dupont wires directly to the XIAO headers, we have moved the I2S DAC pins away from the shared programming UART pins (D6 and D7) to eliminate capacitive loading and clock skew:
+*   **LoRa SPI Pins (D8, D9, D10):** Since the LoRa module is disabled/sleeping in this configuration, these pins are reused as external header connections.
+*   **I2S DAC Bus:** Routed to **D4 (BCLK)**, **D10 (LRCK)**, and **D9 (DIN)**.
+*   **Potentiometers:** Wiper outputs are connected to **D1** (DSP Mode pot) and **D8** (Volume pot).
+*   **Virtual 3.3V:** Provided by **D6** (configured as OUTPUT HIGH) to simplify wiring the pots. **D7** remains completely unused and free.
 
 ---
 
@@ -26,18 +24,18 @@ This dedicated bus routing provides two major benefits:
 | XIAO ESP32-S3 Pin | ESP32-S3 GPIO | Function / Role | Connected to Module / Pin |
 | :--- | :--- | :--- | :--- |
 | **D0** | GPIO 1 | Battery ADC Input | Resistor Divider Midpoint ($R_1$ / $R_2$) & Capacitor $C_1$ |
-| **D1** | GPIO 2 | Unused | *Leave header pin empty* |
+| **D1** | GPIO 2 | Potentiometer 1 Wiper | Freq / DSP Mode Selection Potentiometer Wiper |
 | **D2** | GPIO 3 | Amplifier Shutdown (`SD`) | TPA3118 Amp `SD` (or `MUTE` / `EN`) |
 | **D3** | GPIO 4 | Push Button Input | Push Button Switch (Terminal 1) |
 | **D4** | GPIO 5 | I2S BCLK | PCM5102A DAC **BCK** |
 | **D5** | GPIO 6 | Status LED Output | Push Button LED Anode (+) via $R_{LED}$ resistor |
-| **D6** | GPIO 43 | I2S DOUT | PCM5102A DAC **DIN** |
-| **D7** | GPIO 44 | I2S LRCK | PCM5102A DAC **LCK** |
-| **D8** | GPIO 7 | LoRa SPI SCK | *Leave header pin empty* (routed internally via B2B) |
-| **D9** | GPIO 8 | LoRa SPI MISO | *Leave header pin empty* (routed internally via B2B) |
-| **D10** | GPIO 9 | LoRa SPI MOSI | *Leave header pin empty* (routed internally via B2B) |
+| **D6** | GPIO 43 | Potentiometers VCC (3.3V) | Volume and DSP Mode Potentiometers VCC High Leg |
+| **D7** | GPIO 44 | Unused | *Leave header pin empty (previously LRCK)* |
+| **D8** | GPIO 7 | Potentiometer 2 Wiper | Volume Selection Potentiometer Wiper (formerly LoRa SCK) |
+| **D9** | GPIO 8 | I2S DOUT | PCM5102A DAC **DIN** (formerly LoRa MISO) |
+| **D10** | GPIO 9 | I2S LRCK | PCM5102A DAC **LCK** (formerly LoRa MOSI) |
 | **5V** | — | 5V Power Output/Input | DC-DC Buck Converter **Vout+** & DAC **VCC** |
-| **GND** | — | System Ground | Common Ground Rail (Buck Vout-, DAC GND, Amp GND, LED Cathode, Battery Divider $R_2$, Push Button Switch Terminal 2) |
+| **GND** | — | System Ground | Common Ground Rail (Buck Vout-, DAC GND, Amp GND, Pot Low Legs, LED Cathode, Battery Divider $R_2$, Button Terminal 2) |
 
 ---
 
@@ -90,8 +88,8 @@ The PCM5102A converts the digital audio stream to analog. Because I2S has been r
 *   **VCC** -> **5V** (from Buck Converter Vout+)
 *   **GND** -> **GND** (System Ground)
 *   **BCK** -> **D4** of XIAO
-*   **LCK** -> **D7** of XIAO
-*   **DIN** -> **D6** of XIAO
+*   **LCK** -> **D10** of XIAO
+*   **DIN** -> **D9** of XIAO
 *   **SCK** -> **GND** (Analog System Clock: **Must be connected to GND** to trigger the internal PLL for generating SCK from BCK. If left floating, the DAC will not output audio!)
 
 > [!IMPORTANT]
@@ -198,11 +196,11 @@ graph TD
     
     %% Audio Pins (Decoupled)
     XIAO -- "D4 (GPIO 5) - BCLK" --> DAC
-    XIAO -- "D7 (GPIO 44) - LRCK" --> DAC
-    XIAO -- "D6 (GPIO 43) - DIN" --> DAC
+    XIAO -- "D10 (GPIO 9) - LRCK" --> DAC
+    XIAO -- "D9 (GPIO 8) - DIN" --> DAC
     
     %% Mute Control
-    XIAO -- "D3 (GPIO 4) - SD" --> Amp
+    XIAO -- "D2 (GPIO 3) - SD" --> Amp
     
     %% Audio signals
     DAC -- "L-OUT" --> Amp
@@ -213,6 +211,11 @@ graph TD
     XIAO -- "D3 (GPIO 4)" --> Btn
     XIAO -- "D5 (GPIO 6) -> Resistor" --> LED
     
+    %% Potentiometers
+    XIAO -- "D1 (GPIO 2) -> Wiper" --> Pot1[DSP Mode Pot]
+    XIAO -- "D8 (GPIO 7) -> Wiper" --> Pot2[Volume Pot]
+    XIAO -- "D6 (GPIO 43) -> VCC" --> Pot1 & Pot2
+    
     %% Common GNDs
     Batt -.-> GND
     Buck -.-> GND
@@ -221,8 +224,24 @@ graph TD
     Amp -.-> GND
     LED -.-> GND
     Btn -.-> GND
+    Pot1 & Pot2 -.-> GND
     
     class Batt,Buck power;
     class XIAO,Btn,LED,DAC,Amp module;
     class Spk audio;
+    class Pot1,Pot2 module;
+
+---
+
+## 6. Audio Distortion Debugging Status
+
+During the calibration and testing phases, a persistent, volume-correlated audio distortion was observed across all DSP modes (including pure integer-only downscaling). 
+
+### Diagnostics Executed
+1. **DAC Hardware Swapping:** The DAC module was swapped for an identical unit; the distortion remained identical.
+2. **Amplifier Bypass:** Head-to-head testing using high-impedance headphones connected directly to the DAC's 3.5 mm output jack confirmed that the distortion is generated at or before the DAC output stage, completely ruling out the TPA3118 amplifier.
+3. **I2S Pin Relocation:** Moved the I2S clocks away from the UART serial console pins (D6/D7) to D9/D10 to eliminate capacitive bus loading from the on-board serial bridge chip.
+4. **Data Format Testing:** Tested swapping between standard I2S (Philips standard) and Left-Justified (MSB aligned) formats in software; the distortion signature and character remained identical.
+5. **Software Versioning:** Downward platform locking to older, mature Espressif core platforms (Arduino Core 2.0.16) showed no difference in behavior.
+6. **VNEG Sag Behavior:** Measured the VNEG negative charge pump rail on the DAC (Pin 5). It reads -3.3 V during silence, but sags to -2.2 V during playback (despite the analog output loading being >1M Ohm to GND). This indicates the internal charge pump is struggling under a high-frequency load, suggesting the digital signals may contain severe clock jitter or high-frequency digital noise.
 ```

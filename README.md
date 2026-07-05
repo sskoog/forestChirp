@@ -99,8 +99,8 @@ flowchart TD
     
     %% Signal Routing (Decoupled layout)
     ESP -- "GPIO 5 (D4) -> BCLK" --> DAC
-    ESP -- "GPIO 44 (D7) -> LRCK" --> DAC
-    ESP -- "GPIO 43 (D6) -> DIN" --> DAC
+    ESP -- "GPIO 9 (D10) -> LRCK" --> DAC
+    ESP -- "GPIO 8 (D9) -> DIN" --> DAC
     
     %% LoRa is pre-wired on the XIAO kit, but we show logical connection
     ESP <-->|"Internal SPI (SCK, MISO, MOSI, NSS)"| LoRa
@@ -120,6 +120,11 @@ flowchart TD
     Button -- "Button Press -> GPIO 4 (D3)" --> ESP
     ESP -- "LED Drive -> GPIO 6 (D5)" --> LED
 
+    %% Potentiometers
+    ESP -- "GPIO 43 (D6) -> Pot VCC" --> Pots[Pots VCC]
+    ESP -- "GPIO 2 (D1) <- DSP Wiper" --> ESP
+    ESP -- "GPIO 7 (D8) <- Vol Wiper" --> ESP
+
     classDef power fill:#f9d0c4,stroke:#333,stroke-width:2px;
     classDef logic fill:#d4e6f1,stroke:#333,stroke-width:2px;
     classDef audio fill:#d5f5e3,stroke:#333,stroke-width:2px;
@@ -129,5 +134,19 @@ flowchart TD
     class ESP,LoRa logic;
     class DAC,Amp,Spk1,Spk2 audio;
     class Button,LED ui_cls;
+    class Pots ui_cls;
+
+---
+
+## Current Status & Audio Distortion Notes
+
+We are actively investigating a persistent, volume-correlated audio distortion that occurs across all DSP configurations (including pure integer-only downscaling) on the ESP32-S3. 
+
+### What we know so far:
+1. **Amplifier is Clean:** Head-to-head testing using headphones connected directly to the DAC's 3.5 mm output jack confirms the distortion is present at the DAC's line out, ruling out the TPA3118 amplifier. 
+2. **Not a Hardware Defect:** Swapping the DAC module for an identical unit results in the exact same distortion.
+3. **I2S Pin Relocation:** Pins were relocated off the UART programming console lines (D6/D7) to D9/D10 to eliminate chip loading, but distortion remains.
+4. **Data Format Independent:** Swapping standard I2S and Left-Justified (MSB aligned) formats in software yields the exact same distortion signature.
+5. **VNEG Sag:** The negative charge pump rail on the DAC (Pin 5) sags from -3.3 V during silence to -2.2 V during playback (under a light >1M Ohm load). This indicates the DAC's output stage is converting massive high-frequency noise or clock jitter into the analog domain.
 ```
 
