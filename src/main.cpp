@@ -14,6 +14,7 @@
 #include <Update.h>
 #include <driver/rtc_io.h>
 #include <driver/temp_sensor.h>
+#include <driver/i2s.h>
 
 #define DEBUG_NO_SLEEP 1 // Set to 1 to disable deep sleep and enable active serial debugging
 
@@ -176,38 +177,93 @@ public:
         volumeGain = gain;
     }
     
+    virtual bool begin() override {
+        // Run standard begin first to set pins and basic state
+        bool ret = AudioOutputI2S::begin();
+        if (!ret) return false;
+        
+        // Re-configure for native 32-bit slot width (64 BCLKs per frame) on ESP32-S3
+        i2s_driver_uninstall((i2s_port_t)portNo);
+        
+        i2s_mode_t mode = (i2s_mode_t)(I2S_MODE_MASTER | I2S_MODE_TX);
+        i2s_comm_format_t comm_fmt = (i2s_comm_format_t)(lsb_justified ? I2S_COMM_FORMAT_STAND_MSB : I2S_COMM_FORMAT_STAND_I2S);
+        
+        i2s_config_t i2s_config_dac = {
+            .mode = mode,
+            .sample_rate = (uint32_t)currentSampleRate,
+            .bits_per_sample = I2S_BITS_PER_SAMPLE_32BIT, // native 32-bit to force 64 BCLKs per frame
+            .channel_format = I2S_CHANNEL_FMT_RIGHT_LEFT,
+            .communication_format = comm_fmt,
+            .intr_alloc_flags = ESP_INTR_FLAG_LEVEL1,
+            .dma_buf_count = dma_buf_count,
+            .dma_buf_len = 128,
+            .use_apll = (use_apll == APLL_ENABLE) ? true : false,
+            .tx_desc_auto_clear = true,
+            .fixed_mclk = 0,
+            .mclk_multiple = I2S_MCLK_MULTIPLE_256,
+            .bits_per_chan = I2S_BITS_PER_CHAN_32BIT
+        };
+        
+        if (i2s_driver_install((i2s_port_t)portNo, &i2s_config_dac, 0, NULL) != ESP_OK) {
+            Serial.println("ERROR: Failed to install custom 32-bit I2S driver!");
+            return false;
+        }
+        
+        i2s_pin_config_t pins = {
+            .bck_io_num = bclkPin,
+            .ws_io_num = wclkPin,
+            .data_out_num = doutPin,
+            .data_in_num = I2S_PIN_NO_CHANGE
+        };
+        if (i2s_set_pin((i2s_port_t)portNo, &pins) != ESP_OK) {
+            Serial.println("ERROR: Failed to set custom I2S pins!");
+            return false;
+        }
+        
+        Serial.println("[I2S] Custom 32-bit slot width driver installed successfully.");
+        return true;
+    }
+    
     virtual bool SetRate(int hz) override {
         currentSampleRate = hz;
         CalculateFilterCoefficients();
-        return AudioOutputI2S::SetRate(hz);
+        
+        // Force clock change using 32-bit bit depth to keep BCLK at 64 fs (no reset to 16-bit slots)
+        esp_err_t err = i2s_set_clk((i2s_port_t)portNo, hz, I2S_BITS_PER_SAMPLE_32BIT, I2S_CHANNEL_STEREO);
+        if (err != ESP_OK) {
+            Serial.printf("ERROR: i2s_set_clk failed: %d\n", err);
+            return false;
+        }
+        return true;
     }
     
     virtual bool ConsumeSample(int16_t sample[2]) override {
+        int16_t processed[2];
         switch (currentDspMode) {
             case 1: {
                 // 1. Minimal processing: Left channel, scale by 1/4 (divide by 4), NO FLOAT OPERATIONS!
                 int16_t val = sample[0] >> 2;
-                sample[0] = val;
-                sample[1] = val;
-                return AudioOutputI2S::ConsumeSample(sample);
+                processed[0] = val;
+                processed[1] = val;
+                break;
             }
             case 2: {
                 // 2. Only scale gain using the currently implemented method
                 float x0 = (float)sample[0];
                 float scaled = x0 * volumeGain;
                 int16_t filtered = (int16_t)constrain(roundf(scaled), -32768, 32767);
-                sample[0] = filtered;
-                sample[1] = filtered;
-                return AudioOutputI2S::ConsumeSample(sample);
+                processed[0] = filtered;
+                processed[1] = filtered;
+                break;
             }
             case 3: {
                 // 3. Mix input left and right, and then apply gain
                 float x0 = (float)((int32_t)sample[0] + sample[1]) / 2.0f;
                 float scaled = x0 * volumeGain;
                 int16_t filtered = (int16_t)constrain(roundf(scaled), -32768, 32767);
-                sample[0] = filtered;
-                sample[1] = filtered;
-                return AudioOutputI2S::ConsumeSample(sample);
+                processed[0] = filtered;
+                processed[1] = filtered;
+                break;
             }
             case 4:
             default: {
@@ -219,11 +275,20 @@ public:
                 
                 float scaled = y0 * volumeGain;
                 int16_t filtered = (int16_t)constrain(roundf(scaled), -32768, 32767);
-                sample[0] = filtered;
-                sample[1] = filtered;
-                return AudioOutputI2S::ConsumeSample(sample);
+                processed[0] = filtered;
+                processed[1] = filtered;
+                break;
             }
         }
+        
+        // Convert 16-bit stereo samples to 32-bit stereo (MSB aligned)
+        uint32_t s32[2];
+        s32[0] = (uint32_t)processed[LEFTCHANNEL] << 16;
+        s32[1] = (uint32_t)processed[RIGHTCHANNEL] << 16;
+        
+        size_t written;
+        i2s_write((i2s_port_t)portNo, (const char*)s32, sizeof(s32), &written, 0);
+        return true;
     }
     
 private:
