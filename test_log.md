@@ -1,8 +1,47 @@
 # Test log
-Forest Chirp
+Forest Chirp.
+
+This file is for human edit only!
 
 
-## 2026-07-05, NodeA
+## 2026-07-05, Node A, bad sound quality
+Bad sound quality, especially when playing music (low-freq, beats gets severely distorted).
+
+This happens already at low digital gain (63 = ca 25% of log volume).
+
+Software high-pass filter causing this?
+* Disabling software HP-filter
+  * Small improvement, but still bad sound
+* Increased buffers for flash reads and I2S
+  * No improvement
+* Change supply voltage for TPA amp
+  * 8 V to 13 V: No change in audio quality.
+  * Most likely NOT the TPA clipping.
+* Hypothesis: Quantization noise, because volume of 63 (log) equals a digital gain of 0.012 (~1/83), which will reduce the effective audio resolution to only 9 bits!
+  * Increase the digital gain, and reduce the analog gain.
+  * Figure out what the maximum suitable volume for the system.
+  * Replace resistors at TPA AMP module to lower the gain to the suitable max, when digital gain is 1. Only 4 resistors (+ one 0 Ohm) on AMP module. One of them must be the gain setting!?
+  * ..
+* Test with gain=0.25. This is quite loud output, but not beyond amplifier clipping. Though, power draw is very transient, and power supply current limit need to be set to 3+ A to avoid current limit-based clipping. Drive excursion is ok, especially if/when mounted in closed enlosure (sealed pipes).
+  * Distortion is still present, but not relatively louder to music than in gain=0.012 case.
+* Introduce digital dithering to reduce quantization noise?
+  * Tried an implementation and compared with/without. Could not hear any difference/improvement.
+
+### Sine-generator test.
+* Pot1: Volume/gain. From 0.01 (very quiet/nise floor) to 0.66 (overmodulation)
+* Pot2: Frequency
+* 100 kOhm resistor from DAC output to AMP input.
+* 12.1 V power supply.
+
+Learnings:
+* Gain > 0.66 --> Excessive distortion
+* Gain 0.41 - 0.66 --> Distortion growing
+* Applies for all frequencies, 20 Hz to 20 kHz.
+* 
+
+
+
+## 2026-07-05, NodeA ADC voltage calibration
 Voltage calibration.
 * Voltage divider: 330 + 100 kOhm.
 * No filter capacitor at ADC-input (yet)
@@ -83,6 +122,7 @@ According to external power supply:
         2. We feed **5000 silent samples** (digital zeros) to the I2S output. This acts as a grace period, allowing the amplifier to fully power down and mute the speaker *while the I2S clocks are still active and generating quiet digital silence*.
         3. Only after this grace period completes do we call `mp3->stop()` to turn off the I2S clocks.
         4. This results in a perfectly clean, silent transition at the end of the sound.
+
 
 ### 3. CPU Temperature Monitoring
 *   **Purpose:** To monitor the internal silicon die thermal profile during operation (essential for high-ambient outdoors or heavy audio/LoRa loads).

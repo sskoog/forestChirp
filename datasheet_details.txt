@@ -1,0 +1,178 @@
+--- PAGE 1 ---
+Datasheet
+2 / 16
+Seeed Technology Co., Ltd. All rights
+reserved.
+www.seeedstudio.com
+Content
+1. Introduction............................................................................................................................................................3
+Features....................................................................................................................................................3
+ModelInformation....................................................................................................................................3
+2. Specification..........................................................................................................................................................4
+Pinout........................................................................................................................................................5
+3. ElectricalCharacteristics.....................................................................................................................................6
+AbsoluteMaximumRatings...................................................................................................................6
+OperatingRange.....................................................................................................................................6
+ModuleSpecifications.............................................................................................................................6
+4. TypicalRFPerformanceTest.............................................................................................................................8
+Wio-SX1262PerformanceTesting.......................................................................................................8
+5. ApplicationInformation......................................................................................................................................11
+PackageInformation.............................................................................................................................11
+ExternalInterfaceoftheModule.........................................................................................................12
+ReferenceDesignBasedonWio-SX1262Module..........................................................................12
+6. LoRaWANApplication.......................................................................................................................................13
+7. ReflowSolderingParameters...........................................................................................................................14
+--- PAGE 2 ---
+Datasheet
+3 / 16
+Seeed Technology Co., Ltd. All rights
+reserved.
+www.seeedstudio.com
+1. Introduction
+The Wio-SX1262 is a low-cost, ultra-low-power, and ultra-compact LoRa® Pure RF module. Embedded
+withthehigh-performanceSemtechSX1262LoRa®wirelesscommunicationIC,itisdesignedforwireless
+sensor networks and other IoT devices, especially those requiring battery-powered, low-power
+consumption, and long-range connectivity. Ideal for applications such as wireless meter reading,
+agriculturesensor,LoRaWANsinglechannelgatewayetc.
+This specification mainly describes the hardware information, hardware performance and application
+informationofthemodule.
+Features
+ Low Power Consumption:aslowas1.62uAsleepcurrent
+ Low Cost and High performance
+ Small Size:11.6mmX11mm*2.95mm@12pinsSMT
+ Onboard RF Interface:DefaultIPEXport
+ Support long-distance transmission:
+ TXOP=22dBm@862-930MHz
+ -136.73dBmsensitivityforSF12with125KHzBW,includedlineloss
+ SPI Interface
+Model Information
+PartNumber TXPower
+Wio-SX1262 22dBm@HF(862-930MHz)withIPEX
+--- PAGE 4 ---
+Datasheet
+5 / 16
+Seeed Technology Co., Ltd. All rights
+reserved.
+www.seeedstudio.com
+Pinout
+Figure2Wio-SX1262Pinout
+Number Name Type Description
+1 RF_SW I ExternalIOcontrolinternalgateRFswitch[1].
+2 MISO I/O SPI_MISO
+3 MOSI I/O SPI_MOSI
+4 SCK I/O SPI_SCK
+5 NRST I Resetsignal,activelow
+6 NSS I/O SPI_NSS
+7 GND - Ground
+8 VCC I Supplyvoltageforthemodule
+9 ANT I/O RFinput/output,NC[2]
+10 GND - Ground
+11 BUSY O BusyindicatorofICSX1262
+12 DIO1 I/O Multi-purposedigitalIO,DIO1ofICSX1262
+[1]Theswitchbetweentransmitand receivemodesontheWio-SX1262 moduleisdeterminedsolely bythe
+voltagelevelontheSX1262'sDIO2pin(DIO2HIGH=transmitmode;DIO2LOW=receivemode).
+[2] The RF pin defaults to the IPEX interface and does not require soldering. If you need an RF SMT Pin
+version,pleasecontactoursalesteam.
+--- PAGE 5 ---
+Datasheet
+6 / 16
+Seeed Technology Co., Ltd. All rights
+reserved.
+www.seeedstudio.com
+3. Electrical Characteristics
+Absolute Maximum Ratings
+Reachingorexceedingthemaximumratingsinthetablebelowcancauseequipmentdamage.
+Item Description min max unit
+VCCmr Supplyvoltage -0.5 +3.9 V
+Tmr Workingtemperature -40 +85 ℃
+Tstore Storagetemperature -40 +105 ℃
+Pmr RFinputlevel - +10 dBm
+Operating Range
+Item Description min max unit
+VCCop Supplyvoltage +1.8 +3.6 V
+Top Workingtemperature -40 +85 ℃
+Pop RFinputpower - 0 dBm
+Module Specifications
+Items Parameter Specifications Unit
+Structure
+Size 11.6(W)X11(L)X2.95(H) mm
+Package 12pins,SMT
+Electrical
+Characteristi
+cs
+Supplyvoltage 3.3V@typical V
+Sleepcurrent 1.62 uA
+SX1262 power distribution
+mode DC-DCMode
+TCXOsupplymode BySX1262DIO3
+TCXOsupplyvoltage 1.7~3.3 V
+Frequencyrange HF@862-930 MHz
+Maximumoperationcurrent
+(Transmitter) 125mA@22dBmin862-930MHztypical
+mAMaximumoperationcurrent
+(Receiver) 7.6mA@BW125kHz,862-930MHztypical
+Outputpower 22dBmmax@862-930MHz dBm
+ReceiverSensitivity @SF12,BW125kHz dBm
+--- PAGE 6 ---
+Datasheet
+7 / 16
+Seeed Technology Co., Ltd. All rights
+reserved.
+www.seeedstudio.com
+includedlineloss Frequency
+(MHz) min typical max
+862-930 - -136.73 -136.73
+Harmonics@HF ≤-45dBmabove1GHz dBm
+Interface
+ANT RF port of IPEX or SMT pin, default IPEX
+@50-ohmimpedance
+DIO1 Multi-purposedigitalIO
+Busy Busysignalindicator
+SPI 1groupofSPI,include4pins
+Other
+DIO2
+Multi-purposedigitalIO,internallyconnected
+toRFswitch
+Logic high=Enable Transmitter mode, other
+mode=lowlevel
+DIO3
+DIO3 isused asTCXO voltage powersupply
+configure through software, TCXO voltage
+shouldalwaysbe200mVlessthantheVCC
+toensureproperoperation
+--- PAGE 10 ---
+Datasheet
+11 / 16
+Seeed Technology Co., Ltd. All rights
+reserved.
+www.seeedstudio.com
+5. Application Information
+Package Information
+Unless specified dimension tolerance, the dimension below will be with tolerance ±0.2mm, all the
+dimensionunits aremm.
+Wio-SX1262hasa12-pinsSMDpackage:
+Figure8Wio-SX1262ModuleAppearance
+ThefollowingfigureshowstherecommendedLayoutpackagedimensions.
+Figure9PCBFootprint
+
+--- PAGE 11 ---
+Datasheet
+12 / 16
+Seeed Technology Co., Ltd. All rights
+reserved.
+www.seeedstudio.com
+External Interface of the Module
+ AsetofSPIusedforinternalRFtransceivercontrol
+ DIO1isthegenericIRQline
+ AnExternalGPIOusedforcontrolinternalgateRFswitch
+ Busyisusedasabusysignalindicatingthatthe moduleisreadyfornewcommandonlyifthissignal
+islow.
+ TheoutputimpedanceoftheRFis50ΩandcompatiblewithIPEXandSMT-Pin.IPEXisthedefault,
+andRFSMT-Pindoesnotrequiresoldering.IfyouneedtheRFSMT-Pinversion,pleasecontactour
+company.
+Reference Design Based on Wio-SX1262 Module
+ThefollowingisatypicalreferencedesignusingtheWio-SX1262module,justconnectthemoduletothe
+hostMCUaccordingtothereferencedesign.
+Antennadesignconsiderations: The antenna interface is designed with a 50Ω impedance, and it is
+recommendedthatusersreserveaπ-typematchingnetworkfortheantenna.
+Figure10ReferenceDesignBasedonWio-SX1262

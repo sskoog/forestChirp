@@ -186,11 +186,14 @@
  .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/AudioStatus.h \
  .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/AudioLogger.h \
  .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/AudioFileSourceFS.h \
+ .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/AudioFileSourceBuffer.h \
  .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/AudioGeneratorMP3.h \
  .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/AudioGenerator.h \
  .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/AudioOutput.h \
  .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libmad/config.h \
  .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libmad/mad.h \
+ .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/AudioGeneratorWAV.h \
+ .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/AudioFileSource.h \
  .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/AudioOutputI2S.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/RadioLib.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/TypeDef.h \
@@ -390,4 +393,5 @@
  C:/Users/stefa/.platformio/packages/framework-arduinoespressif32/tools/sdk/esp32s3/include/soc/esp32s3/include/soc/rtc_cntl_reg.h \
  C:/Users/stefa/.platformio/packages/framework-arduinoespressif32/tools/sdk/esp32s3/include/soc/esp32s3/include/soc/rtc_cntl_struct.h \
  C:/Users/stefa/.platformio/packages/framework-arduinoespressif32/tools/sdk/esp32s3/include/soc/esp32s3/include/soc/sens_struct.h \
- C:/Users/stefa/.platformio/packages/framework-arduinoespressif32/tools/sdk/esp32s3/include/hal/include/hal/rtc_io_types.h
+ C:/Users/stefa/.platformio/packages/framework-arduinoespressif32/tools/sdk/esp32s3/include/hal/include/hal/rtc_io_types.h \
+ C:/Users/stefa/.platformio/packages/framework-arduinoespressif32/tools/sdk/esp32s3/include/driver/esp32s3/include/driver/temp_sensor.h
