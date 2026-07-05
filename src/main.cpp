@@ -269,9 +269,9 @@ void readPotentiometers() {
     smoothedFreqX = (emaAlpha * x) + ((1.0f - emaAlpha) * smoothedFreqX);
     smoothedVolY = (emaAlpha * y) + ((1.0f - emaAlpha) * smoothedVolY);
     
-    // Logarithmic mapping: Freq 20 Hz to 20 kHz, Vol 1/127 to 1.0
+    // Logarithmic mapping: Freq 20 Hz to 20 kHz, Vol 1/127 to 0.66
     targetFrequency = 20.0f * powf(1000.0f, smoothedFreqX);
-    targetVolume = (1.0f / 127.0f) * powf(127.0f, smoothedVolY);
+    targetVolume = (1.0f / 127.0f) * powf(83.82f, smoothedVolY);
 }
 
 void playTestTone() {
@@ -885,7 +885,7 @@ void loop() {
   if (millis() - lastDebugPrint > 500) {
     lastDebugPrint = millis();
     float curTemp = readCPUTemperature();
-    Serial.printf("[TestTone] Mode: %d | Freq: %.1f Hz | Amp: %.4f | RawFreq (D1): %d | RawVol (D8): %d | Bat: %.2f V | CPU: %.1f C\n",
-                  currentTestMode, targetFrequency, targetVolume, lastRawFreq, lastRawVol, readBatteryVoltage(), curTemp);
+    Serial.printf("[TestTone] Mode: %d | Freq: %.1f Hz | Amp: %.4f | Bat: %.2f V | CPU: %.1f C\n",
+                  currentTestMode, targetFrequency, targetVolume, readBatteryVoltage(), curTemp);
   }
 }
