@@ -258,12 +258,32 @@ volatile int lastRawFreq = 0;
 volatile int lastRawVol = 0;
 
 void readPotentiometers() {
-    // Bypassed temporarily to troubleshoot ADC read interference
-    targetVolume = 0.1f;
-    currentDspMode = 2;
+    lastRawFreq = analogRead(D1);
+    lastRawVol  = analogRead(D8);
+    
+    float x = (float)lastRawFreq / 4095.0f;
+    float y = (float)lastRawVol / 4095.0f;
+    
+    // Exponential Moving Average filter
+    smoothedFreqX = (emaAlpha * x) + ((1.0f - emaAlpha) * smoothedFreqX);
+    smoothedVolY = (emaAlpha * y) + ((1.0f - emaAlpha) * smoothedVolY);
+    
+    // 1. Map Volume pot (D8) logarithmically (1% to 100% -> 0.01 to 0.5 gain)
+    if (smoothedVolY < 0.01f) {
+        targetVolume = 0.0f; // Mute
+    } else {
+        float z = (smoothedVolY - 0.01f) / 0.99f;
+        targetVolume = 0.01f * powf(50.0f, z);
+    }
     if (out) {
         out->SetVolumeGain(targetVolume);
     }
+    
+    // 2. Map D1 potentiometer to DSP Mode (1 to 4 linearly)
+    int mode = (int)(smoothedFreqX * 4.0f) + 1;
+    if (mode < 1) mode = 1;
+    if (mode > 4) mode = 4;
+    currentDspMode = mode;
 }
 
 void playTestTone() {
