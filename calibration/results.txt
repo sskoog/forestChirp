@@ -1,18 +1,28 @@
 Date: 2026-07-05
 Divider: 330k + 100k Ohm
 
-First-order Linear Regression Fit (predicting Voltage from Raw ADC):
-  Equation: Voltage = 0.00338578 * RawADC + 0.74727044
-  Slope (m): 0.00338578
-  Intercept (c): 0.74727044
-  R^2 Coefficient: 0.99655906
-  RMSE: 0.13921796 V
+Regression Fit Comparison:
 
-Fitted Calibration Accuracy:
-  Raw ADC: 1592 | Measured Supply: 6.00 V | Pred: 6.137 V | Error: +0.137 V
-  Raw ADC: 1864 | Measured Supply: 7.00 V | Pred: 7.058 V | Error: +0.058 V
-  Raw ADC: 2139 | Measured Supply: 8.00 V | Pred: 7.989 V | Error: -0.011 V
-  Raw ADC: 2403 | Measured Supply: 9.00 V | Pred: 8.883 V | Error: -0.117 V
-  Raw ADC: 2680 | Measured Supply: 10.00 V | Pred: 9.821 V | Error: -0.179 V
-  Raw ADC: 3288 | Measured Supply: 12.00 V | Pred: 11.880 V | Error: -0.120 V
-  Raw ADC: 3687 | Measured Supply: 13.00 V | Pred: 13.231 V | Error: +0.231 V
+1. Linear (1st-Order):
+  Equation: Voltage = 0.00338578 * RawADC + 0.74727044
+  R^2: 0.99655906
+  RMSE: 0.13921796 V (139.2 mV)
+
+2. Quadratic (2nd-Order):
+  Equation: Voltage = -3.06642e-7 * RawADC^2 + 0.00501171 * RawADC - 1.25303919
+  R^2: 0.99950535
+  RMSE: 0.05280208 V (52.8 mV)
+
+3. Cubic (3rd-Order) - Selected:
+  Equation: Voltage = -2.345478e-10 * RawADC^3 + 1.531269e-6 * RawADC^2 + 4.157585e-4 * RawADC + 2.409376
+  R^2: 0.99998888
+  RMSE: 0.00791404 V (7.91 mV)
+
+Cubic Fit Accuracy per point:
+  Raw ADC: 1592 | Measured Supply: 6.00 V | Pred: 6.006 V | Error: +5.8 mV
+  Raw ADC: 1864 | Measured Supply: 7.00 V | Pred: 6.986 V | Error: -14.3 mV
+  Raw ADC: 2139 | Measured Supply: 8.00 V | Pred: 8.009 V | Error: +9.3 mV
+  Raw ADC: 2403 | Measured Supply: 9.00 V | Pred: 8.996 V | Error: -3.9 mV
+  Raw ADC: 2680 | Measured Supply: 10.00 V | Pred: 10.007 V | Error: +7.0 mV
+  Raw ADC: 3288 | Measured Supply: 12.00 V | Pred: 11.994 V | Error: -6.5 mV
+  Raw ADC: 3687 | Measured Supply: 13.00 V | Pred: 13.003 V | Error: +2.5 mV

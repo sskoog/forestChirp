@@ -196,14 +196,19 @@ float readBatteryVoltage() {
   analogSetPinAttenuation(BATTERY_ADC_PIN, ADC_11db);
   
   uint16_t rawADC = analogRead(BATTERY_ADC_PIN);
+  float raw = (float)rawADC;
   
-  // Apply linear regression calibration: Voltage = 0.00338578 * rawADC + 0.74727044
-  float batteryVoltage = (0.00338578f * rawADC) + 0.74727044f;
+  // Apply 3rd-order polynomial calibration (Cubic fit) to resolve ADC non-linearities:
+  // y = -2.345478e-10 * x^3 + 1.531269e-06 * x^2 + 4.157585e-04 * x + 2.409376
+  float batteryVoltage = (-2.345478e-10f * raw * raw * raw) + 
+                         (1.531269e-06f * raw * raw) + 
+                         (4.157585e-04f * raw) + 
+                         2.409376f;
   
   // Keep internal ESP32 calibration for reference comparison
   uint32_t pinVoltageMV = analogReadMilliVolts(BATTERY_ADC_PIN);
   
-  Serial.printf("[Battery] Raw ADC: %u | Calibrated: %.2f V | ESP32-Cal: %u mV (Calculated: %.2f V)\n", 
+  Serial.printf("[Battery] Raw ADC: %u | Calibrated: %.3f V | ESP32-Cal: %u mV (Calculated: %.2f V)\n", 
                 rawADC, batteryVoltage, pinVoltageMV, (pinVoltageMV / 1000.0f) * BATTERY_DIVIDER_RATIO);
   return batteryVoltage;
 }
