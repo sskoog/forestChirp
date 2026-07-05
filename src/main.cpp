@@ -262,23 +262,23 @@ void readPotentiometers() {
     smoothedFreqX = (emaAlpha * x) + ((1.0f - emaAlpha) * smoothedFreqX);
     smoothedVolY = (emaAlpha * y) + ((1.0f - emaAlpha) * smoothedVolY);
     
-    // 1. Map Volume pot (D8) logarithmically (1% to 100% -> 0.005 to 0.5 gain)
+    // 1. Map Volume pot (D8) logarithmically (1% to 100% -> 0.01 to 0.5 gain)
     if (smoothedVolY < 0.01f) {
         targetVolume = 0.0f; // Mute
     } else {
         float z = (smoothedVolY - 0.01f) / 0.99f;
-        targetVolume = 0.005f * powf(100.0f, z);
+        targetVolume = 0.01f * powf(50.0f, z);
     }
     if (out) {
         out->SetVolumeGain(targetVolume);
     }
     
-    // 2. Map HPF Cutoff pot (D1) logarithmically from 50 Hz to 1000 Hz, with <2% bypass zone
+    // 2. Map HPF Cutoff pot (D1) logarithmically from 30 Hz to 5000 Hz (5 kHz), with <2% bypass zone
     if (smoothedFreqX < 0.02f) {
         targetCutoffFreq = 0.0f; // Bypassed
     } else {
         float w = (smoothedFreqX - 0.02f) / 0.98f;
-        targetCutoffFreq = 50.0f * powf(20.0f, w); // 50 Hz to 1000 Hz
+        targetCutoffFreq = 30.0f * powf(166.6667f, w); // 30 Hz to 5000 Hz
     }
     if (out) {
         out->SetHighPassCutoff(targetCutoffFreq);
