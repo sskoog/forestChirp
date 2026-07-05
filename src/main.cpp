@@ -10,6 +10,7 @@
 #include <WebServer.h>
 #include <Update.h>
 #include <driver/rtc_io.h>
+#include <driver/temp_sensor.h>
 
 #define DEBUG_NO_SLEEP 1 // Set to 1 to disable deep sleep and enable active serial debugging
 
@@ -189,6 +190,17 @@ void goToSleep();
 void scanSoundFiles();
 void playRandomSound();
 float readBatteryVoltage();
+float readCPUTemperature();
+
+// Read CPU Temperature from internal sensor
+float readCPUTemperature() {
+  float tsens_value = 0.0f;
+  esp_err_t res = temp_sensor_read_celsius(&tsens_value);
+  if (res == ESP_OK) {
+    return tsens_value;
+  }
+  return -999.0f;
+}
 
 // Read battery voltage using calibrated ADC and divider ratio
 float readBatteryVoltage() {
@@ -365,8 +377,14 @@ void scanSoundFiles() {
 }
 
 void playSound(const String& targetFile, uint8_t volume = 63) {
+  float startTemp = readCPUTemperature();
   Serial.print("[Playback] Triggering: ");
-  Serial.println(targetFile);
+  Serial.print(targetFile);
+  if (startTemp > -200.0f) {
+    Serial.printf(" | CPU Temp: %.1f C\n", startTemp);
+  } else {
+    Serial.println();
+  }
   
   if (mp3 && mp3->isRunning()) {
     mp3->stop();
@@ -525,6 +543,19 @@ void setup() {
   Serial.println("forestChirp Node - Active Power-Managed Firmware");
   Serial.println("=========================================");
 
+  // Initialize on-board temperature sensor (ESP-IDF 4.x API)
+  temp_sensor_config_t temp_sensor_config = TSENS_CONFIG_DEFAULT();
+  temp_sensor_config.dac_offset = TSENS_DAC_L2; // range: -10C to 80C
+  if (temp_sensor_set_config(temp_sensor_config) == ESP_OK) {
+    if (temp_sensor_start() == ESP_OK) {
+      Serial.println("[TempSensor] On-board CPU temperature sensor enabled successfully.");
+    } else {
+      Serial.println("[TempSensor] Failed to start temperature sensor.");
+    }
+  } else {
+    Serial.println("[TempSensor] Failed to configure temperature sensor.");
+  }
+
   // Initialize Random Seed using internal ESP entropy
   randomSeed(esp_random());
 
@@ -627,9 +658,14 @@ void loop() {
       // Finally, stop the MP3 decoder and turn off I2S clocks
       mp3->stop();
       digitalWrite(LED_PIN, LOW);    // Turn Status LED OFF when done
+      float endTemp = readCPUTemperature();
       Serial.print("[Playback] Finished playing. Duration: ");
       Serial.print(millis() - playStartTime);
-      Serial.println(" ms");
+      if (endTemp > -200.0f) {
+        Serial.printf(" ms | CPU Temp: %.1f C\n", endTemp);
+      } else {
+        Serial.println(" ms");
+      }
       
 #if DEBUG_NO_SLEEP
       Serial.println("[Debug] Playback finished. Staying awake (sleep disabled).");
