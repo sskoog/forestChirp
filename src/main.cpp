@@ -19,8 +19,9 @@
 
 // ESP32-S3 Pin Definitions (Seeed Studio XIAO ESP32-S3 Pinout)
 #define I2S_BCLK      D4  // GPIO 5 (Silkscreen D4)
-#define I2S_LRCK      D7  // GPIO 44 (Silkscreen D7) - Relocated to avoid conflict on D5
-#define I2S_DOUT      D6  // GPIO 43 (Silkscreen D6)
+#define I2S_LRCK      D10 // GPIO 9 (Silkscreen D10) - Relocated to avoid UART RX0 conflict
+#define I2S_DOUT      D9  // GPIO 8 (Silkscreen D9) - Relocated to avoid UART TX0 conflict
+#define POT_VCC_PIN   D6  // GPIO 43 (Silkscreen D6) - Configure as virtual 3.3V source for pots
 #define AMP_SD_PIN    D2  // GPIO 3 (Silkscreen D2) - Active-HIGH to enable TPA3118 Amp. Held LOW during deep sleep to prevent noise.
 
 #define BUTTON_PIN      D3  // GPIO 4 (Silkscreen D3) - Active-LOW Button Input (connected to physical GND, shared with LORA_SPI_NSS)
@@ -536,8 +537,10 @@ void goToSleep() {
   Serial.print("  D3 (GPIO 4 / BUTTON_PIN):      "); Serial.println(digitalRead(BUTTON_PIN));
   Serial.print("  D4 (GPIO 5 / I2S_BCLK):        "); Serial.println(digitalRead(D4));
   Serial.print("  D5 (GPIO 6 / LED_PIN):         "); Serial.println(digitalRead(LED_PIN));
-  Serial.print("  D6 (GPIO 43 / I2S_DOUT):       "); Serial.println(digitalRead(D6));
-  Serial.print("  D7 (GPIO 44 / I2S_LRCK):       "); Serial.println(digitalRead(D7));
+  Serial.print("  D6 (GPIO 43 / POT_VCC_PIN):    "); Serial.println(digitalRead(D6));
+  Serial.print("  D7 (GPIO 44 / UNUSED):         "); Serial.println(digitalRead(D7));
+  Serial.print("  D9 (GPIO 8 / I2S_DOUT):        "); Serial.println(digitalRead(D9));
+  Serial.print("  D10 (GPIO 9 / I2S_LRCK):       "); Serial.println(digitalRead(D10));
   
   Serial.println("[Power] Deep Sleep active. Goodnight. Waiting 5s before shutting down USB...");
   Serial.flush();
@@ -747,8 +750,10 @@ void checkOtaAndResetTriggers() {
   Serial.print("  D3 (GPIO 4 / BUTTON_PIN):      "); Serial.println(digitalRead(BUTTON_PIN));
   Serial.print("  D4 (GPIO 5 / I2S_BCLK):        "); Serial.println(digitalRead(D4));
   Serial.print("  D5 (GPIO 6 / LED_PIN):         "); Serial.println(digitalRead(LED_PIN));
-  Serial.print("  D6 (GPIO 43 / I2S_DOUT):       "); Serial.println(digitalRead(D6));
-  Serial.print("  D7 (GPIO 44 / I2S_LRCK):       "); Serial.println(digitalRead(D7));
+  Serial.print("  D6 (GPIO 43 / POT_VCC_PIN):    "); Serial.println(digitalRead(D6));
+  Serial.print("  D7 (GPIO 44 / UNUSED):         "); Serial.println(digitalRead(D7));
+  Serial.print("  D9 (GPIO 8 / I2S_DOUT):        "); Serial.println(digitalRead(D9));
+  Serial.print("  D10 (GPIO 9 / I2S_LRCK):       "); Serial.println(digitalRead(D10));
   Serial.println("--------------------------------\n");
   Serial.flush();
   
@@ -839,9 +844,9 @@ void setup() {
   pinMode(D1, INPUT);
   pinMode(D8, INPUT);
   
-  // Configure D9 as a virtual 3.3V power source
-  pinMode(D9, OUTPUT);
-  digitalWrite(D9, HIGH);
+  // Configure D6 as a virtual 3.3V power source for the potentiometers
+  pinMode(POT_VCC_PIN, OUTPUT);
+  digitalWrite(POT_VCC_PIN, HIGH);
 }
 
 // Non-blocking timer for active debugging playback
