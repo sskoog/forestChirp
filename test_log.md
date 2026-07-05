@@ -2,7 +2,30 @@
 Forest Chirp
 
 
-## 2026-07-04
+## 2026-07-05, NodeA
+Voltage calibration.
+* Voltage divider: 330 + 100 kOhm.
+* No filter capacitor at ADC-input (yet)
+* Supply voltage at AMP input, measured with UNI-T UT122 vs raw ADC value from ESP32 (via USB-serial):
+* 14.00 V: 4095 (overflow)
+* 13.00 V: 3687 (note: outlier, close to max ADC range?)
+* 12.00 V: 3288 
+* 10.00 V: 2680
+* 9.00 V: 2403
+* 8.00 V: 2139
+* 7.00 V: 1864
+* 6.00 V: 1592
+Note: Power amp shuts down for undervoltage at 7.5 V.
+
+**Regression Analysis Results:**
+
+See folder 'calibration' for results.
+Even when omitting the 13 V outlier, the calibrated value is still about 300 mV off.
+--> Solder on a 100 nF capacitor from ADC-input (XIAO D0) to GND.
+--> Make a new set of calibration measurements. 
+
+
+## 2026-07-, NodeA (first unit)
 Soldered all modules together:
 * LED-button to LORA-module break-out pins
   * Button --> RST (XIAO D2)
@@ -60,3 +83,16 @@ According to external power supply:
         2. We feed **5000 silent samples** (digital zeros) to the I2S output. This acts as a grace period, allowing the amplifier to fully power down and mute the speaker *while the I2S clocks are still active and generating quiet digital silence*.
         3. Only after this grace period completes do we call `mp3->stop()` to turn off the I2S clocks.
         4. This results in a perfectly clean, silent transition at the end of the sound.
+
+### 3. CPU Temperature Monitoring
+*   **Purpose:** To monitor the internal silicon die thermal profile during operation (essential for high-ambient outdoors or heavy audio/LoRa loads).
+*   **Implementation Details:**
+    *   Utilizes the ESP-IDF 4.x legacy hardware driver (`driver/temp_sensor.h`) to accommodate the PlatformIO ESP32 core.
+    *   Initialized in `setup()` with a target range of $-10^{\circ}\text{C}$ to $80^{\circ}\text{C}$ (`TSENS_DAC_L2` offset).
+    *   **Measurement Points:**
+        *   **Pre-playback:** Read immediately prior to opening the MP3 file on LittleFS.
+        *   **Post-playback:** Read immediately after muting the amplifier and terminating I2S clocks, right before entering sleep.
+*   **Recommended Action Thresholds:**
+    *   **Normal ($30^{\circ}\text{C}\text{--}70^{\circ}\text{C}$):** Healthy operating conditions.
+    *   **Warning ($75^{\circ}\text{C}\text{--}85^{\circ}\text{C}$):** Safe but hot. Consider scaling back CPU clock frequency or reducing radio transmissions.
+    *   **Critical ($\ge 90^{\circ}\text{C}$):** Risk of memory corruptions on the board's flash or PSRAM (max $85^{\circ}\text{C}$ ambient). Immediate deep sleep cutoff is advised.
