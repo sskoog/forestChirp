@@ -189,24 +189,7 @@ public:
         
         #ifdef ESP32
         delay(2);
-        
-        // Read the clock divider configured by the driver
-        uint32_t old_bck_div = I2S0.tx_conf1.tx_bck_div_num;
-        // Halve the divider to double the BCLK frequency (from 32 BCLK/frame to 64 BCLK/frame)
-        uint32_t new_bck_div = (old_bck_div + 1) / 2 - 1;
-        
-        Serial.printf("[I2S Clock Patch] Original BCLK divider: %u | New BCLK divider: %u\n", old_bck_div, new_bck_div);
-        
-        // Force 32-bit slot width (64 BCLKs per frame) but keep 16-bit sample bit depth
-        I2S0.tx_conf1.tx_tdm_chan_bits = 31;      // 32 bits per channel slot
-        I2S0.tx_conf1.tx_half_sample_bits = 31;   // 32 bits per half sample
-        I2S0.tx_conf1.tx_bck_div_num = new_bck_div; // Set the double-speed divider
-        
-        // Trigger hardware update
-        I2S0.tx_conf.tx_update = 1;
-        delay(2);
-        
-        // Print registers to verify our patch worked
+        // Print registers to verify the standard clean 16-bit config
         printI2SRegisters();
         #endif
         
