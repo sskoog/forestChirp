@@ -51,13 +51,8 @@ public:
     }
 
     void SetVolume(uint8_t vol) {
-        if (vol == 0) {
-            volumeGain = 0.0f;
-        } else {
-            // Map 1..255 to -50.8 dB .. 0 dB in steps of 0.2 dB
-            float db = (vol - 255) * 0.2f;
-            volumeGain = pow(10.0f, db / 20.0f);
-        }
+        // Bypass logarithmic gain scaling: set digital gain to a constant 1/4 (0.25)
+        volumeGain = 0.25f;
     }
     
     virtual bool SetRate(int hz) override {
