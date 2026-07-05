@@ -218,8 +218,8 @@ public:
             case 1: {
                 // 1. Minimal processing: Left channel, scale by 1/4 (divide by 4), NO FLOAT OPERATIONS!
                 int16_t val = sample[0] >> 2;
-                sample[0] = 0;   // Mute physical Right channel (DAC R-OUT)
-                sample[1] = val; // Play on physical Left channel (DAC L-OUT)
+                sample[0] = val; // Play on physical Right channel (DAC R-OUT)
+                sample[1] = 0;   // Mute physical Left channel (DAC L-OUT)
                 return AudioOutputI2S::ConsumeSample(sample);
             }
             case 2: {
@@ -227,8 +227,8 @@ public:
                 float x0 = (float)sample[0];
                 float scaled = x0 * volumeGain;
                 int16_t filtered = (int16_t)constrain(roundf(scaled), -32768, 32767);
-                sample[0] = 0;          // Mute physical Right channel (DAC R-OUT)
-                sample[1] = filtered;   // Play on physical Left channel (DAC L-OUT)
+                sample[0] = filtered; // Play on physical Right channel (DAC R-OUT)
+                sample[1] = 0;        // Mute physical Left channel (DAC L-OUT)
                 return AudioOutputI2S::ConsumeSample(sample);
             }
             case 3: {
@@ -236,8 +236,8 @@ public:
                 float x0 = (float)((int32_t)sample[0] + sample[1]) / 2.0f;
                 float scaled = x0 * volumeGain;
                 int16_t filtered = (int16_t)constrain(roundf(scaled), -32768, 32767);
-                sample[0] = 0;          // Mute physical Right channel (DAC R-OUT)
-                sample[1] = filtered;   // Play on physical Left channel (DAC L-OUT)
+                sample[0] = filtered; // Play on physical Right channel (DAC R-OUT)
+                sample[1] = 0;        // Mute physical Left channel (DAC L-OUT)
                 return AudioOutputI2S::ConsumeSample(sample);
             }
             case 4:
@@ -250,8 +250,8 @@ public:
                 
                 float scaled = y0 * volumeGain;
                 int16_t filtered = (int16_t)constrain(roundf(scaled), -32768, 32767);
-                sample[0] = 0;          // Mute physical Right channel (DAC R-OUT)
-                sample[1] = filtered;   // Play on physical Left channel (DAC L-OUT)
+                sample[0] = filtered; // Play on physical Right channel (DAC R-OUT)
+                sample[1] = 0;        // Mute physical Left channel (DAC L-OUT)
                 return AudioOutputI2S::ConsumeSample(sample);
             }
         }
