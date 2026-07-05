@@ -26,7 +26,7 @@
 #define BATTERY_ADC_PIN D0  // GPIO 1 (Silkscreen D0) - Analog input for battery voltage divider
 
 // Configuration Parameters
-#define HIGH_PASS_FREQ  150.0f  // Configurable digital high-pass filter cutoff in Hz
+#define HIGH_PASS_FREQ  200.0f  // Configurable digital high-pass filter cutoff in Hz (set to 200 Hz)
 #define PLAY_INTERVAL   15000   // Sleep interval between playbacks (15 seconds in ms)
 #define OTA_TIMEOUT     900000  // OTA mode inactive timeout (15 minutes in ms)
 
@@ -51,8 +51,8 @@ public:
     }
 
     void SetVolume(uint8_t vol) {
-        // Bypass logarithmic gain scaling: set digital gain to a constant 1/4 (0.25)
-        volumeGain = 0.25f;
+        // Bypass logarithmic gain scaling: set digital gain to a constant 1/32 (0.03125)
+        volumeGain = 1.0f / 32.0f;
     }
     
     virtual bool SetRate(int hz) override {
@@ -65,13 +65,23 @@ public:
         // 1. Mono downmixing: average Left and Right channels
         int32_t mixed = (int32_t(sample[0]) + sample[1]) / 2;
         
-        // 2. High-pass filter bypassed: use downmixed signal directly
-        float scaled = (float)mixed * volumeGain;
+        // 2. First-order High-Pass Filter: y[n] = alpha * (y[n-1] + x[n] - x[n-1])
+        float x0 = mixed;
+        float y0 = alpha * (y1_prev + x0 - x0_prev);
+        x0_prev = x0;
+        y1_prev = y0;
+        
+        // 3. Apply software volume gain (fixed 1/32)
+        float scaled = y0 * volumeGain;
+        
+        // 4. Add Triangular Probability Density Function (TPDF) Dither to reduce quantization noise
+        float dither = fast_randf() + fast_randf();
+        float dithered = scaled + dither;
         
         // Clamp output to valid 16-bit range
-        int16_t filtered = (int16_t)constrain(scaled, -32768, 32767);
+        int16_t filtered = (int16_t)constrain(roundf(dithered), -32768, 32767);
         
-        // 3. Output the mixed mono sample to both channels
+        // 5. Output the mixed, filtered mono sample to both channels
         sample[0] = filtered;
         sample[1] = filtered;
         
@@ -87,6 +97,14 @@ private:
     // Previous sample variables (history) for high-pass difference equation
     float x0_prev = 0.0f;
     float y1_prev = 0.0f;
+    
+    // LCG PRNG state for fast dithering
+    uint32_t lcg_state = 123456789;
+    
+    inline float fast_randf() {
+        lcg_state = lcg_state * 1664525 + 1013904223;
+        return (float(lcg_state) / (float)UINT32_MAX) - 0.5f;
+    }
     
     void CalculateFilterCoefficients() {
         float dt = 1.0f / currentSampleRate;
