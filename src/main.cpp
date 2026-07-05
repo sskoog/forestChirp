@@ -183,31 +183,32 @@ public:
     }
     
     virtual bool ConsumeSample(int16_t sample[2]) override {
+        int16_t out_sample[2];
         switch (currentDspMode) {
             case 1: {
                 // 1. Minimal processing: Left channel, scale by 1/4 (divide by 4), NO FLOAT OPERATIONS!
                 int16_t val = sample[0] >> 2;
-                sample[0] = val;
-                sample[1] = val;
-                return AudioOutputI2S::ConsumeSample(sample);
+                out_sample[0] = val;
+                out_sample[1] = val;
+                break;
             }
             case 2: {
                 // 2. Only scale gain using the currently implemented method
                 float x0 = (float)sample[0];
                 float scaled = x0 * volumeGain;
                 int16_t filtered = (int16_t)constrain(roundf(scaled), -32768, 32767);
-                sample[0] = filtered;
-                sample[1] = filtered;
-                return AudioOutputI2S::ConsumeSample(sample);
+                out_sample[0] = filtered;
+                out_sample[1] = filtered;
+                break;
             }
             case 3: {
                 // 3. Mix input left and right, and then apply gain
                 float x0 = (float)((int32_t)sample[0] + sample[1]) / 2.0f;
                 float scaled = x0 * volumeGain;
                 int16_t filtered = (int16_t)constrain(roundf(scaled), -32768, 32767);
-                sample[0] = filtered;
-                sample[1] = filtered;
-                return AudioOutputI2S::ConsumeSample(sample);
+                out_sample[0] = filtered;
+                out_sample[1] = filtered;
+                break;
             }
             case 4:
             default: {
@@ -219,11 +220,17 @@ public:
                 
                 float scaled = y0 * volumeGain;
                 int16_t filtered = (int16_t)constrain(roundf(scaled), -32768, 32767);
-                sample[0] = filtered;
-                sample[1] = filtered;
-                return AudioOutputI2S::ConsumeSample(sample);
+                out_sample[0] = filtered;
+                out_sample[1] = filtered;
+                break;
             }
         }
+        
+        // Software byte-swap to test for endianness mismatch
+        out_sample[0] = (int16_t)(((out_sample[0] & 0x00ff) << 8) | ((out_sample[0] & 0xff00) >> 8));
+        out_sample[1] = (int16_t)(((out_sample[1] & 0x00ff) << 8) | ((out_sample[1] & 0xff00) >> 8));
+        
+        return AudioOutputI2S::ConsumeSample(out_sample);
     }
     
 private:
