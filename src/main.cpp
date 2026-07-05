@@ -54,8 +54,8 @@ public:
     }
 
     void SetVolume(uint8_t vol) {
-        // Bypass logarithmic gain scaling: set digital gain to a constant 1.0 (full scale)
-        volumeGain = 1.0f;
+        // Bypass logarithmic gain scaling: set digital gain to a constant 1/16 (0.0625)
+        volumeGain = 1.0f / 16.0f;
     }
     
     virtual bool SetRate(int hz) override {
@@ -65,27 +65,28 @@ public:
     }
     
     virtual bool ConsumeSample(int16_t sample[2]) override {
-        // 1. Mono downmixing: average Left and Right channels
+        // 1. Mono downmixing: average Left and Right channels (in 32-bit signed)
         int32_t mixed = (int32_t(sample[0]) + sample[1]) / 2;
         
-        float processed = 0.0f;
+        int32_t processed = 0;
         
-        // 2. High-Pass Filter check
+        // 2. High-Pass Filter check (using fixed-point math)
         if (currentTestMode == 3 || currentTestMode == 4) {
-            float x0 = mixed;
-            float y0 = alpha * (y1_prev + x0 - x0_prev);
+            int32_t x0 = mixed;
+            // 64-bit multiplication to prevent intermediate overflow
+            int32_t y0 = (int32_t)(((int64_t)alpha_fixed * (y1_prev + x0 - x0_prev)) >> 16);
             x0_prev = x0;
             y1_prev = y0;
             processed = y0;
         } else {
             // Keep history updated to prevent pops on mode switch
             x0_prev = mixed;
-            y1_prev = 0.0f;
+            y1_prev = 0;
             processed = mixed;
         }
         
         // 3. Apply software volume gain (fixed 1/16)
-        float scaled = processed * volumeGain;
+        float scaled = (float)processed * volumeGain;
         
         // 4. Dithering check
         if (currentTestMode == 2 || currentTestMode == 4) {
@@ -106,12 +107,12 @@ public:
 private:
     float cutoffFrequency;
     int currentSampleRate;
-    float alpha;
+    int32_t alpha_fixed = 0;
     float volumeGain;
     
-    // Previous sample variables (history) for high-pass difference equation
-    float x0_prev = 0.0f;
-    float y1_prev = 0.0f;
+    // Previous sample variables (history) for fixed-point high-pass
+    int32_t x0_prev = 0;
+    int32_t y1_prev = 0;
     
     // LCG PRNG state for fast dithering
     uint32_t lcg_state = 123456789;
@@ -124,7 +125,8 @@ private:
     void CalculateFilterCoefficients() {
         float dt = 1.0f / currentSampleRate;
         float RC = 1.0f / (2.0f * PI * cutoffFrequency);
-        alpha = RC / (RC + dt);
+        float alpha_float = RC / (RC + dt);
+        alpha_fixed = (int32_t)roundf(alpha_float * 65536.0f);
     }
 };
 
