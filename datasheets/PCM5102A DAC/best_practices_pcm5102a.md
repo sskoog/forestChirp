@@ -9,7 +9,8 @@ The **GY-PCM5102** is a compact, cost-effective Printed Circuit Assembly (PCA) f
 *   **Onboard 3.3V LDO Regulator:** Allows the board to be powered by **5V (VIN)** or **3.3V** directly.
 *   **Charge Pump Circuitry:** Generates a negative voltage rail (**VNEG = -3.3V**) onboard from the positive supply. This enables a ground-centered (bipolar) analog output, eliminating the need for bulky DC-blocking capacitors on `L-OUT` and `R-OUT`.
 *   **Analog Low-Pass Filter:** Out-of-band noise is filtered onboard via a passive RC low-pass network before routing to the output jack.
-*   **System Clock (SCK) Pull-Down:** A resistor (typically 10 kΩ) ties the SCK pin to Ground. This configures the DAC to run in **Internal PLL Mode**, regenerating the master clock (MCLK) internally from the I2S Bit Clock (BCLK).
+*   **System Clock (SCK) Pull-Down:** The SCK pin need to be pulled to GND to allow for 3-wire I2S interface, regenerating the master clock (MCLK) internally from the I2S Bit Clock (BCLK).
+*   **I2S series resitors:** The I2S signals (LCK, DIN, BCK, SCK) are routed through a 22 Ohm series resitor network before the PCM5102A chip. These resitors help to prevent reflections and noise on the I2S signals when driven at high frequencies with sharp edges (fast rise/fall times). 
 
 ---
 
@@ -89,28 +90,28 @@ The `XSMT` pin (Pin 17) controls the soft mute functionality.
 
 ---
 
-## 5. Recommended Implementation Checklist
-
-### Hardware Schematic Recommendations
-*   [ ] **Power:** Power the GY-PCM5102 board from a clean, low-noise supply. Decouple AVDD/CPVDD with a $10\mu\text{F}$ capacitor in parallel with a $100\text{nF}$ capacitor as close to the board as possible.
-*   [ ] **Control XSMT via GPIO:** Cut the pre-bridged "High" trace of the XSMT jumper on the back of the GY-PCM5102, and connect the `XSMT` pin to a GPIO pin on the ESP32.
-*   [ ] **Pull-Down Resistor on XSMT:** Add an external $10\text{ k}\Omega$ pull-down resistor from the `XSMT` GPIO pin to Ground. This ensures the DAC remains muted on startup while the ESP32 pins are in high-impedance (floating) state.
+## 5. Implementation
+The following configuration is used in this project:
+* XSMT = HIGH: Hardware mute disabled (Soft un-mute active).
+* FMT  = LOW: Standard I2S (Philips) format (Note: Right-justified is NOT supported by the PCM5102A).
+* SCK  = LOW, assuming 3-wire I2S mode (PLL enabled).
+* FLT  = LOW: Normal latency (FIR Filter / Fast Roll-Off).
+* DEMP = LOW: De-Emphasis OFF.
+* DAC-board supplied with 5.0 V from DC/DC, which is regulated to 3.3 V by on-board linear regulator.
 
 ### Software Sequencing Recommendations
 
 ```mermaid
 sequenceDiagram
     Note over ESP32, DAC: Power-Up Sequence
-    ESP32->>ESP32: Keep XSMT Pin LOW (Muted)
-    ESP32->>DAC: Apply AVDD/DVDD Power
-    ESP32->>DAC: Start I2S Clocks (BCLK, LRCK)
-    Note over DAC: Internal PLL locks & stabilizes
+    ESP32->>DAC: Start I2S Clocks (BCLK, LRCK) & Send ZEROS (Silence) on DIN
+    Note over DAC: Internal PLL locks & stabilizes on clocks
     ESP32->>ESP32: Wait 10 ms
     ESP32->>DAC: Drive XSMT Pin HIGH (Soft Un-mute)
-    ESP32->>DAC: Send Audio Stream
+    ESP32->>DAC: Send Audio Stream (Actual data)
     
     Note over ESP32, DAC: Power-Down / Sleep Sequence
-    ESP32->>DAC: Drive XSMT Pin LOW (Soft Mute)
+    ESP32->>DAC: Drive XSMT Pin LOW (Soft Mute) / Send ZEROS (Silence)
     Note over DAC: 104-sample digital ramp-down (2.3 ms)
     ESP32->>ESP32: Wait 3 to 5 ms
     ESP32->>DAC: Stop I2S Clocks (BCLK, LRCK)
