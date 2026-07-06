@@ -4,8 +4,6 @@ Forest Chirp.
 This file is for human edit only!
 
 ## 2026-07-06, Node A, Power AMP
-
-## 0. Chip identification
 No labels on chip. It looks like a 28-pin HSSOP.
 The announced TPA3118 exist only as HSSOP 32-pin.
 * TPA-chips with 28 pins:
@@ -27,7 +25,6 @@ The announced TPA3118 exist only as HSSOP 32-pin.
   * TPA3112: Yes    
   * TPA3137: Nope
   * TPA3138: Probably not. Too low voltage range.
-
 
 
 

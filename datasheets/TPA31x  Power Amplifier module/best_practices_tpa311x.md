@@ -3,7 +3,6 @@
 > [!IMPORTANT]
 > **Chip package correction:** Although the module is advertised as a TPA3118 (which only exists in a 32-pin package), visual inspection of the PCBA reveals a **28-pin TSSOP package (2x14 pins)**. This confirms the chip is rather a **TPA3110D2** or **TPA3112D1**. Both chips have identical pinout when operated in mono BTL-mode.
 
-
 ## 0. Chip identification
 No labels on chip. It looks like a 28-pin HSSOP.
 The announced TPA3118 exist only as HSSOP 32-pin.
@@ -26,10 +25,6 @@ The announced TPA3118 exist only as HSSOP 32-pin.
   * TPA3112: Yes    
   * TPA3137: Nope
   * TPA3138: Probably not. Too low voltage range.
-
----
-
-## 0. Chip Identification & Design Symmetry
 
 Texas Instruments designed the TSSOP-28 package of the mono **TPA3112D1** and the stereo **TPA3110D2** to be pin-compatible for mono BTL operation. This allows board manufacturers to use the **exact same PCB layout** for both chips.
 
@@ -73,28 +68,31 @@ Texas Instruments designed the TSSOP-28 package of the mono **TPA3112D1** and th
 ---
 
 ## 2. PCBA connectors and external connections
-
 * PCBA inputs:
   * MUTE: Measured ca 140 kOhm pull-down.
   * INPUT+: inf Ohm (to GND). 0.31 nF to GND.
 
-### A. MUTE Header Pin Routing: MUTE vs. SDZ
+### A. MUTE Header Pin Routing: SD (shutdown/mute)
 *   **The Datasheet Pin Definitions:**
-    *   **SD (Shutdown, Pin 1):** Active-low logic input (LOW = Shutdown/Hi-Z outputs, HIGH = normal operation). This turns off the LDO, bias generators, and gate drives, reducing quiescent current to $<50\mu\text{A}$. Turn-on delay is **10 ms**.
-    *   On the TSSOP-28 package, there is no dedicated MUTE pin. Muting is handled entirely by driving the **SD (Shutdown, Pin 1)** pin low.
+    *   **SD (Shutdown, Pin 1):** Active-low logic input (LOW = Shutdown/Hi-Z outputs, HIGH = normal operation). This turns off the LDO, bias generators, and gate drives, reducing quiescent current to $<50\mu\text{A}$. Turn-on delay is **14 ms**.
+    *   On the HSSOP-28 package, there is no dedicated MUTE pin. Muting is handled entirely by driving the **SD (Shutdown, Pin 1)** pin low.
 *   **The PCBA Implementation:**
-    *   The 2-pin header on the PCBA is routed directly to **SD (Shutdown, Pin 1)**.
-    *   **Measurement:** The $140\text{ k}\Omega$ pull-down resistor on the MUTE header keeps the chip in shutdown mode when unconnected, preventing turn-on noise.
-    *   **Logic Verification:** In our software, driving `AMP_SD_PIN` HIGH enables playback and driving it LOW shuts the amplifier down into low-power sleep. This active-high operational logic confirms it connects to the active-low **SD** pin.
+    *   The 2-pin header on the PCBA is routed through 1 kOhm resistor (R26) to **SD (Shutdown, Pin 1)**. The SD pin is also connected to a 100 kOhm pull-up (R23) to PVCC (12 V), along with a parallel capacitor (C30) to GND.
+    *   **Logic Verification:** In our software, driving `AMP_SD_PIN` HIGH (or not connected) enables playback and driving it LOW shuts the amplifier down into low-power sleep. 
 
 ---
 
 ### B. Input Coupling and Differential Capability
 *   **The Routing:**
-    *   One input pin (`RINN` on TPA3110D2 / `INN` on TPA3112D1) is grounded via a capacitor to act as the 0V reference.
-    *   The other input pin (`RINP` on TPA3110D2 / `INP` on TPA3112D1) is connected to the board's `IN` pin via a series AC-coupling capacitor.
+    *   One input pin (`RINN` on TPA3110D2 / `INN` on TPA3112D1) is grounded via a capacitor C21 (to GND) to act as the 0 V reference.
+    *   The other input pin (`RINP` on TPA3110D2 / `INP` on TPA3112D1) is connected to the board's `IN` pin via a series AC-coupling capacitor C41.
     *   **Measurement:** The `INPUT+: inf Ohm` measurement confirms the presence of the series DC-blocking capacitor. The `0.31 nF` capacitance represents the input RC filter layout to GND.
     *   **Conclusion:** Yes, the differential input capability is bypassed on this board to accommodate a single-ended audio line. It operates in a **single-ended input configuration**.
+    
+*   The PCM5102A DAC outputs a ground-centered (bipolar) single-ended signal (`L-OUT`/`R-OUT`) ranging from $-3\text{ V}$ to $+3\text{ V}$ relative to `AGND`.
+*   The TPA input pins are biased internally at a $3\text{ V}$ DC offset.
+*   The PCBA includes an AC-coupling capacitor between the external `IN` header pin and the TPA chip's input pin.
+*   **Conclusion:** They are 100% compatible. The capacitor blocks the $3\text{ V}$ DC bias from flowing back to the DAC, while allowing the AC audio waveform to pass cleanly. The $30\text{ k}\Omega - 60\text{ k}\Omega$ input impedance presents a very light load for the DAC, keeping THD at a minimum.
 
 ---
 
@@ -110,18 +108,11 @@ Texas Instruments designed the TSSOP-28 package of the mono **TPA3112D1** and th
     | 1 (HIGH) | 1 (HIGH) | 36 dB | 9 kΩ |
 
 *   **The PCBA Implementation:**
-    *   Pin 6 (`GAIN1`) is tied directly to GND on this PCB.
-    *   Depending on whether Pin 5 (`GAIN0`) is grounded or pulled high on the layout, the board gain is configured to either **20 dB** ($10\times$ voltage gain) or **26 dB** ($20\times$ voltage gain).
-    *   The corresponding input impedance is either **$60\text{ k}\Omega$** or **$30\text{ k}\Omega$**.
+    *   Pin 5 is pulled low by a 100 kOhm resistor (R28) --> GAIN0 = LOW
+    *   Pin 6 is pulled low by a 10 kOhm resistor, and pulled to GVDD (ca 7 V) through another 10 kOhm resistor. --> GAIN1 = High
+    *   Resulting gain settings: 26 dB ($20\times$ voltage gain).
+    *   The corresponding input impedance is **$30\text{ k}\Omega$**.
 
----
-
-### D. Compliance with ground-centered DAC Output
-*   **The Compatibility:**
-    *   The PCM5102A DAC outputs a ground-centered (bipolar) single-ended signal (`L-OUT`/`R-OUT`) ranging from $-3\text{ V}$ to $+3\text{ V}$ relative to `AGND`.
-    *   The TPA input pins are biased internally at a $3\text{ V}$ DC offset.
-    *   The PCBA includes an AC-coupling capacitor between the external `IN` header pin and the TPA chip's input pin.
-    *   **Conclusion:** They are 100% compatible. The capacitor blocks the $3\text{ V}$ DC bias from flowing back to the DAC, while allowing the AC audio waveform to pass cleanly. The $30\text{ k}\Omega - 60\text{ k}\Omega$ input impedance presents a very light load for the DAC, keeping THD at a minimum.
 
 ---
 
@@ -131,8 +122,8 @@ Texas Instruments designed the TSSOP-28 package of the mono **TPA3112D1** and th
     *   This LED remains lit as long as the 12.1V battery rail is connected to the board, even when the chip is in shutdown mode via SD.
     *   **Current Draw:** At $12.1\text{ V}$, a 10 kΩ resistor draws approximately **$1\text{ mA}$** constantly. Over weeks of standby sleeping, this quiescent current will drain the battery unnecessarily.
 *   **The Recommendations:**
-    1.  **Physical Removal:** Desolder the LED, or scratch/cut the copper trace leading to it.
-    2.  **High-Side Gating:** If you want to keep the LED, you would need to gate the 12V battery power rail using a P-channel MOSFET controlled by the ESP32 to completely isolate the amplifier board from power during sleep. Desoldering the LED is the simplest and most reliable method.
+    Physical Removal: Desolder the LED, or scratch/cut the copper trace leading to it.
+
 
 ---
 
@@ -149,9 +140,9 @@ Texas Instruments designed the TSSOP-28 package of the mono **TPA3112D1** and th
 
 ### Power-Up Sequence for Pop-Free Audio:
 1.  Ensure `AMP_SD_PIN` (GPIO 3) is driven **LOW** (forces TPA shutdown).
-2.  Enable the 5V DC-DC converter to power the DAC.
+2.  Enable the 5 V DC-DC converter to power the DAC.
 3.  Start I2S clocks and stream digital silence (zeros).
 4.  Wait 50 ms for the DAC PLL and charge pump to stabilize.
 5.  Drive `AMP_SD_PIN` **HIGH** to un-mute the TPA.
-6.  Wait 10 ms (the turn-on delay $t_{\text{ON}}$).
+6.  Wait 15 ms (the turn-on delay $t_{\text{ON}}$).
 7.  Begin playing the audio stream.
