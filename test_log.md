@@ -3,34 +3,27 @@ Forest Chirp.
 
 This file is for human edit only!
 
+## 2026-07-06, Node A, new voltage feedback calibration
+Power AMP built-in 100 kOhm pull-up + 1 kOhm SD resistor, [to ESP32], extre pulldown of 22 kOhm on-board power-amp. Average of 3 ADC-readings in software. 
+
+Supply voltage vs Raw ADC values:
+*  6.00 V: 988 mV
+*  7.00 V: 1166 mV
+*  9.00 V: 1517 mV
+* 11.00 V: 1872 mV
+* 12.00 V: 2046 mV
+* 13.00 V: 2227 mV
+* 14.00 V: 2400 mV
+
+
 ## 2026-07-06, Node A, DAC
-
-
-
-## 2026-07-06, Node A, Power AMP
-No labels on chip. It looks like a 28-pin HSSOP.
-The announced TPA3118 exist only as HSSOP 32-pin.
-* TPA-chips with 28 pins:
-  * TPA3110/-30/-18/-16: 15 W, 8-26 V, Filter-Free Stereo
-  * TPA3111 D1: 10 W mono, 8-26 V supply
-  * TPA3112 D1: 25 W mono, 8-26 V supply
-  * TPA3113: 6 W stereo, 12 W mono, 8-26 V (deprecated?)
-  * TPA3137 D2: 6 W stereo, 12 W mono, 4.5-14.4 V
-  * TPA3138 D2: 10 W, 3.5-14.4 V, Stereo
-* Clue: Has thermal pad!
-  * TPA3110: -30, -18, -16: Yes
-  * TPA3111: Nope
-  * TPA3112: Yes
-  * TPA3113: N/A
-  * TPA3137: Yes
-  * TPA3138: Yes
-* Datasheet pinout matches PCBA layout:
-  * TPA3110: Yes
-  * TPA3112: Yes    
-  * TPA3137: Nope
-  * TPA3138: Probably not. Too low voltage range.
-
-
+Using oscilloscope to debug signals.
+* Measuring on BCK (clock): Cannot see main signal! Scope has too low bandwidth? When I try to measure with 1x damping on the osc-probe, it kills the data transmission (DAC goes quiet). The probe load/impedance kills whatever is left of the signal. 
+* DIN: Can see main signal, looks terrible!
+* LRCK: Looks ok, quite rounded edges though. Highly probable that the DAC get +-one bit wrong with this timing
+* Trying with lower I2S bitrate (8 kHz):
+  * Sine tone sounds less distorted, but still not pure.
+  * Fixed arithmetic bug in HP-filter: Clamp signals lower than 1e-6 to 0 to prevent float underflow and possible DMA underflow due to ALU getting stuck in loops.
 
 
 ## 2026-07-05, Node A, bad sound quality
@@ -69,9 +62,6 @@ Software high-pass filter causing this?
 * Try other word lengths: 16,20,24,32 bits supported by PCM5102A
 * ...
 
-**Resolution**
-* ??
-
 ### Sine-generator test.
 * Pot1: Volume/gain. From 0.01 (very quiet/nise floor) to 0.66 (overmodulation)
 * Pot2: Frequency
@@ -84,7 +74,8 @@ Learnings:
 * Applies for all frequencies, 20 Hz to 20 kHz.
 * 
 
-
+**Resolution**
+* None yet.
 
 ## 2026-07-05, NodeA ADC voltage calibration
 Voltage calibration.

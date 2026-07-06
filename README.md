@@ -142,8 +142,6 @@ We are actively investigating a persistent, volume-correlated audio distortion t
 ### What we know so far:
 1. **Amplifier is Clean:** Head-to-head testing using headphones connected directly to the DAC's 3.5 mm output jack confirms the distortion is present at the DAC's line out, ruling out the TPA3118 amplifier. 
 2. **Not a Hardware Defect:** Swapping the DAC module for an identical unit results in the exact same distortion.
-3. **I2S Pin Relocation:** Pins were relocated off the UART programming console lines (D6/D7) to D9/D10 to eliminate chip loading, but distortion remains.
-4. **Data Format Independent:** Swapping standard I2S and Left-Justified (MSB aligned) formats in software yields the exact same distortion signature.
-5. **VNEG Sag:** The negative charge pump rail on the DAC (Pin 5) sags from -3.3 V during silence to -2.2 V during playback (under a light >1M Ohm load). This indicates the DAC's output stage is converting massive high-frequency noise or clock jitter into the analog domain.
-```
-
+3. **I2S Pin Configuration:** Clocks and data are currently routed to digital-only pins **D6 (DIN)** and **D7 (LRCK)**, running in 3-wire PLL mode to completely free and reserve pins D8/D9/D10 for LoRa SPI.
+4. **VNEG Sag:** The negative charge pump rail on the DAC (Pin 5) sags from -3.3 V during silence to -2.2 V during playback (under a light >1M Ohm load). This indicates the DAC's output stage is converting high-frequency noise or clock jitter into the analog domain.
+5. **Hands-Free Flashing:** The project is configured with `upload_flags = --no-stub` in `platformio.ini` to bypass conflicts between the esptool RAM helper stub and the DAC connections on GPIO 43/44, enabling 100% hands-free automatic flashing.

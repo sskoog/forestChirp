@@ -46,15 +46,15 @@
 #define BATTERY_DIVIDER_RATIO ((BATTERY_R_UP + BATTERY_R_DOWN) / BATTERY_R_DOWN) // (101 + 22) / 22 = 5.5909 ratio
 
 // Target tone parameters (controlled via pots)
-volatile float targetFrequency = 1000.0f;
+volatile float targetFrequency = 444.0f;
 volatile float targetVolume = 0.1f;
 
 volatile bool ampIsUnmuted = false;
 
 void muteAmplifier() {
-    pinMode(AMP_SD_PIN, OUTPUT);
-    digitalWrite(AMP_SD_PIN, LOW);
-    ampIsUnmuted = false;
+    // For calibration: keep the amplifier enabled!
+    pinMode(AMP_SD_PIN, INPUT);
+    ampIsUnmuted = true;
 }
 
 void unmuteAmplifier() {
@@ -67,7 +67,7 @@ public:
     EndlessSineSource() {
         pos = 0;
         // Set up WAV header
-        uint32_t sample_per_sec = 8000;
+        uint32_t sample_per_sec = 44100;
         uint16_t channels = 1;
         uint16_t bits_per_sample = 16;
         uint32_t bytes_per_sec = sample_per_sec * channels * bits_per_sample / 8;
@@ -111,7 +111,7 @@ public:
                     int16_t* sampleOut = reinterpret_cast<int16_t*>(d + i);
                     
                     // Accumulate phase based on the current target frequency
-                    float phaseStep = (2.0f * PI * targetFrequency) / 8000.0f;
+                    float phaseStep = (2.0f * PI * targetFrequency) / 44100.0f;
                     phase += phaseStep;
                     if (phase >= 2.0f * PI) {
                         phase -= 2.0f * PI;
@@ -250,6 +250,11 @@ public:
                 x0_prev = x0;
                 y1_prev = y0;
                 
+                // Prevent denormal/subnormal FPU stalls by clamping tiny values to absolute zero
+                if (fabsf(y1_prev) < 1e-6f) {
+                    y1_prev = 0.0f;
+                }
+                
                 float scaled = y0 * volumeGain;
                 int16_t filtered = (int16_t)constrain(roundf(scaled), -32768, 32767);
                 sample[0] = filtered; // Mirror mono to both physical outputs
@@ -334,6 +339,8 @@ void printI2SRegisters() {
     Serial.println("--------------------------------\n");
 }
 
+uint32_t playStartTime = 0;
+
 void playTestTone() {
     if (mp3 && mp3->isRunning()) {
         mp3->stop();
@@ -354,6 +361,7 @@ void playTestTone() {
     delay(15);
     
     Serial.println("[Playback] Starting continuous sine wave generator...");
+    playStartTime = millis(); // Track when the test tone started
     out->SetVolume(1.0f); // Force unity gain (gain = 1.0f)
     wavGen->begin(sineSource, out);
     delay(50);
@@ -362,7 +370,6 @@ void playTestTone() {
 
 // Sound library catalog
 std::vector<String> mp3Files;
-uint32_t playStartTime = 0;
 
 // SX1262 LoRa module connections (NSS, DIO1, NRST, BUSY)
 SX1262 radio = new Module(41, 39, 42, 40);
@@ -439,6 +446,7 @@ const char* indexHtml PROGMEM =
 void goToSleep();
 void scanSoundFiles();
 void playRandomSound();
+void updateBatteryVoltage();
 float readBatteryVoltage();
 float readCPUTemperature();
 
@@ -453,49 +461,50 @@ float readCPUTemperature() {
 }
 
 // Read battery voltage using calibrated ADC and divider ratio
-float readBatteryVoltage() {
-  static float lastValidVoltage = 12.1f; // Cache the last valid voltage reading
-  
-  if (!ampIsUnmuted) {
-    // If the amplifier is currently muted, the GPIO is driven LOW, making battery reading impossible.
-    // Return the cached last valid reading instead of 0V.
-    return lastValidVoltage;
-  }
+// Cache variables for 3x/sec ADC updates
+volatile float latestBatteryVoltage = 12.1f;
+volatile uint16_t latestRawADC = 0;
+volatile float latestAvgMilliVolts = 0.0f;
 
+void updateBatteryVoltage() {
+  if (!ampIsUnmuted) {
+    return;
+  }
+  
   // Configure attenuation on the pin (allows reading up to ~3.1V)
   analogSetPinAttenuation(BATTERY_ADC_PIN, ADC_11db);
   
-  // Sample the voltage 5 times and average to minimize ADC noise
-  uint32_t sum = 0;
+  // Sample the voltage 5 times and average both raw and millivolts to minimize noise
+  uint32_t sumMV = 0;
+  uint32_t sumRaw = 0;
   const int numSamples = 5;
   for (int i = 0; i < numSamples; i++) {
-    sum += analogReadMilliVolts(BATTERY_ADC_PIN);
+    sumMV += analogReadMilliVolts(BATTERY_ADC_PIN);
+    sumRaw += analogRead(BATTERY_ADC_PIN);
     delay(2);
   }
-  float avgMilliVolts = (float)sum / numSamples;
-  float pinVoltage = avgMilliVolts / 1000.0f; // Convert mV to V
-  
-  float batteryVoltage = pinVoltage * BATTERY_DIVIDER_RATIO;
-  lastValidVoltage = batteryVoltage;
-  
-  // Classify SOC regions for 3S Li-ion battery pack
+  latestAvgMilliVolts = (float)sumMV / numSamples;
+  latestRawADC = (uint16_t)(sumRaw / numSamples); // Averaged Raw ADC
+  float pinVoltage = latestAvgMilliVolts / 1000.0f; // Convert mV to V
+  latestBatteryVoltage = pinVoltage * 5.663030f + 0.402918f; // Calibrated regression fit (RMSE: 0.008 V)
+}
+
+float readBatteryVoltage() {
   const char* socRegion = "UNKNOWN";
-  if (batteryVoltage >= 11.70f) {
+  float voltage = latestBatteryVoltage;
+  if (voltage >= 11.70f) {
     socRegion = "HIGH";
-  } else if (batteryVoltage >= 11.10f) {
+  } else if (voltage >= 11.10f) {
     socRegion = "MEDIUM";
-  } else if (batteryVoltage >= 9.00f) {
+  } else if (voltage >= 9.00f) {
     socRegion = "LOW";
   } else {
     socRegion = "CRITICAL";
   }
   
-  // Also keep raw ADC read for diagnostics
-  uint16_t rawADC = analogRead(BATTERY_ADC_PIN);
-  
   Serial.printf("[Battery] Raw ADC: %u | Calibrated: %.3f V | SOC: %s | ESP32-Cal: %.1f mV\n", 
-                rawADC, batteryVoltage, socRegion, avgMilliVolts);
-  return batteryVoltage;
+                latestRawADC, voltage, socRegion, latestAvgMilliVolts);
+  return voltage;
 }
 
 
@@ -882,8 +891,8 @@ void setup() {
     buttonPressTime = millis();
   }
 
-  // Now configure AMP_SD_PIN and mute the amplifier initially
-  muteAmplifier();
+  // Now configure AMP_SD_PIN and unmute the amplifier for active calibration
+  unmuteAmplifier();
 
   // Mount LittleFS filesystem
   Serial.print("[LittleFS] Mounting... ");
@@ -940,7 +949,12 @@ void loop() {
 
   // Feed the WAV generator (test tone) if running
   if (wavGen && wavGen->isRunning()) {
-    if (!wavGen->loop()) {
+    if (millis() - playStartTime > 5000) {
+      Serial.println("[Playback] Test tone finished (5 second limit reached).");
+      wavGen->stop();
+      muteAmplifier(); // Mute/sleep amplifier
+      digitalWrite(LED_PIN, LOW);
+    } else if (!wavGen->loop()) {
       Serial.println("[Playback] Test tone finished.");
       wavGen->stop();
       muteAmplifier(); // Mute/sleep amplifier
@@ -976,6 +990,13 @@ void loop() {
       
       lastPlaybackTime = millis(); // Reset timer after playback finishes
     }
+  }
+
+  // Update battery ADC readings 3 times per second (approx every 333 ms)
+  static unsigned long lastBatteryUpdate = 0;
+  if (millis() - lastBatteryUpdate > 333) {
+    lastBatteryUpdate = millis();
+    updateBatteryVoltage();
   }
 
   // Print diagnostic status to Serial Monitor every 1000 ms

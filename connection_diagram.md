@@ -233,4 +233,23 @@ During the calibration and testing phases, a persistent, volume-correlated audio
 4. **Data Format Testing:** Tested swapping between standard I2S (Philips standard) and Left-Justified (MSB aligned) formats in software; the distortion signature and character remained identical.
 5. **Software Versioning:** Downward platform locking to older, mature Espressif core platforms (Arduino Core 2.0.16) showed no difference in behavior.
 6. **VNEG Sag Behavior:** Measured the VNEG negative charge pump rail on the DAC (Pin 5). It reads -3.3 V during silence, but sags to -2.2 V during playback (despite the analog output loading being >1M Ohm to GND). This indicates the internal charge pump is struggling under a high-frequency load, suggesting the digital signals may contain severe clock jitter or high-frequency digital noise.
+
+---
+
+## 7. Programming & Flashing Details (Hands-Free)
+
+Because `I2S_DOUT` is routed to **D6** (GPIO 43) and `I2S_LRCK` is routed to **D7** (GPIO 44), these audio lines overlap with the ESP32-S3's default hardware programming UART TX/RX pins (`U0TXD`/`U0RXD`). 
+
+During standard uploads, PlatformIO's `esptool.py` tries to load and run a **RAM Flasher Stub** that initializes the default UART pins for diagnostic logging. The electrical load from the connected PCM5102A DAC conflicts with this initialization, freezing the stub and causing `Unable to verify flash chip connection` or `No serial data received` errors. This previously forced manual BOOT + RESET button entry to upload code.
+
+### The Solution
+We bypass the RAM stub and write the flash directly using the ESP32-S3's native ROM bootloader commands. This is configured in `platformio.ini` by adding the `--no-stub` upload flag:
+
+```ini
+upload_speed = 460800
+upload_flags = --no-stub
 ```
+
+With this configuration:
+*   Flashing is **100% automatic and hands-free**. You do not need to press the BOOT or RESET buttons on the board to upload.
+*   The upload speed remains fast and stable at `460800` baud.
