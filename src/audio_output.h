@@ -26,6 +26,12 @@ public:
     }
     
     void SetVolumeGain(float gain) {
+        if (gain > 0.5f) {
+            gain = 0.5f;
+        }
+        if (gain < 0.01f) {
+            gain = 0.0f;
+        }
         volumeGain = gain;
     }
     

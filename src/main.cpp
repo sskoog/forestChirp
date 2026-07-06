@@ -181,18 +181,24 @@ float readPot2_raw() {
   return pot2Buffer.getAverage();
 }
 
-float getFrequency() {
+float getPotFrequency() {
   float raw = readPot1_raw();
   float x = raw / 4095.0f;
   smoothedFreqX = (emaAlpha * x) + ((1.0f - emaAlpha) * smoothedFreqX);
   return smoothedFreqX;
 }
 
-float getAmplitude() {
+float getPotVolume() {
   float raw = readPot2_raw();
   float y = raw / 4095.0f;
   smoothedVolY = (emaAlpha * y) + ((1.0f - emaAlpha) * smoothedVolY);
-  return smoothedVolY;
+  if (smoothedVolY < 0.01f) {
+      targetVolume = 0.0f; // Mute
+  } else {
+      float z = (smoothedVolY - 0.01f) / 0.99f;
+      targetVolume = 0.01f * powf(50.0f, z);
+  }
+  return targetVolume;
 }
 
 float readVbat() {
@@ -281,10 +287,10 @@ float readCPUTemperature() {
   return -999.0f;
 }
 
-// Low-priority 10 Hz background task for sampling analog pins
+// Low-priority 3 Hz background task for sampling analog pins
 void adcTimerTask(void *pvParameters) {
   TickType_t xLastWakeTime = xTaskGetTickCount();
-  const TickType_t xFrequency = pdMS_TO_TICKS(100); // 100 ms = 10 Hz
+  const TickType_t xFrequency = pdMS_TO_TICKS(333); // 333 ms = 3 Hz
   
   for (;;) {
     vTaskDelayUntil(&xLastWakeTime, xFrequency);
@@ -299,15 +305,9 @@ void adcTimerTask(void *pvParameters) {
     }
     
     // 2. Call getFrequency() and getAmplitude() to update smoothed variables
-    float freq = getFrequency();
-    float amp = getAmplitude();
+    float freq = getPotFrequency();
+    float targetVolume = getPotVolume();
     
-    if (amp < 0.01f) {
-        targetVolume = 0.0f; // Mute
-    } else {
-        float z = (amp - 0.01f) / 0.99f;
-        targetVolume = 0.01f * powf(50.0f, z);
-    }
     if (out) {
         out->SetVolumeGain(targetVolume);
     }
