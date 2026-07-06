@@ -57,45 +57,40 @@ public:
             case 1: {
                 // 1. Minimal processing: Left channel, scale by 1/4 (divide by 4), NO FLOAT OPERATIONS!
                 int16_t val = sample[0] >> 2;
-                sample[0] = val; // Mirror mono to both physical outputs
+                sample[0] = val; // Mirror mono to both physical outputs (left, right)
                 sample[1] = val;
                 return AudioOutputI2S::ConsumeSample(sample);
             }
             case 2: {
-                // 2. Only scale gain using the currently implemented method
-                float x0 = (float)sample[0];
-                float scaled = x0 * volumeGain;
-                int16_t filtered = (int16_t)constrain(roundf(scaled), -32768, 32767);
-                sample[0] = filtered; // Mirror mono to both physical outputs
-                sample[1] = filtered;
+                // 2. Mix input left and right, scale by 1/8. Only int operations.
+                int16_t val = (int16_t)((int32_t)sample[0] + sample[1]) >> 3;
+                sample[0] = val; // Mirror mono to both physical outputs
+                sample[1] = val;
                 return AudioOutputI2S::ConsumeSample(sample);
             }
             case 3: {
-                // 3. Mix input left and right, and then apply gain
-                float x0 = (float)((int32_t)sample[0] + sample[1]) / 2.0f;
-                float scaled = x0 * volumeGain;
-                int16_t filtered = (int16_t)constrain(roundf(scaled), -32768, 32767);
-                sample[0] = filtered; // Mirror mono to both physical outputs
-                sample[1] = filtered;
+                // 3. Apply gain only (float operation)
+                float val = (float)sample[0] * volumeGain;
+                // Cast back as int16
+                sample[0] = (int16_t)constrain(roundf( val ), -32768, 32767);
+                sample[1] = sample[0];
                 return AudioOutputI2S::ConsumeSample(sample);
             }
             case 4:
             default: {
-                // 4. Scale gain and apply HP-filter with fixed cutoff 200 Hz
+                // 4. Apply HP-filter on one channel, then apply gain
                 float x0 = (float)sample[0];
                 float y0 = alpha_200hz * (y1_prev + x0 - x0_prev);
                 x0_prev = x0;
                 y1_prev = y0;
                 
                 // Prevent denormal/subnormal FPU stalls by clamping tiny values to absolute zero
-                if (fabsf(y1_prev) < 1e-6f) {
+                if (fabsf(y1_prev) < 1e-8f) {
                     y1_prev = 0.0f;
                 }
-                
-                float scaled = y0 * volumeGain;
-                int16_t filtered = (int16_t)constrain(roundf(scaled), -32768, 32767);
-                sample[0] = filtered; // Mirror mono to both physical outputs
-                sample[1] = filtered;
+                float val = y0 * volumeGain;
+                sample[0] = (int16_t)constrain(roundf(val), -32768, 32767);
+                sample[1] = sample[0];
                 return AudioOutputI2S::ConsumeSample(sample);
             }
         }
