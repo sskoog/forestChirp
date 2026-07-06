@@ -27,10 +27,18 @@ Software high-pass filter causing this?
 * Introduce digital dithering to reduce quantization noise?
   * Tried an implementation and compared with/without. Could not hear any difference/improvement.
 * Measured VNEG on DAC (pin 5): -2.2 V during playback, -3.3 V during silence. Suspicious, should be ~-3.3V always when on!?
-* Tried a new DAC-board. No change, distortion still present to the same level.
+* Tried a new DAC-board. No change; distortion still present to the same level.
 * Tried using older Arduino cores (mature I2S drivers): No improvement.
 * Tried shifting pins for I2S LRCK and DIN (potential confrlict with ESP32 UART): No improvement.
-* Tried setting ESP32 to left-justified data mode (corresponding to CAD HW-setting FMT=GND): No improvement
+* Tried setting ESP32 to left-justified data mode (corresponding to CAD HW-setting FMT=GND): No improvement.
+* Tried feeding the DAC with SCK signal from ESP32 (instead of tying it to GND and relying on DAC built-in PLL): No improvement.
+
+**Next steps:**
+* Measure with oscilloscope on DAC analog out - Distortion visible? Symmetric waveforms?
+* Measure with oscilloscope on I2S signals (SCK, WS, DATA, BCK) - Overshoots, false triggers?
+  * Reduce signal cable lengths between ESP32 nd DAC. 
+* Try other word lengths: 16,20,24,32 bits supported by PCM5102A
+* ...
 
 **Resolution**
 * ??

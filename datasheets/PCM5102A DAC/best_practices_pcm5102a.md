@@ -93,27 +93,30 @@ The `XSMT` pin (Pin 17) controls the soft mute functionality.
 ## 5. Implementation
 The following configuration is used in this project:
 * XSMT = HIGH: Hardware mute disabled (Soft un-mute active).
-* FMT  = LOW: Standard I2S (Philips) format (Note: Right-justified is NOT supported by the PCM5102A).
+* FMT  = LOW: Standard I2S (Philips) format.
 * SCK  = LOW, assuming 3-wire I2S mode (PLL enabled).
 * FLT  = LOW: Normal latency (FIR Filter / Fast Roll-Off).
-* DEMP = LOW: De-Emphasis OFF.
+* DEMP = LOW: De-Emphasis OFF (function not relevant for this application).
 * DAC-board supplied with 5.0 V from DC/DC, which is regulated to 3.3 V by on-board linear regulator.
 
 ### Software Sequencing Recommendations
+Make sure to use the ESP32 internal PLL offering 'nice' fractional clock divider for I2S clock. Relying on the 'hard' fractional clock dividers will generate significant clock jitter, wich will cause audio distortion in the DAC.
 
 ```mermaid
 sequenceDiagram
     Note over ESP32, DAC: Power-Up Sequence
-    ESP32->>DAC: Start I2S Clocks (BCLK, LRCK) & Send ZEROS (Silence) on DIN
-    Note over DAC: Internal PLL locks & stabilizes on clocks
-    ESP32->>ESP32: Wait 10 ms
-    ESP32->>DAC: Drive XSMT Pin HIGH (Soft Un-mute)
-    ESP32->>DAC: Send Audio Stream (Actual data)
+    ESP32: Prepare 4096 samples of silence (zero-data) in I2S buffer (approx. 100 ms data).
+    ESP32->>DAC: Start I2S Clocks (BCLK, LRCK) & Send ZEROS (Silence) on DIN. DAC wakes up on clock, starts PLL and charge-pump. 
+    ESP32->>ESP32: Wait 50 ms for DAC to fully stabilize (PLL locks, charge-pump stabilizes).
+    ESP32->>AMP: Un-mute power amplifier.
+    ESP32: Wait 50 ms to allow amplifier to stabilize.
+    ESP32->>DAC: Send Audio Stream (actual data)
     
     Note over ESP32, DAC: Power-Down / Sleep Sequence
-    ESP32->>DAC: Drive XSMT Pin LOW (Soft Mute) / Send ZEROS (Silence)
-    Note over DAC: 104-sample digital ramp-down (2.3 ms)
-    ESP32->>ESP32: Wait 3 to 5 ms
-    ESP32->>DAC: Stop I2S Clocks (BCLK, LRCK)
-    ESP32->>DAC: Shut Down Amplifier (AMP_SD LOW)
+    (End of MP3 playback sequence)
+    ESP32: Prepare 2048 samples of silence (zero-data) in I2S buffer (approx. 50 ms data).
+    ESP32->>DAC: Send ZEROS (Silence) on DIN directly after MP3 stream ends. 1024 The DAC will auto-mute after 1024 silence-samples.
+    ESP32->>DAC: Enable AMP mute signal.
+    ESP32->>ESP32: Wait 50 ms to allow DAC to complete soft-unmute (if any) and amplifier to stabilize.     
+    ESP32->>ESP32: When silence sending completed, stop I2S Clocks (BCLK, LRCK). The DAC will automatically enter low-power sleep mode within a few ms.  
 ```
