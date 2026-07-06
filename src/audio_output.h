@@ -58,6 +58,16 @@ public:
         return true;
     }
     
+    inline int16_t applyGain_int(int16_t sampleVal) {
+        int32_t vol_q15 = (int32_t)(volumeGain * 32768.0f);
+        return (int16_t)((sampleVal * vol_q15) >> 15);
+    }
+    
+    inline int16_t applyGain_float(int16_t sampleVal) {
+        float val = (float)sampleVal * volumeGain;
+        return (int16_t)constrain(roundf(val), -32768, 32767);
+    }
+
     virtual bool ConsumeSample(int16_t sample[2]) override {
         #if 0
         // Track dBFS values of both channels safely (clamp silence to -120 dBFS)
@@ -87,18 +97,16 @@ public:
             */
             case 2: {
                 // 2. Apply gain using only integer operations (Q15 fixed-point)
-                int32_t vol_q15 = (int32_t)(volumeGain * 32768.0f);
-                int16_t val = (int16_t)((sample[0] * vol_q15) >> 15);
+                int16_t val = applyGain_int(sample[0]);
                 sample[0] = val;
                 sample[1] = val;
                 return AudioOutputI2S::ConsumeSample(sample);
             }
             case 3: {
                 // 3. Mono: Apply gain only (float operation)
-                float val = (float)sample[0] * volumeGain;
-                // Cast back as int16
-                sample[0] = (int16_t)constrain(roundf( val ), -32768, 32767);
-                sample[1] = sample[0];
+                int16_t val = applyGain_float(sample[0]);
+                sample[0] = val;
+                sample[1] = val;
                 return AudioOutputI2S::ConsumeSample(sample);
             }
             case 4:
@@ -109,8 +117,7 @@ public:
                 x0_prev_int = x0;
                 y1_prev_int = y0;
                 
-                int32_t vol_q15 = (int32_t)(volumeGain * 32768.0f);
-                int16_t val = (int16_t)((y0 * vol_q15) >> 15);
+                int16_t val = applyGain_int((int16_t)y0);
                 sample[0] = val;
                 sample[1] = val;
                 return AudioOutputI2S::ConsumeSample(sample);
