@@ -128,9 +128,10 @@ void adcTimerTask(void *pvParameters) {
       targetFrequency = 444.0f;
       // Calculate DSP mode based on Pot1
       float pot1_scaled = readPot1_scaled();
-      int mode = (int)(pot1_scaled * 4.0f) + 1;
+      const int N_MODES = 5;
+      int mode = (int)(pot1_scaled * N_MODES) + 1;
       if (mode < 1) mode = 1;
-      if (mode > 4) mode = 4;
+      if (mode > N_MODES) mode = N_MODES;
       currentDspMode = mode;
     }
   }

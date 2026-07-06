@@ -109,7 +109,18 @@ public:
         sample_out[0] = sample[0];
         sample_out[1] = sample[1];
 
-        const int mix_mode = 3;
+        int bits = 16;  // Default 16 bits
+        #if 0
+            // Dynamically select the bits per sample based on currentDspMode
+            if (currentDspMode == 2) {
+                bits = 24;
+            } else if (currentDspMode == 3) {
+                bits = 32;
+            }
+            updateWordLength(bits);
+        #endif
+
+        const int mix_mode = currentDspMode;
         switch (mix_mode) {
             case 1: {
                 // 1. Mono: Scale by 1/8, NO FLOAT OPERATIONS!
@@ -157,16 +168,6 @@ public:
                 break;
             }
         }
-
-        // Dynamically select the bits per sample based on currentDspMode
-        int bits = 16;  // Default 16 bits
-        if (currentDspMode == 2) {
-            bits = 24;
-        } else if (currentDspMode == 3) {
-            bits = 32;
-        }
-
-        updateWordLength(bits);
 
         return writeI2SSample(sample_out[0], sample_out[1], bits);
     }
