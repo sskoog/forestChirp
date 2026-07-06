@@ -131,32 +131,42 @@ public:
                 break;
             }
             case 2: {
-                // 2. Stereo mix input left and right, scale by 1/16. Only int operations.
+                // 2. Apply gain, then stereo mix input left and right, only int operations
                 // Apply attenuation before mixing to prevent overflow
                 // Works well!
-                sample_out[0] = (int16_t)((sample_out[0] >> 3) + (sample_out[1] >> 3)); // Mirror mono to both physical outputs
+                int16_t val = (int16_t)((sample_out[0] >> 1) + (sample_out[1] >> 1));
+                sample_out[0] = applyGain_int(val);
                 sample_out[1] = sample_out[0];
                 break;
             }
             case 3: {
-                // 3. Apply gain using only integer operations (Q15 fixed-point)
-                // Works well!
-                int16_t val = applyGain_int(sample_out[0]);
-                sample_out[0] = val;
-                sample_out[1] = val;
-                break;
-            }
-            case 4: {
-                // 4. Mono: Apply gain only (float operation)
+                // 3. Mono: Apply gain only (float operation)
                 // Seem to work just as well as INT-only gain
                 int16_t val = applyGain_float(sample_out[0]);
                 sample_out[0] = val;
                 sample_out[1] = val;
                 break;
             }
+            case 4: {
+                // 4. Apply HP-filter on one channel using float math, then apply float gain
+                float x0 = (float)sample_out[0];
+                float y0 = alpha_200hz * (y1_prev + x0 - x0_prev);
+                x0_prev = x0;
+                y1_prev = y0;
+                
+                // Prevent denormal/subnormal FPU stalls by clamping tiny values to absolute zero
+                if (fabsf(y1_prev) < 1e-8f) {
+                    y1_prev = 0.0f;
+                }
+                
+                float val = y0 * volumeGain;
+                sample_out[0] = (int16_t)constrain(roundf(val), -32768, 32767);
+                sample_out[1] = sample_out[0];
+                break;
+            }
             case 5:
             default: {
-                // 4. Apply HP-filter on one channel using Q14 fixed-point math, then apply gain in Q15
+                // 5. Apply HP-filter on one channel using Q14 fixed-point math, then apply gain in Q15
                 // Introduces terrible artifacts (not wanted!)
                 int32_t x0 = (int32_t)sample_out[0];
                 int32_t y0 = (alpha_200hz_q14 * (y1_prev_int + x0 - x0_prev_int)) >> 14;
@@ -168,7 +178,6 @@ public:
                 break;
             }
         }
-
         return writeI2SSample(sample_out[0], sample_out[1], bits);
     }
     
