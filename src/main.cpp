@@ -168,12 +168,31 @@ AdcRingBuffer pot1Buffer;
 AdcRingBuffer pot2Buffer;
 AdcRingBuffer vbatBuffer;
 
-float readPot1() {
+// Potentiometer tracking variables
+float smoothedFreqX = 0.0f;
+float smoothedVolY = 0.0f;
+const float emaAlpha = 0.02f; // Smooth out ADC noise
+
+float readPot1_raw() {
   return pot1Buffer.getAverage();
 }
 
-float readPot2() {
+float readPot2_raw() {
   return pot2Buffer.getAverage();
+}
+
+float getFrequency() {
+  float raw = readPot1_raw();
+  float x = raw / 4095.0f;
+  smoothedFreqX = (emaAlpha * x) + ((1.0f - emaAlpha) * smoothedFreqX);
+  return smoothedFreqX;
+}
+
+float getAmplitude() {
+  float raw = readPot2_raw();
+  float y = raw / 4095.0f;
+  smoothedVolY = (emaAlpha * y) + ((1.0f - emaAlpha) * smoothedVolY);
+  return smoothedVolY;
 }
 
 float readVbat() {
@@ -198,10 +217,6 @@ float readVbat() {
   return voltage;
 }
 
-// Potentiometer tracking variables
-float smoothedFreqX = 0.0f;
-float smoothedVolY = 0.0f;
-const float emaAlpha = 0.02f; // Smooth out ADC noise
 
 
 #include "soc/i2s_struct.h"
@@ -283,27 +298,21 @@ void adcTimerTask(void *pvParameters) {
       vbatBuffer.push(analogRead(BATTERY_ADC_PIN));
     }
     
-    // 2. Process averages to update volume and DSP mode
-    float avgPot1 = readPot1();
-    float avgPot2 = readPot2();
+    // 2. Call getFrequency() and getAmplitude() to update smoothed variables
+    float freq = getFrequency();
+    float amp = getAmplitude();
     
-    float x = avgPot1 / 4095.0f;
-    float y = avgPot2 / 4095.0f;
-    
-    smoothedFreqX = (emaAlpha * x) + ((1.0f - emaAlpha) * smoothedFreqX);
-    smoothedVolY = (emaAlpha * y) + ((1.0f - emaAlpha) * smoothedVolY);
-    
-    if (smoothedVolY < 0.01f) {
+    if (amp < 0.01f) {
         targetVolume = 0.0f; // Mute
     } else {
-        float z = (smoothedVolY - 0.01f) / 0.99f;
+        float z = (amp - 0.01f) / 0.99f;
         targetVolume = 0.01f * powf(50.0f, z);
     }
     if (out) {
         out->SetVolumeGain(targetVolume);
     }
     
-    int mode = (int)(smoothedFreqX * 4.0f) + 1;
+    int mode = (int)(freq * 4.0f) + 1;
     if (mode < 1) mode = 1;
     if (mode > 4) mode = 4;
     currentDspMode = mode;
