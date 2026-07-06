@@ -142,38 +142,49 @@ FilteredAudioOutputI2S *out = nullptr;
 AudioGeneratorWAV *wavGen = nullptr;
 EndlessSineSource *sineSource = nullptr;
 
+// ADC Ring Buffer and Smoothing variables
+struct AdcRingBuffer {
+  volatile uint16_t buffer[5] = {0};
+  volatile int head = 0;
+  volatile int count = 0;
+  
+  void push(uint16_t val) {
+    buffer[head] = val;
+    head = (head + 1) % 5;
+    if (count < 5) count++;
+  }
+  
+  float getAverage() const {
+    if (count == 0) return 0.0f;
+    uint32_t sum = 0;
+    for (int i = 0; i < count; i++) {
+      sum += buffer[i];
+    }
+    return (float)sum / count;
+  }
+};
+
+AdcRingBuffer pot1Buffer;
+AdcRingBuffer pot2Buffer;
+AdcRingBuffer vbatBuffer;
+
+float readPot1() {
+  return pot1Buffer.getAverage();
+}
+
+float readPot2() {
+  return pot2Buffer.getAverage();
+}
+
+float readVbat() {
+  return vbatBuffer.getAverage();
+}
+
 // Potentiometer tracking variables
 float smoothedFreqX = 0.0f;
 float smoothedVolY = 0.0f;
 const float emaAlpha = 0.02f; // Smooth out ADC noise
-volatile int lastRawFreq = 0;
-volatile int lastRawVol = 0;
 
-void readPotentiometers() {
-    lastRawFreq = analogRead(POT_DSP_PIN);
-    lastRawVol  = analogRead(POT_VOL_PIN);
-    
-    float x = (float)lastRawFreq / 4095.0f;
-    float y = (float)lastRawVol / 4095.0f;
-    
-    smoothedFreqX = (emaAlpha * x) + ((1.0f - emaAlpha) * smoothedFreqX);
-    smoothedVolY = (emaAlpha * y) + ((1.0f - emaAlpha) * smoothedVolY);
-    
-    if (smoothedVolY < 0.01f) {
-        targetVolume = 0.0f; // Mute
-    } else {
-        float z = (smoothedVolY - 0.01f) / 0.99f;
-        targetVolume = 0.01f * powf(50.0f, z);
-    }
-    if (out) {
-        out->SetVolumeGain(targetVolume);
-    }
-    
-    int mode = (int)(smoothedFreqX * 4.0f) + 1;
-    if (mode < 1) mode = 1;
-    if (mode > 4) mode = 4;
-    currentDspMode = mode;
-}
 
 #include "soc/i2s_struct.h"
 #include "soc/i2s_reg.h"
@@ -224,7 +235,6 @@ WebServer server(80);
 
 // Forward declarations
 void goToSleep();
-void updateBatteryVoltage();
 float readBatteryVoltage();
 float readCPUTemperature();
 
@@ -238,35 +248,58 @@ float readCPUTemperature() {
   return -999.0f;
 }
 
-// Read battery voltage using calibrated ADC and divider ratio
-volatile float latestBatteryVoltage = 12.1f;
-volatile uint16_t latestRawADC = 0;
-volatile float latestAvgMilliVolts = 0.0f;
-
-void updateBatteryVoltage() {
-  if (!ampIsUnmuted) {
-    return;
-  }
+// Low-priority 10 Hz background task for sampling analog pins
+void adcTimerTask(void *pvParameters) {
+  TickType_t xLastWakeTime = xTaskGetTickCount();
+  const TickType_t xFrequency = pdMS_TO_TICKS(100); // 100 ms = 10 Hz
   
-  analogSetPinAttenuation(BATTERY_ADC_PIN, ADC_11db);
-  
-  uint32_t sumMV = 0;
-  uint32_t sumRaw = 0;
-  const int numSamples = 5;
-  for (int i = 0; i < numSamples; i++) {
-    sumMV += analogReadMilliVolts(BATTERY_ADC_PIN);
-    sumRaw += analogRead(BATTERY_ADC_PIN);
-    delay(2);
+  for (;;) {
+    vTaskDelayUntil(&xLastWakeTime, xFrequency);
+    
+    // 1. Sample ADC values and push to buffers
+    pot1Buffer.push(analogRead(POT_DSP_PIN));
+    pot2Buffer.push(analogRead(POT_VOL_PIN));
+    
+    if (ampIsUnmuted) {
+      analogSetPinAttenuation(BATTERY_ADC_PIN, ADC_11db);
+      vbatBuffer.push(analogRead(BATTERY_ADC_PIN));
+    }
+    
+    // 2. Process averages to update volume and DSP mode
+    float avgPot1 = readPot1();
+    float avgPot2 = readPot2();
+    
+    float x = avgPot1 / 4095.0f;
+    float y = avgPot2 / 4095.0f;
+    
+    smoothedFreqX = (emaAlpha * x) + ((1.0f - emaAlpha) * smoothedFreqX);
+    smoothedVolY = (emaAlpha * y) + ((1.0f - emaAlpha) * smoothedVolY);
+    
+    if (smoothedVolY < 0.01f) {
+        targetVolume = 0.0f; // Mute
+    } else {
+        float z = (smoothedVolY - 0.01f) / 0.99f;
+        targetVolume = 0.01f * powf(50.0f, z);
+    }
+    if (out) {
+        out->SetVolumeGain(targetVolume);
+    }
+    
+    int mode = (int)(smoothedFreqX * 4.0f) + 1;
+    if (mode < 1) mode = 1;
+    if (mode > 4) mode = 4;
+    currentDspMode = mode;
   }
-  latestAvgMilliVolts = (float)sumMV / numSamples;
-  latestRawADC = (uint16_t)(sumRaw / numSamples); // Averaged Raw ADC
-  float pinVoltage = latestAvgMilliVolts / 1000.0f;
-  latestBatteryVoltage = pinVoltage * 5.663030f + 0.402918f; // Calibrated fit
 }
 
 float readBatteryVoltage() {
   const char* socRegion = "UNKNOWN";
-  float voltage = latestBatteryVoltage;
+  float avgRaw = readVbat();
+  
+  // Convert average raw ADC to pin voltage in Volts (calibrated ratio: 0.84876 mV/LSB)
+  float pinVoltage = (avgRaw * 0.84876f) / 1000.0f;
+  float voltage = pinVoltage * 5.663030f + 0.402918f; // Calibrated regression fit
+  
   if (voltage >= 11.70f) {
     socRegion = "HIGH";
   } else if (voltage >= 11.10f) {
@@ -499,6 +532,20 @@ void setup() {
   
   pinMode(POT_DSP_PIN, INPUT);
   pinMode(POT_VOL_PIN, INPUT);
+  
+  // Populate initial readings to fill the ring buffers immediately
+  for (int i = 0; i < 5; i++) {
+    pot1Buffer.push(analogRead(POT_DSP_PIN));
+    pot2Buffer.push(analogRead(POT_VOL_PIN));
+    if (ampIsUnmuted) {
+      analogSetPinAttenuation(BATTERY_ADC_PIN, ADC_11db);
+      vbatBuffer.push(analogRead(BATTERY_ADC_PIN));
+    }
+    delay(2);
+  }
+  
+  // Start the low-priority 10 Hz background ADC task on Core 1
+  xTaskCreatePinnedToCore(adcTimerTask, "adcTask", 4096, NULL, 1, NULL, 1);
 }
 
 unsigned long lastPlaybackTime = 0;
@@ -511,7 +558,6 @@ void loop() {
   }
 
   handleButton();
-  readPotentiometers();
 
   if (wavGen && wavGen->isRunning()) {
     if (millis() - playStartTime > 5000) {
@@ -553,11 +599,7 @@ void loop() {
     }
   }
 
-  static unsigned long lastBatteryUpdate = 0;
-  if (millis() - lastBatteryUpdate > 333) {
-    lastBatteryUpdate = millis();
-    updateBatteryVoltage();
-  }
+
 
   static unsigned long lastDebugPrint = 0;
   if (millis() - lastDebugPrint > 1000) {
