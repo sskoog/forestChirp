@@ -44,30 +44,28 @@ float getPotFrequency() {
 }
 
 float getPotVolume() {
-  // Return a volume scaling parameter as float in the range of 0.01 to 0.5,
-  // which is a suitable range for the audio setup.
-  // If the target value is lower than 0.01, set to 0 (mute).
-
-  // Get FIR-filtered raw pot value (0-4095)
-  float raw = readPot2_raw();
+  // Read and constrain raw pot value (0-4095)
+  float raw = constrain((float)readPot2_raw(), 0.0f, 4095.0f);
   
-  // Scale to 0-1 as float
+  // Scale to 0-1 range
   float y = raw / 4095.0f;
-  // Set target range
-  const float y_min = 0.01f;
-  const float y_max = 0.5f;
-
-  if (y < y_min) {
-      return 0.0f; // Mute
-  } 
-  // Re-scale to target range, then apply logarithmic scale
-  float z = (y - y_min) / (y_max - y_min);
-  if (z > y_max) {
-    z = y_max;
-  } else if (z < y_min) {
-    z = y_min;
+  
+  // 5% deadband at the bottom of the pot rotation for mute
+  const float mute_threshold = 0.05f;
+  if (y < mute_threshold) {
+      return 0.0f;
   }
-  return y_min * powf(y_max / y_min, z);
+  
+  // Map the remaining 95% of pot rotation [0.05, 1.0] to [0.0, 1.0] for the active log scale
+  float z = (y - mute_threshold) / (1.0f - mute_threshold);
+  z = constrain(z, 0.0f, 1.0f);
+  
+  // Logarithmic volume scaling from 0.01 (min audible) to 0.5 (max output limit)
+  const float vol_min = 0.01f;
+  const float vol_max = 0.5f;
+  float y_out = vol_min * powf(vol_max / vol_min, z);
+  
+  return constrain(y_out, vol_min, vol_max);
 }
 
 float readVbat() {
