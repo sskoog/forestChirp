@@ -14,4 +14,4 @@
  .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/celt/ecintrin.h \
  .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/celt/entdec.h \
  .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/celt/mathops.h \
- C:/Users/stefa/.platformio/packages/framework-arduinoespressif32/cores/esp32/pgmspace.h
+ C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/cores/esp32/pgmspace.h

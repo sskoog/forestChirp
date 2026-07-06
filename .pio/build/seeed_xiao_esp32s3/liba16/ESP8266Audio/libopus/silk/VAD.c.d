@@ -1,7 +1,7 @@
 .pio/build/seeed_xiao_esp32s3/liba16/ESP8266Audio/libopus/silk/VAD.c.o: \
  .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/silk/VAD.c \
  .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/silk/../config.h \
- C:/Users/stefa/.platformio/packages/framework-arduinoespressif32/cores/esp32/pgmspace.h \
+ C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/cores/esp32/pgmspace.h \
  .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/silk/main.h \
  .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/silk/SigProc_FIX.h \
  .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libopus/silk/typedef.h \

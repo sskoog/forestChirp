@@ -10,4 +10,4 @@
  .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/opusfile/../libopus/opus.h \
  .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/opusfile/../libopus/opus_types.h \
  .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/opusfile/../libopus/opus_defines.h \
- C:/Users/stefa/.platformio/packages/framework-arduinoespressif32/tools/sdk/esp32s3/include/newlib/platform_include/errno.h
+ C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/tools/sdk/esp32s3/include/newlib/platform_include/errno.h

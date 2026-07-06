@@ -3,6 +3,34 @@ Forest Chirp.
 
 This file is for human edit only!
 
+## 2026-07-06, Node A, Power AMP
+
+## 0. Chip identification
+No labels on chip. It looks like a 28-pin HSSOP.
+The announced TPA3118 exist only as HSSOP 32-pin.
+* TPA-chips with 28 pins:
+  * TPA3110/-30/-18/-16: 15 W, 8-26 V, Filter-Free Stereo
+  * TPA3111 D1: 10 W mono, 8-26 V supply
+  * TPA3112 D1: 25 W mono, 8-26 V supply
+  * TPA3113: 6 W stereo, 12 W mono, 8-26 V (deprecated?)
+  * TPA3137 D2: 6 W stereo, 12 W mono, 4.5-14.4 V
+  * TPA3138 D2: 10 W, 3.5-14.4 V, Stereo
+* Clue: Has thermal pad!
+  * TPA3110: -30, -18, -16: Yes
+  * TPA3111: Nope
+  * TPA3112: Yes
+  * TPA3113: N/A
+  * TPA3137: Yes
+  * TPA3138: Yes
+* Datasheet pinout matches PCBA layout:
+  * TPA3110: Yes
+  * TPA3112: Yes    
+  * TPA3137: Nope
+  * TPA3138: Probably not. Too low voltage range.
+
+
+
+
 
 ## 2026-07-05, Node A, bad sound quality
 Bad sound quality, especially when playing music (low-freq, beats gets severely distorted).
@@ -36,7 +64,7 @@ Software high-pass filter causing this?
 **Next steps:**
 * Measure with oscilloscope on DAC analog out - Distortion visible? Symmetric waveforms?
 * Measure with oscilloscope on I2S signals (SCK, WS, DATA, BCK) - Overshoots, false triggers?
-  * Reduce signal cable lengths between ESP32 nd DAC. 
+  * Reduce signal cable lengths between ESP32 nd DAC. Original dupont cables are 20 cm long, which is unsuitable for fast I2S signals.
 * Try other word lengths: 16,20,24,32 bits supported by PCM5102A
 * ...
 
