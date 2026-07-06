@@ -20,9 +20,6 @@
 volatile float targetFrequency = 444.0f;  // # A1
 volatile float targetVolume = 0.1f;
 volatile bool ampIsUnmuted = false;
-// Instantaneous dBFS values from AudioOutputI2S class
-volatile float dbfs0 = -120.0f;
-volatile float dbfs1 = -120.0f;
 
 void muteAmplifier() {
     // For calibration: keep the amplifier enabled!
@@ -503,7 +500,7 @@ void loop() {
   if (millis() - lastDebugPrint > 500) {
     lastDebugPrint = millis();
     float curTemp = readCPUTemperature();
-    Serial.printf("[System] DSP Mode: %d | Volume Gain: %.3f | dBFS: %.1f %.1f | Bat: %.1f V | CPU: %.0f C\n",
-                  currentDspMode, targetVolume, dbfs0, dbfs1, readVbat(), curTemp);
+    Serial.printf("[System] DSP Mode: %d | Volume Gain: %.3f | Bat: %.1f V | CPU: %.0f C\n",
+                  currentDspMode, targetVolume, readVbat(), curTemp);
   }
 }
