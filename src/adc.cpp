@@ -62,6 +62,11 @@ float getPotVolume() {
   } 
   // Re-scale to target range, then apply logarithmic scale
   float z = (y - y_min) / (y_max - y_min);
+  if (z > y_max) {
+    z = y_max;
+  } else if (z < y_min) {
+    z = y_min;
+  }
   return y_min * powf(y_max / y_min, z);
 }
 

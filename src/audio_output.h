@@ -177,39 +177,23 @@ public:
             }
             case 3: {
                 // 3. Apply first order high-pass filter
-                int16_t input_val = sample_out[0];
-                int16_t gain_val = applyGain_float(input_val);
-                float y0 = processFirstOrderHP(gain_val);
-                sample_out[0] = (int16_t)constrain(roundf(y0), -32768, 32767);
+                float y0 = processFirstOrderHP( sample_out[0] );
+                sample_out[0] = applyGain_float(y0);
                 sample_out[1] = sample_out[0];
                 break;
             }
             case 4: {
                 // 4. Apply 2nd-order Biquad HP-filter using float math, then apply float gain
-                static int print_c4 = 0;
-                int16_t input_val = sample_out[0];
-                int16_t gain_val = applyGain_float(input_val);
-                float y0 = processBiquad(gain_val);
-                if (print_c4 < 20) {
-                    Serial.printf("[DSP4] idx: %d | raw: %d | gain: %d | out: %.2f\n", print_c4, input_val, gain_val, y0);
-                    print_c4++;
-                }
-                sample_out[0] = (int16_t)y0;
+                float y0 = processBiquad( sample_out[0] );
+                sample_out[0] = applyGain_float(y0);
                 sample_out[1] = sample_out[0];
                 break;
             }
             case 5:
             default: {
                 // 5. Apply 2nd-order Biquad HP-filter using integer-only math, then apply integer gain
-                static int print_c5 = 0;
-                int16_t input_val = sample_out[0];
-                int16_t gain_val = applyGain_int(input_val);
-                int16_t y0 = processBiquadInt(gain_val);
-                if (print_c5 < 20) {
-                    Serial.printf("[DSP5] idx: %d | raw: %d | gain: %d | out: %d\n", print_c5, input_val, gain_val, y0);
-                    print_c5++;
-                }
-                sample_out[0] = y0;
+                int16_t y0 = processBiquadInt( sample_out[0] );
+                sample_out[0] = applyGain_int(y0);
                 sample_out[1] = sample_out[0];
                 break;
             }
