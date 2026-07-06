@@ -20,6 +20,9 @@
 volatile float targetFrequency = 444.0f;  // # A1
 volatile float targetVolume = 0.1f;
 volatile bool ampIsUnmuted = false;
+// Instantaneous dBFS values from AudioOutputI2S class
+volatile float dbfs0 = -120.0f;
+volatile float dbfs1 = -120.0f;
 
 void muteAmplifier() {
     // For calibration: keep the amplifier enabled!
@@ -87,12 +90,11 @@ public:
                         phase -= 2.0f * PI;
                     }
                     
-                    // Generate raw float sine wave and scale by volume gain to 16-bit range
-                    float raw_val = sinf(phase);
-                    float val = raw_val * targetVolume * 32767.0f;
+                    // Generate raw float sine wave and scale to volume 0.1 in int16 range
+                    float raw_sine = sinf(phase) * 32767.0f * 0.1;
                     
                     // Round, clamp to 16-bit signed integer limits to prevent overflow, and write
-                    *sampleOut = (int16_t)constrain(roundf(val), -32768, 32767);
+                    *sampleOut = (int16_t)constrain(roundf(raw_sine), -32768, 32767);
                     // Move index forward by 2 bytes (size of int16_t sample)
                     i += 2;
                 } else {
@@ -501,7 +503,7 @@ void loop() {
   if (millis() - lastDebugPrint > 1000) {
     lastDebugPrint = millis();
     float curTemp = readCPUTemperature();
-    Serial.printf("[System] DSP Mode: %d | Volume Gain: %.4f | Bat: %.2f V | CPU: %.0f C\n",
-                  currentDspMode, targetVolume, readVbat(), curTemp);
+    Serial.printf("[System] DSP Mode: %d | Volume Gain: %.4f | dBFS0,1: %.2f , %.2f | Bat: %.2f V | CPU: %.0f C\n",
+                  currentDspMode, targetVolume, dbfs0, dbfs1, readVbat(), curTemp);
   }
 }

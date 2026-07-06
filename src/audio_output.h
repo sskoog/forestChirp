@@ -4,6 +4,10 @@
 #include <Arduino.h>
 #include <AudioOutputI2S.h>
 
+// dBFS values (instantaneous)
+extern volatile float dbfs0;
+extern volatile float dbfs1;
+
 // External dependencies defined in main.cpp
 extern volatile int currentDspMode;
 void printI2SRegisters();
@@ -53,23 +57,29 @@ public:
     }
     
     virtual bool ConsumeSample(int16_t sample[2]) override {
+        // Track dBFS values of both channels safely (clamp silence to -120 dBFS)
+        float s0 = fabsf((float)sample[0]);
+        dbfs0 = (s0 > 0.0f) ? 20.0f * log10f(s0 / 32768.0f) : -120.0f;
+        float s1 = fabsf((float)sample[1]);
+        dbfs1 = (s1 > 0.0f) ? 20.0f * log10f(s1 / 32768.0f) : -120.0f;
+
         switch (currentDspMode) {
             case 1: {
-                // 1. Minimal processing: Left channel, scale by 1/4 (divide by 4), NO FLOAT OPERATIONS!
-                int16_t val = sample[0] >> 2;
+                // 1. Mono: Scale by 1/8, NO FLOAT OPERATIONS!
+                int16_t val = sample[0] >> 3;
                 sample[0] = val; // Mirror mono to both physical outputs (left, right)
                 sample[1] = val;
                 return AudioOutputI2S::ConsumeSample(sample);
             }
             case 2: {
-                // 2. Mix input left and right, scale by 1/8. Only int operations.
-                int16_t val = (int16_t)((int32_t)sample[0] + sample[1]) >> 3;
-                sample[0] = val; // Mirror mono to both physical outputs
-                sample[1] = val;
+                // 2. Stereo mix input left and right, scale by 1/16. Only int operations.
+                // Apply attenuation before mixing to prevent overflow
+                sample[0] = (int16_t)((sample[0] >> 3) + (sample[1] >> 3)); // Mirror mono to both physical outputs
+                sample[1] = sample[0];
                 return AudioOutputI2S::ConsumeSample(sample);
             }
             case 3: {
-                // 3. Apply gain only (float operation)
+                // 3. Mono: Apply gain only (float operation)
                 float val = (float)sample[0] * volumeGain;
                 // Cast back as int16
                 sample[0] = (int16_t)constrain(roundf( val ), -32768, 32767);
