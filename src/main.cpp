@@ -177,7 +177,25 @@ float readPot2() {
 }
 
 float readVbat() {
-  return vbatBuffer.getAverage();
+  const char* socRegion = "UNKNOWN";
+  float avgRaw = vbatBuffer.getAverage();
+  
+  // Convert average raw ADC to pin voltage in Volts (calibrated ratio: 0.84876 mV/LSB)
+  float pinVoltage = (avgRaw * 0.84876f) / 1000.0f;
+  float voltage = pinVoltage * 5.663030f + 0.402918f; // Calibrated regression fit
+  
+  if (voltage >= 11.70f) {
+    socRegion = "HIGH";
+  } else if (voltage >= 11.10f) {
+    socRegion = "MEDIUM";
+  } else if (voltage >= 9.00f) {
+    socRegion = "LOW";
+  } else {
+    socRegion = "CRITICAL";
+  }
+  Serial.printf("[Battery] %.3f V | SOC: %s\n", 
+                voltage, socRegion);
+  return voltage;
 }
 
 // Potentiometer tracking variables
@@ -235,7 +253,7 @@ WebServer server(80);
 
 // Forward declarations
 void goToSleep();
-float readBatteryVoltage();
+float readVbat();
 float readCPUTemperature();
 
 // Read CPU Temperature
@@ -292,27 +310,6 @@ void adcTimerTask(void *pvParameters) {
   }
 }
 
-float readBatteryVoltage() {
-  const char* socRegion = "UNKNOWN";
-  float avgRaw = readVbat();
-  
-  // Convert average raw ADC to pin voltage in Volts (calibrated ratio: 0.84876 mV/LSB)
-  float pinVoltage = (avgRaw * 0.84876f) / 1000.0f;
-  float voltage = pinVoltage * 5.663030f + 0.402918f; // Calibrated regression fit
-  
-  if (voltage >= 11.70f) {
-    socRegion = "HIGH";
-  } else if (voltage >= 11.10f) {
-    socRegion = "MEDIUM";
-  } else if (voltage >= 9.00f) {
-    socRegion = "LOW";
-  } else {
-    socRegion = "CRITICAL";
-  }
-  Serial.printf("[Battery] %.3f V | SOC: %s\n", 
-                voltage, socRegion);
-  return voltage;
-}
 
 // Deep sleep transition helper
 void goToSleep() {
@@ -606,6 +603,6 @@ void loop() {
     lastDebugPrint = millis();
     float curTemp = readCPUTemperature();
     Serial.printf("[System] DSP Mode: %d | Volume Gain: %.4f | Bat: %.2f V | CPU: %.0f C\n",
-                  currentDspMode, targetVolume, readBatteryVoltage(), curTemp);
+                  currentDspMode, targetVolume, readVbat(), curTemp);
   }
 }
