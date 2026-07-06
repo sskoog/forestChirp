@@ -63,36 +63,48 @@ public:
     virtual ~EndlessSineSource() override {}
     
     virtual uint32_t read(void* data, uint32_t len) override {
+        // Cast the generic buffer pointer to a byte array for byte-wise alignment tracking
         uint8_t* d = reinterpret_cast<uint8_t*>(data);
         uint32_t i = 0;
         
         while (i < len) {
+            // Calculate absolute position inside the synthetic WAV stream
             uint32_t p = pos + i;
             if (p < 44) {
+                // Return standard 44-byte WAV header bytes if still within header bounds
                 d[i] = wav_header.bytes[p];
                 i += 1;
             } else {
                 if (i + 1 < len) {
+                    // Cast output destination to a 16-bit signed integer sample pointer (mono)
                     int16_t* sampleOut = reinterpret_cast<int16_t*>(d + i);
                     
+                    // Compute phase increment step for 44.1 kHz sampling rate
                     float phaseStep = (2.0f * PI * targetFrequency) / 44100.0f;
                     phase += phaseStep;
+                    // Keep phase bound within [0, 2*PI] to maintain float accuracy
                     if (phase >= 2.0f * PI) {
                         phase -= 2.0f * PI;
                     }
                     
+                    // Generate raw float sine wave and scale by volume gain to 16-bit range
                     float raw_val = sinf(phase);
                     float val = raw_val * targetVolume * 32767.0f;
                     
+                    // Round, clamp to 16-bit signed integer limits to prevent overflow, and write
                     *sampleOut = (int16_t)constrain(roundf(val), -32768, 32767);
+                    // Move index forward by 2 bytes (size of int16_t sample)
                     i += 2;
                 } else {
+                    // Pad with zero if buffer space left is only 1 byte (insufficient for full 16-bit sample)
                     d[i] = 0;
                     i += 1;
                 }
             }
         }
+        // Accumulate absolute pointer position in stream
         pos += i;
+        // Return total bytes written to the buffer
         return i;
     }
     
