@@ -24,7 +24,7 @@ public:
         bq_x1 = bq_x2 = bq_y1 = bq_y2 = 0.0f;
         i_bq_z1 = i_bq_z2 = 0;
         
-        CalculateFilterCoefficients();
+        CalculateFilterCoefficients(200.0f);
     }
     
     void SetVolume(uint8_t vol) {
@@ -48,7 +48,7 @@ public:
         bq_x1 = bq_x2 = bq_y1 = bq_y2 = 0.0f;
         i_bq_z1 = i_bq_z2 = 0;
         
-        CalculateFilterCoefficients();
+        CalculateFilterCoefficients(200.0f);
         
         // Let the base class set up standard 16-bit clock first
         bool ret = AudioOutputI2S::SetRate(hz);
@@ -97,19 +97,19 @@ public:
         if (bits == 16) {
             // Write standard 16-bit packed stereo sample frame
             uint32_t s32 = (((uint32_t)right & 0xffff) << 16) | ((uint32_t)left & 0xffff);
-            i2s_write((i2s_port_t)portNo, &s32, sizeof(uint32_t), &written, 0);
+            i2s_write((i2s_port_t)portNo, &s32, sizeof(uint32_t), &written, portMAX_DELAY);
         } else if (bits == 24) {
             // Write 24-bit resolution inside 32-bit container (lower 8 bits cleared)
             int32_t frame[2];
             frame[0] = (((int32_t)left) << 16) & 0xffffff00;
             frame[1] = (((int32_t)right) << 16) & 0xffffff00;
-            i2s_write((i2s_port_t)portNo, frame, sizeof(frame), &written, 0);
+            i2s_write((i2s_port_t)portNo, frame, sizeof(frame), &written, portMAX_DELAY);
         } else {
             // Write 32-bit stereo sample frame (4 bytes per channel -> 8 bytes total)
             int32_t frame[2];
             frame[0] = ((int32_t)left) << 16;
             frame[1] = ((int32_t)right) << 16;
-            i2s_write((i2s_port_t)portNo, frame, sizeof(frame), &written, 0);
+            i2s_write((i2s_port_t)portNo, frame, sizeof(frame), &written, portMAX_DELAY);
         }
         return written > 0;
     }
@@ -122,6 +122,13 @@ public:
         bq_y1 = y0;
         if ( fabsf(bq_y1) < 1e-8f ) bq_y1 = 0.0f;
         if ( fabsf(bq_y2) < 1e-8f ) bq_y2 = 0.0f;
+        return y0;
+    }
+
+    inline float processFirstOrderHP(float x0) {
+        float y0 = 0.5f * (1.0f + hp1_alpha) * (x0 - x0_prev) + hp1_alpha * y1_prev;
+        x0_prev = x0;
+        y1_prev = y0;
         return y0;
     }
 
@@ -169,27 +176,40 @@ public:
                 break;
             }
             case 3: {
-                // 3. Mono: Apply gain only (float operation)
-                // Seem to work just as well as INT-only gain
-                int16_t val = applyGain_float(sample_out[0]);
-                sample_out[0] = val;
-                sample_out[1] = val;
+                // 3. Apply first order high-pass filter
+                int16_t input_val = sample_out[0];
+                int16_t gain_val = applyGain_float(input_val);
+                float y0 = processFirstOrderHP(gain_val);
+                sample_out[0] = (int16_t)constrain(roundf(y0), -32768, 32767);
+                sample_out[1] = sample_out[0];
                 break;
             }
             case 4: {
                 // 4. Apply 2nd-order Biquad HP-filter using float math, then apply float gain
-                float x0 = (float)sample_out[0];
-                float y0 = processBiquad(x0);
-                float val = y0 * volumeGain;
-                sample_out[0] = (int16_t)constrain(roundf(val), -32768, 32767);
+                static int print_c4 = 0;
+                int16_t input_val = sample_out[0];
+                int16_t gain_val = applyGain_float(input_val);
+                float y0 = processBiquad(gain_val);
+                if (print_c4 < 20) {
+                    Serial.printf("[DSP4] idx: %d | raw: %d | gain: %d | out: %.2f\n", print_c4, input_val, gain_val, y0);
+                    print_c4++;
+                }
+                sample_out[0] = (int16_t)y0;
                 sample_out[1] = sample_out[0];
                 break;
             }
             case 5:
             default: {
                 // 5. Apply 2nd-order Biquad HP-filter using integer-only math, then apply integer gain
-                int16_t y0 = processBiquadInt(sample_out[0]);
-                sample_out[0] = applyGain_int(y0);
+                static int print_c5 = 0;
+                int16_t input_val = sample_out[0];
+                int16_t gain_val = applyGain_int(input_val);
+                int16_t y0 = processBiquadInt(gain_val);
+                if (print_c5 < 20) {
+                    Serial.printf("[DSP5] idx: %d | raw: %d | gain: %d | out: %d\n", print_c5, input_val, gain_val, y0);
+                    print_c5++;
+                }
+                sample_out[0] = y0;
                 sample_out[1] = sample_out[0];
                 break;
             }
@@ -205,6 +225,7 @@ private:
     // Previous sample variables (history) for floating-point high-pass
     float x0_prev = 0.0f;
     float y1_prev = 0.0f;
+    float hp1_alpha = 0.0f;
     
     // Integer-only high-pass history and coefficient (Q14)
     int32_t alpha_200hz_q14 = 0;
@@ -268,15 +289,18 @@ private:
         Serial.printf("[I2S] Dynamically reconfigured to %d-bit depth at %d Hz\n", bits, currentSampleRate);
     }
 
-    void CalculateFilterCoefficients() {
+    void CalculateFilterCoefficients(float cutoff_hz = 200.0f) {
         float dt = 1.0f / currentSampleRate;
-        float RC = 1.0f / (2.0f * PI * 200.0f); // Fixed 200 Hz
+        float RC = 1.0f / (2.0f * PI * cutoff_hz);
         alpha_200hz = RC / (RC + dt);
         alpha_200hz_q14 = (int32_t)roundf(alpha_200hz * 16384.0f);
 
-        // Biquad Butterworth 200 Hz High-Pass Filter Coefficients
-        // Fc = 200 Hz, Q = 1/sqrt(2) = 0.70710678f
-        float Fc = 200.0f / (float)currentSampleRate;
+        // 1st-order High-Pass Filter Coefficient
+        float K_1st = tanf(PI * cutoff_hz / (float)currentSampleRate);
+        hp1_alpha = (1.0f - K_1st) / (1.0f + K_1st);
+
+        // Biquad Butterworth 2nd-order High-Pass Filter Coefficients
+        float Fc = cutoff_hz / (float)currentSampleRate;
         if (Fc >= 0.5f) Fc = 0.49f; // Nyquist limit safety
         float K = tanf(PI * Fc);
         float Q_val = 0.70710678f; // Butterworth
@@ -295,10 +319,10 @@ private:
         i_bq_b1 = (int32_t)roundf(bq_b1 * 65536.0f);
         i_bq_b2 = (int32_t)roundf(bq_b2 * 65536.0f);
 
-        Serial.printf("[Filter] Rate: %d | Coeffs Float: a=[%.6f, %.6f, %.6f], b=[%.6f, %.6f]\n", 
-                      currentSampleRate, bq_a0, bq_a1, bq_a2, bq_b1, bq_b2);
-        Serial.printf("[Filter] Coeffs Int (Q16): a=[%d, %d, %d], b=[%d, %d]\n",
-                      i_bq_a0, i_bq_a1, i_bq_a2, i_bq_b1, i_bq_b2);
+        Serial.printf("[Filter] Rate: %d | Cutoff: %.1f Hz | 1st-Order Alpha: %.6f\n", 
+                      currentSampleRate, cutoff_hz, hp1_alpha);
+        Serial.printf("[Filter] 2nd-Order Float: a=[%.6f, %.6f, %.6f], b=[%.6f, %.6f]\n", 
+                      bq_a0, bq_a1, bq_a2, bq_b1, bq_b2);
     }
 };
 
