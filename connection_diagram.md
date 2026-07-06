@@ -11,12 +11,12 @@ The core of each node is the **Seeed Studio XIAO ESP32-S3** plugged directly int
 *   The **left and right pin headers** on the top side of the XIAO remain completely open and accessible for plugging in female Dupont wires.
 
 ### 🚀 Decoupled Pin Design & Dual-Use Telemetry
-By using Dupont wires directly to the XIAO headers, we have optimized the pin assignments:
-*   **Dual-Use Control & Telemetry (D2 / GPIO 3):** Pin D2 is configured for dual-use. When the ESP32 actively drives the pin LOW, it forces the amplifier into standby (mute) for low-power sleep. When the pin is configured as a high-impedance INPUT (floating), the external 22k resistor to Ground combined with the amplifier module's internal 100k pull-up enables the amplifier and scales the 12V battery rail to a safe level (~2.15V to 2.65V) for the ESP32's ADC (on channel ADC1_CH2). This frees up pin **D0** and simplifies the circuit.
-*   **LoRa SPI Pins (D8, D9, D10):** Since the LoRa module is disabled/sleeping in this configuration, these pins are reused as external header connections.
-*   **I2S DAC Bus:** Routed to **D4 (BCLK)**, **D10 (LRCK)**, and **D9 (DIN)**.
-*   **Potentiometers:** Wiper outputs are connected to **D1** (DSP Mode pot) and **D8** (Volume pot).
-*   **Virtual 3.3V:** Provided by **D6** (configured as OUTPUT HIGH) to simplify wiring the pots. **D0** and **D7** remain completely unused and free.
+By using Dupont wires directly to the XIAO headers, we have optimized the pin assignments to keep the SPI bus fully reserved for LoRa:
+*   **LoRa SPI Pins (D8, D9, D10):** These pins are fully reserved for the SX1262 LoRa SPI interface to allow enabling LoRa in the future. They are not connected to any audio components or potentiometers.
+*   **Dual-Use Control & Telemetry (D2 / GPIO 3):** Pin D2 is configured for dual-use. When the ESP32 actively drives the pin LOW, it forces the amplifier into standby (mute) for low-power sleep. When the pin is configured as a high-impedance INPUT (floating), the external 22k resistor to Ground combined with the amplifier module's internal 100k pull-up enables the amplifier and scales the 12V battery rail to a safe level (~2.15V to 2.65V) for the ESP32's ADC (on channel ADC1_CH2).
+*   **I2S DAC Bus:** Routed to **D4 (BCLK)**, **D7 (LRCK)**, and **D6 (DIN)**. This avoids any overlap with the LoRa SPI bus.
+*   **Potentiometers:** Wiper outputs are connected to **D1** (DSP Mode pot) and **D0** (Volume pot).
+*   **Hardware 3.3V Rail:** The potentiometer high legs are connected directly to the physical 3.3V header pin on the XIAO rather than using a GPIO virtual VCC, saving an extra pin.
 
 ---
 
@@ -24,17 +24,17 @@ By using Dupont wires directly to the XIAO headers, we have optimized the pin as
 
 | XIAO ESP32-S3 Pin | ESP32-S3 GPIO | Function / Role | Connected to Module / Pin |
 | :--- | :--- | :--- | :--- |
-| **D0** | GPIO 1 | Unused / Free | *Leave header pin empty (previously Battery monitor)* |
+| **D0** | GPIO 1 | Potentiometer 2 Wiper | Volume Control Potentiometer Wiper (moved to free D8) |
 | **D1** | GPIO 2 | Potentiometer 1 Wiper | Freq / DSP Mode Selection Potentiometer Wiper |
 | **D2** | GPIO 3 | Dual-Use Telemetry / SD | TPA311x Amp `SD` Pin via R26 (1k). Actively driven LOW to shutdown/mute. Configured as high-impedance INPUT to unmute and read Battery ADC via external 22k resistor. |
 | **D3** | GPIO 4 | Push Button Input | Push Button Switch (Terminal 1) |
 | **D4** | GPIO 5 | I2S BCLK | PCM5102A DAC **BCK** |
 | **D5** | GPIO 6 | Status LED Output | Push Button LED Anode (+) via $R_{LED}$ resistor |
-| **D6** | GPIO 43 | Potentiometers VCC (3.3V) | Volume and DSP Mode Potentiometers VCC High Leg |
-| **D7** | GPIO 44 | Unused | *Leave header pin empty (previously LRCK)* |
-| **D8** | GPIO 7 | Potentiometer 2 Wiper | Volume Selection Potentiometer Wiper (formerly LoRa SCK) |
-| **D9** | GPIO 8 | I2S DOUT | PCM5102A DAC **DIN** (formerly LoRa MISO) |
-| **D10** | GPIO 9 | I2S LRCK | PCM5102A DAC **LCK** (formerly LoRa MOSI) |
+| **D6** | GPIO 43 | I2S DOUT | PCM5102A DAC **DIN** (formerly Pot VCC; relocated to free D9) |
+| **D7** | GPIO 44 | I2S LRCK | PCM5102A DAC **LCK** (formerly unused; relocated to free D10) |
+| **D8** | GPIO 7 | LoRa SPI SCK | Reserved for SX1262 LoRa SPI Clock (unused by audio app) |
+| **D9** | GPIO 8 | LoRa SPI MISO | Reserved for SX1262 LoRa SPI MISO (unused by audio app) |
+| **D10** | GPIO 9 | LoRa SPI MOSI | Reserved for SX1262 LoRa SPI MOSI (unused by audio app) |
 | **5V** | — | 5V Power Output/Input | DC-DC Buck Converter **Vout+** & DAC **VCC** |
 | **GND** | — | System Ground | Common Ground Rail (Buck Vout-, DAC GND, Amp GND, Pot Low Legs, LED Cathode, External 22k Pulldown, Button Terminal 2) |
 
@@ -81,13 +81,13 @@ The system runs on a **3S 18650 Li-ion battery pack (11.1V - 12.6V)**, which dir
 ## 4. Module-by-Module Connection Details
 
 ### A. PCM5102A I2S DAC Module
-The PCM5102A converts the digital audio stream to analog. Because I2S has been relocated to unshared pins, you can connect directly to D4, D5, and D6.
+The PCM5102A converts the digital audio stream to analog. Because I2S has been relocated to unshared pins, you can connect directly to D4, D6, and D7.
 
 *   **VCC** -> **5V** (from Buck Converter Vout+)
 *   **GND** -> **GND** (System Ground)
 *   **BCK** -> **D4** of XIAO
-*   **LCK** -> **D10** of XIAO
-*   **DIN** -> **D9** of XIAO
+*   **LCK** -> **D7** of XIAO
+*   **DIN** -> **D6** of XIAO
 *   **SCK** -> **GND** (Analog System Clock: **Must be connected to GND** to trigger the internal PLL for generating SCK from BCK. If left floating, the DAC will not output audio!)
 
 > [!IMPORTANT]
@@ -183,8 +183,8 @@ graph TD
     
     %% Audio Pins (Decoupled)
     XIAO -- "D4 (GPIO 5) - BCLK" --> DAC
-    XIAO -- "D10 (GPIO 9) - LRCK" --> DAC
-    XIAO -- "D9 (GPIO 8) - DIN" --> DAC
+    XIAO -- "D7 (GPIO 44) - LRCK" --> DAC
+    XIAO -- "D6 (GPIO 43) - DIN" --> DAC
     
     %% Mute Control & Battery Telemetry (Dual-Use)
     XIAO -- "D2 (GPIO 3) - SD / Telemetry" --> Amp
@@ -202,8 +202,8 @@ graph TD
     
     %% Potentiometers
     XIAO -- "D1 (GPIO 2) -> Wiper" --> Pot1[DSP Mode Pot]
-    XIAO -- "D8 (GPIO 7) -> Wiper" --> Pot2[Volume Pot]
-    XIAO -- "D6 (GPIO 43) -> VCC" --> Pot1 & Pot2
+    XIAO -- "D0 (GPIO 1) -> Wiper" --> Pot2[Volume Pot]
+    Power3V3[3.3V Pin] --> Pot1 & Pot2
     
     %% Common GNDs
     Batt -.-> GND

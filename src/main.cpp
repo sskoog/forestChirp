@@ -19,15 +19,19 @@
 #define DEBUG_NO_SLEEP 1 // Set to 1 to disable deep sleep and enable active serial debugging
 
 // ESP32-S3 Pin Definitions (Seeed Studio XIAO ESP32-S3 Pinout)
+// Note: Pins D8 (SCK/GPIO 7), D9 (MISO/GPIO 8), and D10 (MOSI/GPIO 9) are fully reserved for LoRa SPI.
 #define I2S_BCLK      D4  // GPIO 5 (Silkscreen D4)
-#define I2S_LRCK      D10 // GPIO 9 (Silkscreen D10) - Relocated to avoid UART RX0 conflict
-#define I2S_DOUT      D9  // GPIO 8 (Silkscreen D9) - Relocated to avoid UART TX0 conflict
-#define POT_VCC_PIN   D6  // GPIO 43 (Silkscreen D6) - Configure as virtual 3.3V source for pots
+#define I2S_LRCK      D7  // GPIO 44 (Silkscreen D7) - Relocated to free D10 for LoRa
+#define I2S_DOUT      D6  // GPIO 43 (Silkscreen D6) - Relocated to free D9 for LoRa
 #define AMP_SD_PIN    D2  // GPIO 3 (Silkscreen D2) - Dual-use Shutdown control (Active-LOW mute/sleep) and Analog Battery voltage telemetry input.
 
 #define BUTTON_PIN      D3  // GPIO 4 (Silkscreen D3) - Active-LOW Button Input (connected to physical GND, shared with LORA_SPI_NSS)
 #define LED_PIN         D5  // GPIO 6 (Silkscreen D5) - Active-HIGH Status LED (shared with LORA_RF_SW1)
 #define BATTERY_ADC_PIN AMP_SD_PIN  // Dual-use pin (GPIO 3 / D2) acts as battery ADC input when unmuted
+
+// Potentiometer Wiper Pins (Analog/ADC inputs)
+#define POT_DSP_PIN   D1  // GPIO 2 (Silkscreen D1) - DSP Mode selection potentiometer wiper
+#define POT_VOL_PIN   D0  // GPIO 1 (Silkscreen D0) - Volume control potentiometer wiper (moved to free D8)
 
 // Configuration Parameters
 #define HIGH_PASS_FREQ  200.0f  // Configurable digital high-pass filter cutoff in Hz (set to 200 Hz)
@@ -289,8 +293,8 @@ volatile int lastRawFreq = 0;
 volatile int lastRawVol = 0;
 
 void readPotentiometers() {
-    lastRawFreq = analogRead(D1);
-    lastRawVol  = analogRead(D8);
+    lastRawFreq = analogRead(POT_DSP_PIN);
+    lastRawVol  = analogRead(POT_VOL_PIN);
     
     float x = (float)lastRawFreq / 4095.0f;
     float y = (float)lastRawVol / 4095.0f;
@@ -591,16 +595,17 @@ void goToSleep() {
 
   // Print pin states right before sleep
   Serial.println("Pin States right before sleep (1=HIGH, 0=LOW):");
-  Serial.print("  D0 (GPIO 1 / UNUSED):          "); Serial.println(digitalRead(D0));
-  Serial.print("  D1 (GPIO 2 / LORA_BUSY):       "); Serial.println(digitalRead(D1));
+  Serial.print("  D0 (GPIO 1 / POT_VOL_PIN):     "); Serial.println(digitalRead(D0));
+  Serial.print("  D1 (GPIO 2 / POT_DSP_PIN):     "); Serial.println(digitalRead(D1));
   Serial.print("  D2 (GPIO 3 / AMP_SD_ADC):      "); Serial.println(digitalRead(AMP_SD_PIN));
   Serial.print("  D3 (GPIO 4 / BUTTON_PIN):      "); Serial.println(digitalRead(BUTTON_PIN));
   Serial.print("  D4 (GPIO 5 / I2S_BCLK):        "); Serial.println(digitalRead(D4));
   Serial.print("  D5 (GPIO 6 / LED_PIN):         "); Serial.println(digitalRead(LED_PIN));
-  Serial.print("  D6 (GPIO 43 / POT_VCC_PIN):    "); Serial.println(digitalRead(D6));
-  Serial.print("  D7 (GPIO 44 / UNUSED):         "); Serial.println(digitalRead(D7));
-  Serial.print("  D9 (GPIO 8 / I2S_DOUT):        "); Serial.println(digitalRead(D9));
-  Serial.print("  D10 (GPIO 9 / I2S_LRCK):       "); Serial.println(digitalRead(D10));
+  Serial.print("  D6 (GPIO 43 / I2S_DOUT):       "); Serial.println(digitalRead(D6));
+  Serial.print("  D7 (GPIO 44 / I2S_LRCK):       "); Serial.println(digitalRead(D7));
+  Serial.print("  D8 (GPIO 7 / LORA_SCK):        "); Serial.println(digitalRead(D8));
+  Serial.print("  D9 (GPIO 8 / LORA_MISO):       "); Serial.println(digitalRead(D9));
+  Serial.print("  D10 (GPIO 9 / LORA_MOSI):      "); Serial.println(digitalRead(D10));
   
   Serial.println("[Power] Deep Sleep active. Goodnight. Waiting 5s before shutting down USB...");
   Serial.flush();
@@ -806,16 +811,17 @@ void checkOtaAndResetTriggers() {
   
   // Print exact pin logic states
   Serial.println("Pin States (HIGH=1, LOW=0):");
-  Serial.print("  D0 (GPIO 1 / UNUSED):          "); Serial.println(digitalRead(D0));
-  Serial.print("  D1 (GPIO 2 / LORA_BUSY):       "); Serial.println(digitalRead(D1));
+  Serial.print("  D0 (GPIO 1 / POT_VOL_PIN):     "); Serial.println(digitalRead(D0));
+  Serial.print("  D1 (GPIO 2 / POT_DSP_PIN):     "); Serial.println(digitalRead(D1));
   Serial.print("  D2 (GPIO 3 / AMP_SD_ADC):      "); Serial.println(digitalRead(AMP_SD_PIN));
   Serial.print("  D3 (GPIO 4 / BUTTON_PIN):      "); Serial.println(digitalRead(BUTTON_PIN));
   Serial.print("  D4 (GPIO 5 / I2S_BCLK):        "); Serial.println(digitalRead(D4));
   Serial.print("  D5 (GPIO 6 / LED_PIN):         "); Serial.println(digitalRead(LED_PIN));
-  Serial.print("  D6 (GPIO 43 / POT_VCC_PIN):    "); Serial.println(digitalRead(D6));
-  Serial.print("  D7 (GPIO 44 / UNUSED):         "); Serial.println(digitalRead(D7));
-  Serial.print("  D9 (GPIO 8 / I2S_DOUT):        "); Serial.println(digitalRead(D9));
-  Serial.print("  D10 (GPIO 9 / I2S_LRCK):       "); Serial.println(digitalRead(D10));
+  Serial.print("  D6 (GPIO 43 / I2S_DOUT):       "); Serial.println(digitalRead(D6));
+  Serial.print("  D7 (GPIO 44 / I2S_LRCK):       "); Serial.println(digitalRead(D7));
+  Serial.print("  D8 (GPIO 7 / LORA_SCK):        "); Serial.println(digitalRead(D8));
+  Serial.print("  D9 (GPIO 8 / LORA_MISO):       "); Serial.println(digitalRead(D9));
+  Serial.print("  D10 (GPIO 9 / LORA_MOSI):      "); Serial.println(digitalRead(D10));
   Serial.println("--------------------------------\n");
   Serial.flush();
   
@@ -895,19 +901,15 @@ void setup() {
   audioLogger = &Serial;
   out = new FilteredAudioOutputI2S();
   out->SetHighPassCutoff(HIGH_PASS_FREQ);
-  out->SetPinout(I2S_BCLK, I2S_LRCK, I2S_DOUT, D7);
+  out->SetPinout(I2S_BCLK, I2S_LRCK, I2S_DOUT);
   mp3 = new AudioGeneratorMP3();
 
   // Handle wake-up logic, button states, and OTA mode triggers
   checkOtaAndResetTriggers();
   
   // Initialize Potentiometer ADC input pins
-  pinMode(D1, INPUT);
-  pinMode(D8, INPUT);
-  
-  // Configure D6 as a virtual 3.3V power source for the potentiometers
-  pinMode(POT_VCC_PIN, OUTPUT);
-  digitalWrite(POT_VCC_PIN, HIGH);
+  pinMode(POT_DSP_PIN, INPUT);
+  pinMode(POT_VOL_PIN, INPUT);
 }
 
 // Non-blocking timer for active debugging playback

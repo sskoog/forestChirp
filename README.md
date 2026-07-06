@@ -97,8 +97,8 @@ flowchart TD
     
     %% Signal Routing (Decoupled layout)
     ESP -- "GPIO 5 (D4) -> BCLK" --> DAC
-    ESP -- "GPIO 9 (D10) -> LRCK" --> DAC
-    ESP -- "GPIO 8 (D9) -> DIN" --> DAC
+    ESP -- "GPIO 44 (D7) -> LRCK" --> DAC
+    ESP -- "GPIO 43 (D6) -> DIN" --> DAC
     
     %% LoRa is pre-wired on the XIAO kit, but we show logical connection
     ESP <-->|"Internal SPI (SCK, MISO, MOSI, NSS)"| LoRa
@@ -117,9 +117,9 @@ flowchart TD
     ESP -- "LED Drive -> GPIO 6 (D5)" --> LED
 
     %% Potentiometers
-    ESP -- "GPIO 43 (D6) -> Pot VCC" --> Pots[Pots VCC]
+    Power3V3[3.3V Rail] --> Pots[Pots VCC]
     ESP -- "GPIO 2 (D1) <- DSP Wiper" --> ESP
-    ESP -- "GPIO 7 (D8) <- Vol Wiper" --> ESP
+    ESP -- "GPIO 1 (D0) <- Vol Wiper" --> ESP
 
     classDef power fill:#f9d0c4,stroke:#333,stroke-width:2px;
     classDef logic fill:#d4e6f1,stroke:#333,stroke-width:2px;
