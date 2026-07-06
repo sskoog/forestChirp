@@ -154,13 +154,13 @@ public:
                 x0_prev = x0;
                 y1_prev = y0;
                 
-                // Prevent denormal/subnormal FPU stalls by clamping tiny values to absolute zero
-                if (fabsf(y1_prev) < 1e-8f) {
-                    y1_prev = 0.0f;
-                }
-                
-                float val = y0 * volumeGain;
-                sample_out[0] = (int16_t)constrain(roundf(val), -32768, 32767);
+                #if 0
+                    // Prevent denormal/subnormal FPU stalls by clamping tiny values to absolute zero
+                    if (fabsf(y1_prev) < 1e-8f) {
+                        y1_prev = 0.0f;
+                    }
+                #endif    
+                sample_out[0] = applyGain_float(y0);
                 sample_out[1] = sample_out[0];
                 break;
             }
