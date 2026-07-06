@@ -75,7 +75,16 @@ Learnings:
 * 
 
 **Resolution**
-* None yet.
+*   **Root Cause of Distortion:** The parent `AudioOutputI2S` library wraps sample data formatting internally. When applying custom digital volume gain or DSP operations in a subclass, calling the parent class `AudioOutputI2S::ConsumeSample()` re-packs or clips the data, introducing severe digital truncation, quantization noise, and distortion.
+*   **Direct DMA Writing:** By overriding `ConsumeSample()` to write directly to the ESP32 hardware using `i2s_write()`, we bypassed the parent library's processing wrappers completely. This creates a transparent, bit-perfect data path from our DSP routines straight to the I2S FIFO queue.
+*   **Dynamic Bit Depth Alignment (16, 24, 32 Bits):**
+    *   **The Playback Rate / Noise Issue:** The ESP32's internal APLL clock division for 24-bit audio (48 fs BCLK) causes sample-rate drift (pitched-down speed). Furthermore, writing 6-byte frames to a 32-bit configured I2S bus falls out of DMA boundary alignment, resulting in heavy digital noise.
+    *   **The Container Emulation Solution:** We set the I2S hardware driver to use `I2S_BITS_PER_SAMPLE_32BIT` (64 fs BCLK) for both 24-bit and 32-bit modes. This ensures BCLK and LRCK match the DAC (PCM5102A)'s clocking specifications perfectly.
+    *   **Alignment Packing:**
+        *   **24-bit Mode:** We zero-pad the lowest 8 bits of the sample (`(sample_out << 16) & 0xFFFFFF00`) and write standard 8-byte frames (two 32-bit integers) to preserve alignment.
+        *   **32-bit Mode:** We output the full 32-bit range (`sample_out << 16`) inside the 8-byte frame.
+        *   **16-bit Mode:** We dynamically re-initialize the driver for `I2S_BITS_PER_SAMPLE_16BIT` and pack Left/Right into a single `uint32_t` (4-byte frame).
+    *   **Seamless Hot-Swapping:** Transitions between 24-bit and 32-bit modes do not require resetting the hardware driver since both share the same 32-bit container clock, preventing clicks, pops, and timing stalls during runtime toggling.
 
 ## 2026-07-05, NodeA ADC voltage calibration
 Voltage calibration.
