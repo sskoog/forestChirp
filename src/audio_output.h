@@ -120,17 +120,17 @@ public:
         bq_x1 = x0;
         bq_y2 = bq_y1;
         bq_y1 = y0;
-        if (fabsf(bq_y1) < 1e-8f) bq_y1 = 0.0f;
-        if (fabsf(bq_y2) < 1e-8f) bq_y2 = 0.0f;
+        if ( fabsf(bq_y1) < 1e-8f ) bq_y1 = 0.0f;
+        if ( fabsf(bq_y2) < 1e-8f ) bq_y2 = 0.0f;
         return y0;
     }
 
     inline int16_t processBiquadInt(int16_t x0_val) {
-        int32_t x0_scaled = (int32_t)x0_val << 16;
-        int64_t y0_scaled = ((x0_scaled * i_bq_a0) >> 16) + i_bq_z1;
-        i_bq_z1 = ((x0_scaled * i_bq_a1) >> 16) + i_bq_z2 - ((i_bq_b1 * y0_scaled) >> 16);
-        i_bq_z2 = ((x0_scaled * i_bq_a2) >> 16) - ((i_bq_b2 * y0_scaled) >> 16);
-        return (int16_t)(y0_scaled >> 16);
+        int64_t x0_scaled = (int64_t)x0_val << 16;
+        int64_t y0_scaled = ((x0_scaled * (int64_t)i_bq_a0) >> 16) + i_bq_z1;
+        i_bq_z1 = ((x0_scaled * (int64_t)i_bq_a1) >> 16) + i_bq_z2 - (((int64_t)i_bq_b1 * y0_scaled) >> 16);
+        i_bq_z2 = ((x0_scaled * (int64_t)i_bq_a2) >> 16) - (((int64_t)i_bq_b2 * y0_scaled) >> 16);
+        return (int16_t)constrain(y0_scaled >> 16, -32768, 32767);
     }
 
     virtual bool ConsumeSample(int16_t sample[2]) override {
@@ -180,7 +180,8 @@ public:
                 // 4. Apply 2nd-order Biquad HP-filter using float math, then apply float gain
                 float x0 = (float)sample_out[0];
                 float y0 = processBiquad(x0);
-                sample_out[0] = applyGain_float(y0);
+                float val = y0 * volumeGain;
+                sample_out[0] = (int16_t)constrain(roundf(val), -32768, 32767);
                 sample_out[1] = sample_out[0];
                 break;
             }
