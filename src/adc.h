@@ -4,8 +4,10 @@
 #include <Arduino.h>
 
 // Exposed functions
-float readPot1_raw();
-float readPot2_raw();
+int readPot1_raw();
+int readPot2_raw();
+float readPot1_scaled();
+float readPot2_scaled();
 float getPotFrequency();
 float getPotVolume();
 float readVbat();

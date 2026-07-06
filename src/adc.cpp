@@ -14,12 +14,22 @@ AdcRingBuffer pot1Buffer;
 AdcRingBuffer pot2Buffer;
 AdcRingBuffer vbatBuffer;
 
-float readPot1_raw() {
+int readPot1_raw() {
+  // Return pot1 raw ADC value (average of last five samples)
   return pot1Buffer.getAverage();
 }
+float readPot1_scaled() {
+  // Return pot1 as float in range 0 .. 1
+  return pot1Buffer.getAverage() / 4095.0f;
+}
 
-float readPot2_raw() {
+int readPot2_raw() {
+  // Return pot1 raw ADC value (average of last five samples)
   return pot2Buffer.getAverage();
+}
+float readPot2_scaled() {
+  // Return pot2 as float in range 0 .. 1
+  return readPot2_raw() / 4095.0f;
 }
 
 float getPotFrequency() {
@@ -72,8 +82,8 @@ float readVbat() {
   } else {
     socRegion = "CRITICAL";
   }
-  Serial.printf("[Battery] %.3f V | SOC: %s\n", 
-                voltage, socRegion);
+  // Print out value?
+  // Serial.printf("[Battery] %.3f V | SOC: %s\n", voltage, socRegion);
   return voltage;
 }
 
@@ -88,7 +98,7 @@ float readCPUTemperature() {
 
 void adcTimerTask(void *pvParameters) {
   TickType_t xLastWakeTime = xTaskGetTickCount();
-  const TickType_t xFrequency = pdMS_TO_TICKS(333); // 333 ms = 3 Hz
+  const TickType_t xFrequency = pdMS_TO_TICKS(40); // 40 ms = 25 Hz
   
   for (;;) {
     vTaskDelayUntil(&xLastWakeTime, xFrequency);
@@ -103,21 +113,25 @@ void adcTimerTask(void *pvParameters) {
     }
     
     // 2. Call getPotFrequency() and getPotVolume() to update smoothed variables
-    float freq = getPotFrequency();
-    float targetVolumeLocal = getPotVolume();
-    
-    targetVolume = targetVolumeLocal;
-    targetFrequency = freq; // Keep the test tone frequency adjustable!
+
+    targetVolume = getPotVolume();
     
     if (out) {
-        out->SetVolumeGain(targetVolumeLocal);
+        out->SetVolumeGain( targetVolume );
     }
     
-    // Reconstruct the 0..1 fraction for the DSP mode calculation
-    float x = (freq - 30.0f) / (10000.0f - 30.0f);
-    int mode = (int)(x * 4.0f) + 1;
-    if (mode < 1) mode = 1;
-    if (mode > 4) mode = 4;
-    currentDspMode = mode;
+    if (0) {  
+      // Use pot1 to set frequency
+      targetFrequency = getPotFrequency();
+    } else {
+      // Use pot 1 to set DSP-mode  
+      targetFrequency = 444.0f;
+      // Calculate DSP mode based on Pot1
+      float pot1_scaled = readPot1_scaled();
+      int mode = (int)(pot1_scaled * 4.0f) + 1;
+      if (mode < 1) mode = 1;
+      if (mode > 4) mode = 4;
+      currentDspMode = mode;
+    }
   }
 }
