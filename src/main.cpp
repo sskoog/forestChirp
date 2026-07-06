@@ -23,25 +23,40 @@
 #define I2S_LRCK      D10 // GPIO 9 (Silkscreen D10) - Relocated to avoid UART RX0 conflict
 #define I2S_DOUT      D9  // GPIO 8 (Silkscreen D9) - Relocated to avoid UART TX0 conflict
 #define POT_VCC_PIN   D6  // GPIO 43 (Silkscreen D6) - Configure as virtual 3.3V source for pots
-#define AMP_SD_PIN    D2  // GPIO 3 (Silkscreen D2) - Active-HIGH to enable TPA3118 Amp. Held LOW during deep sleep to prevent noise.
+#define AMP_SD_PIN    D2  // GPIO 3 (Silkscreen D2) - Dual-use Shutdown control (Active-LOW mute/sleep) and Analog Battery voltage telemetry input.
 
 #define BUTTON_PIN      D3  // GPIO 4 (Silkscreen D3) - Active-LOW Button Input (connected to physical GND, shared with LORA_SPI_NSS)
 #define LED_PIN         D5  // GPIO 6 (Silkscreen D5) - Active-HIGH Status LED (shared with LORA_RF_SW1)
-#define BATTERY_ADC_PIN D0  // GPIO 1 (Silkscreen D0) - Analog input for battery voltage divider
+#define BATTERY_ADC_PIN AMP_SD_PIN  // Dual-use pin (GPIO 3 / D2) acts as battery ADC input when unmuted
 
 // Configuration Parameters
 #define HIGH_PASS_FREQ  200.0f  // Configurable digital high-pass filter cutoff in Hz (set to 200 Hz)
 #define PLAY_INTERVAL   15000   // Sleep interval between playbacks (15 seconds in ms)
 #define OTA_TIMEOUT     900000  // OTA mode inactive timeout (15 minutes in ms)
 
-// Battery Divider Constants
-#define BATTERY_R1      330000.0f   // 330k Ohm high-side resistor
-#define BATTERY_R2      100000.0f   // 100k Ohm low-side resistor
-#define BATTERY_DIVIDER_RATIO ((BATTERY_R1 + BATTERY_R2) / BATTERY_R2) // 4.30 ratio
+// Battery Divider Constants (Dual-Use Telemetry)
+// PCBA has a 100k pull-up (R23) and 1k series resistor (R26) in series.
+// We permanently connect a 22k pull-down to Ground from the Mute header.
+#define BATTERY_R_UP    101000.0f   // 100k (R23) + 1k (R26) = 101k Ohm
+#define BATTERY_R_DOWN  22000.0f    // 22k Ohm external pull-down
+#define BATTERY_DIVIDER_RATIO ((BATTERY_R_UP + BATTERY_R_DOWN) / BATTERY_R_DOWN) // (101 + 22) / 22 = 5.5909 ratio
 
 // Target tone parameters (controlled via pots)
 volatile float targetFrequency = 1000.0f;
 volatile float targetVolume = 0.1f;
+
+volatile bool ampIsUnmuted = false;
+
+void muteAmplifier() {
+    pinMode(AMP_SD_PIN, OUTPUT);
+    digitalWrite(AMP_SD_PIN, LOW);
+    ampIsUnmuted = false;
+}
+
+void unmuteAmplifier() {
+    pinMode(AMP_SD_PIN, INPUT);
+    ampIsUnmuted = true;
+}
 
 class EndlessSineSource : public AudioFileSource {
 public:
@@ -330,9 +345,9 @@ void playTestTone() {
         wavGen = new AudioGeneratorWAV();
     }
     
-    // Power on the TPA3118 amplifier
-    digitalWrite(AMP_SD_PIN, HIGH);
-    delay(10);
+    // Power on the amplifier using high-impedance mode to allow ADC telemetry
+    unmuteAmplifier();
+    delay(15);
     
     Serial.println("[Playback] Starting continuous sine wave generator...");
     out->SetVolume(1.0f); // Force unity gain (gain = 1.0f)
@@ -435,14 +450,29 @@ float readCPUTemperature() {
 
 // Read battery voltage using calibrated ADC and divider ratio
 float readBatteryVoltage() {
+  static float lastValidVoltage = 12.1f; // Cache the last valid voltage reading
+  
+  if (!ampIsUnmuted) {
+    // If the amplifier is currently muted, the GPIO is driven LOW, making battery reading impossible.
+    // Return the cached last valid reading instead of 0V.
+    return lastValidVoltage;
+  }
+
   // Configure attenuation on the pin (allows reading up to ~3.1V)
   analogSetPinAttenuation(BATTERY_ADC_PIN, ADC_11db);
   
-  uint16_t rawADC = analogRead(BATTERY_ADC_PIN);
+  // Sample the voltage 5 times and average to minimize ADC noise
+  uint32_t sum = 0;
+  const int numSamples = 5;
+  for (int i = 0; i < numSamples; i++) {
+    sum += analogReadMilliVolts(BATTERY_ADC_PIN);
+    delay(2);
+  }
+  float avgMilliVolts = (float)sum / numSamples;
+  float pinVoltage = avgMilliVolts / 1000.0f; // Convert mV to V
   
-  // Apply linear regression calibration (13V outlier and 14V overflow omitted):
-  // y = 0.00355580 * x + 0.38994660
-  float batteryVoltage = (0.00355580f * rawADC) + 0.38994660f;
+  float batteryVoltage = pinVoltage * BATTERY_DIVIDER_RATIO;
+  lastValidVoltage = batteryVoltage;
   
   // Classify SOC regions for 3S Li-ion battery pack
   const char* socRegion = "UNKNOWN";
@@ -456,11 +486,11 @@ float readBatteryVoltage() {
     socRegion = "CRITICAL";
   }
   
-  // Keep internal ESP32 calibration for reference comparison
-  uint32_t pinVoltageMV = analogReadMilliVolts(BATTERY_ADC_PIN);
+  // Also keep raw ADC read for diagnostics
+  uint16_t rawADC = analogRead(BATTERY_ADC_PIN);
   
-  Serial.printf("[Battery] Raw ADC: %u | Calibrated: %.3f V | SOC: %s | ESP32-Cal: %u mV (Calculated: %.2f V)\n", 
-                rawADC, batteryVoltage, socRegion, pinVoltageMV, (pinVoltageMV / 1000.0f) * BATTERY_DIVIDER_RATIO);
+  Serial.printf("[Battery] Raw ADC: %u | Calibrated: %.3f V | SOC: %s | ESP32-Cal: %.1f mV\n", 
+                rawADC, batteryVoltage, socRegion, avgMilliVolts);
   return batteryVoltage;
 }
 
@@ -477,7 +507,7 @@ void enterOTAMode() {
   if (mp3 && mp3->isRunning()) {
     mp3->stop();
   }
-  digitalWrite(AMP_SD_PIN, LOW); // Mute amplifier
+  muteAmplifier();
 
   Serial.println("[OTA] Starting WiFi SoftAP...");
   WiFi.softAP("forestChirp_OTA", "chirp1234");
@@ -535,7 +565,7 @@ void goToSleep() {
   Serial.println("[Power] Transitioning to Deep Sleep...");
   
   // Power down amplifier
-  digitalWrite(AMP_SD_PIN, LOW);
+  muteAmplifier();
   
   // Turn off Status LED
   digitalWrite(LED_PIN, LOW);
@@ -561,9 +591,9 @@ void goToSleep() {
 
   // Print pin states right before sleep
   Serial.println("Pin States right before sleep (1=HIGH, 0=LOW):");
-  Serial.print("  D0 (GPIO 1 / Battery Monitor): "); Serial.println(digitalRead(D0));
+  Serial.print("  D0 (GPIO 1 / UNUSED):          "); Serial.println(digitalRead(D0));
   Serial.print("  D1 (GPIO 2 / LORA_BUSY):       "); Serial.println(digitalRead(D1));
-  Serial.print("  D2 (GPIO 3 / AMP_SD_PIN):      "); Serial.println(digitalRead(AMP_SD_PIN));
+  Serial.print("  D2 (GPIO 3 / AMP_SD_ADC):      "); Serial.println(digitalRead(AMP_SD_PIN));
   Serial.print("  D3 (GPIO 4 / BUTTON_PIN):      "); Serial.println(digitalRead(BUTTON_PIN));
   Serial.print("  D4 (GPIO 5 / I2S_BCLK):        "); Serial.println(digitalRead(D4));
   Serial.print("  D5 (GPIO 6 / LED_PIN):         "); Serial.println(digitalRead(LED_PIN));
@@ -651,13 +681,13 @@ void playSound(const String& targetFile, uint8_t volume = 63) {
     // Wait for I2S clocks to stabilize and the DAC analog output bias to settle silently (0ms - bypassed)
     // delay(1);
     
-    // Enable the audio amplifier
-    digitalWrite(AMP_SD_PIN, HIGH);
+    // Enable the audio amplifier using high-impedance mode to allow ADC telemetry
+    unmuteAmplifier();
     delay(50);
     printI2SRegisters();
   } else {
     Serial.println("[Playback] Error: Failed to start MP3 decoder.");
-    digitalWrite(AMP_SD_PIN, LOW); // Mute amplifier
+    muteAmplifier();
   }
 }
 
@@ -776,9 +806,9 @@ void checkOtaAndResetTriggers() {
   
   // Print exact pin logic states
   Serial.println("Pin States (HIGH=1, LOW=0):");
-  Serial.print("  D0 (GPIO 1 / Battery Monitor): "); Serial.println(digitalRead(D0));
+  Serial.print("  D0 (GPIO 1 / UNUSED):          "); Serial.println(digitalRead(D0));
   Serial.print("  D1 (GPIO 2 / LORA_BUSY):       "); Serial.println(digitalRead(D1));
-  Serial.print("  D2 (GPIO 3 / AMP_SD_PIN):      "); Serial.println(digitalRead(AMP_SD_PIN));
+  Serial.print("  D2 (GPIO 3 / AMP_SD_ADC):      "); Serial.println(digitalRead(AMP_SD_PIN));
   Serial.print("  D3 (GPIO 4 / BUTTON_PIN):      "); Serial.println(digitalRead(BUTTON_PIN));
   Serial.print("  D4 (GPIO 5 / I2S_BCLK):        "); Serial.println(digitalRead(D4));
   Serial.print("  D5 (GPIO 6 / LED_PIN):         "); Serial.println(digitalRead(LED_PIN));
@@ -846,9 +876,8 @@ void setup() {
     buttonPressTime = millis();
   }
 
-  // Now configure AMP_SD_PIN as output and mute the amplifier
-  pinMode(AMP_SD_PIN, OUTPUT);
-  digitalWrite(AMP_SD_PIN, LOW); // Mute/sleep amplifier initially
+  // Now configure AMP_SD_PIN and mute the amplifier initially
+  muteAmplifier();
 
   // Mount LittleFS filesystem
   Serial.print("[LittleFS] Mounting... ");
@@ -912,7 +941,7 @@ void loop() {
     if (!wavGen->loop()) {
       Serial.println("[Playback] Test tone finished.");
       wavGen->stop();
-      digitalWrite(AMP_SD_PIN, LOW); // Mute/sleep amplifier
+      muteAmplifier(); // Mute/sleep amplifier
       digitalWrite(LED_PIN, LOW);
     }
   }
@@ -923,7 +952,7 @@ void loop() {
       Serial.println("[Playback] Decoder finished. Flushing I2S with silence before shutdown...");
       
       // Mute/shutdown the amplifier immediately (while DAC is still active and clocked)
-      digitalWrite(AMP_SD_PIN, LOW);
+      muteAmplifier();
       
       // Feed silence for 5000 samples to let the amplifier fully shut down before clocks stop
       int16_t silentSample[2] = {0, 0};

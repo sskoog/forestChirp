@@ -10,12 +10,13 @@ The core of each node is the **Seeed Studio XIAO ESP32-S3** plugged directly int
 *   **LoRa Control Lines (NSS, DIO1, NRST, BUSY)** and the **SPI Bus (SCK, MISO, MOSI)** are pre-wired through this underside B2B connector. No manual wiring is required for the radio module itself.
 *   The **left and right pin headers** on the top side of the XIAO remain completely open and accessible for plugging in female Dupont wires.
 
-### 🚀 Decoupled Pin Design & Potentiometer Reuse
-By using Dupont wires directly to the XIAO headers, we have moved the I2S DAC pins away from the shared programming UART pins (D6 and D7) to eliminate capacitive loading and clock skew:
+### 🚀 Decoupled Pin Design & Dual-Use Telemetry
+By using Dupont wires directly to the XIAO headers, we have optimized the pin assignments:
+*   **Dual-Use Control & Telemetry (D2 / GPIO 3):** Pin D2 is configured for dual-use. When the ESP32 actively drives the pin LOW, it forces the amplifier into standby (mute) for low-power sleep. When the pin is configured as a high-impedance INPUT (floating), the external 22k resistor to Ground combined with the amplifier module's internal 100k pull-up enables the amplifier and scales the 12V battery rail to a safe level (~2.15V to 2.65V) for the ESP32's ADC (on channel ADC1_CH2). This frees up pin **D0** and simplifies the circuit.
 *   **LoRa SPI Pins (D8, D9, D10):** Since the LoRa module is disabled/sleeping in this configuration, these pins are reused as external header connections.
 *   **I2S DAC Bus:** Routed to **D4 (BCLK)**, **D10 (LRCK)**, and **D9 (DIN)**.
 *   **Potentiometers:** Wiper outputs are connected to **D1** (DSP Mode pot) and **D8** (Volume pot).
-*   **Virtual 3.3V:** Provided by **D6** (configured as OUTPUT HIGH) to simplify wiring the pots. **D7** remains completely unused and free.
+*   **Virtual 3.3V:** Provided by **D6** (configured as OUTPUT HIGH) to simplify wiring the pots. **D0** and **D7** remain completely unused and free.
 
 ---
 
@@ -23,9 +24,9 @@ By using Dupont wires directly to the XIAO headers, we have moved the I2S DAC pi
 
 | XIAO ESP32-S3 Pin | ESP32-S3 GPIO | Function / Role | Connected to Module / Pin |
 | :--- | :--- | :--- | :--- |
-| **D0** | GPIO 1 | Battery ADC Input | Resistor Divider Midpoint ($R_1$ / $R_2$) & Capacitor $C_1$ |
+| **D0** | GPIO 1 | Unused / Free | *Leave header pin empty (previously Battery monitor)* |
 | **D1** | GPIO 2 | Potentiometer 1 Wiper | Freq / DSP Mode Selection Potentiometer Wiper |
-| **D2** | GPIO 3 | Amplifier Shutdown (`SD`) | TPA3118 Amp `SD` (or `MUTE` / `EN`) |
+| **D2** | GPIO 3 | Dual-Use Telemetry / SD | TPA311x Amp `SD` Pin via R26 (1k). Actively driven LOW to shutdown/mute. Configured as high-impedance INPUT to unmute and read Battery ADC via external 22k resistor. |
 | **D3** | GPIO 4 | Push Button Input | Push Button Switch (Terminal 1) |
 | **D4** | GPIO 5 | I2S BCLK | PCM5102A DAC **BCK** |
 | **D5** | GPIO 6 | Status LED Output | Push Button LED Anode (+) via $R_{LED}$ resistor |
@@ -35,7 +36,7 @@ By using Dupont wires directly to the XIAO headers, we have moved the I2S DAC pi
 | **D9** | GPIO 8 | I2S DOUT | PCM5102A DAC **DIN** (formerly LoRa MISO) |
 | **D10** | GPIO 9 | I2S LRCK | PCM5102A DAC **LCK** (formerly LoRa MOSI) |
 | **5V** | — | 5V Power Output/Input | DC-DC Buck Converter **Vout+** & DAC **VCC** |
-| **GND** | — | System Ground | Common Ground Rail (Buck Vout-, DAC GND, Amp GND, Pot Low Legs, LED Cathode, Battery Divider $R_2$, Button Terminal 2) |
+| **GND** | — | System Ground | Common Ground Rail (Buck Vout-, DAC GND, Amp GND, Pot Low Legs, LED Cathode, External 22k Pulldown, Button Terminal 2) |
 
 ---
 
@@ -54,7 +55,7 @@ The system runs on a **3S 18650 Li-ion battery pack (11.1V - 12.6V)**, which dir
        |                                                         |
        v                                                         v
   +----+----+   (12V Vin)                                   +----+----+   (Power Ground)
-  | TPA3118 | <-------------------------------------------> | TPA3118 |
+  | TPA311x | <-------------------------------------------> | TPA311x |
   | Amp VCC |                                               | Amp GND |
   +---------+                                               +---------+
        |                                                         |
@@ -67,15 +68,12 @@ The system runs on a **3S 18650 Li-ion battery pack (11.1V - 12.6V)**, which dir
   (5.0V Vout+)                                              (5.0V Vout-)
        |                                                         |
        +----------+-----------------------+                      +----------+--------------------+
-       |          |                       |                      |          |                    |
-       v          v                       v                      v          v                    v
-  +----+----+ +---+----+             +----+----+            +----+----+ +---+----+          +----+----+
-  | XIAO 5V | | DAC    |             | Battery |            | XIAO    | | DAC    |          | Battery |
-  |   Pin   | | VCC    |             | Divider |            |   GND   | | GND    |          | Divider |
-  +---------+ +--------+             | R1 (1M) |            +---------+ +--------+          | R2 (220k|
-                                     +---------+                                            +----+----+
-                                                                                                 |
-                                                                                            (System GND)
+       |          |                                              |          |
+       v          v                                              v          v
+  +----+----+ +---+----+                                    +----+----+ +---+----+
+  | XIAO 5V | | DAC    |                                    | XIAO    | | DAC    |
+  |   Pin   | | VCC    |                                    |   GND   | | GND    |
+  +---------+ +--------+                                    +---------+ +--------+
 ```
 
 ---
@@ -107,27 +105,24 @@ The PCM5102A converts the digital audio stream to analog. Because I2S has been r
 This module amplifies the mono analog signal to drive the Visaton speaker.
 
 > [!IMPORTANT]
-> **Power Supply Constraint:** The TPA3118 amplifier requires a **minimum supply of 7.5V** to function. It will remain completely silent if powered by a 5V source or directly from the ESP32's USB power. Tie VCC directly to the battery rail (11.1V - 12.6V).
+> **Power Supply Constraint:** The TPA311x amplifier requires a **minimum supply of 8.0V** to function. It will remain completely silent if powered by a 5V source or directly from the ESP32's USB power. Tie VCC directly to the battery rail (11.1V - 12.6V).
 
-*   **VCC / PVCC** -> **+12V** (direct from battery, minimum 7.5V required)
+*   **VCC / PVCC** -> **+12V** (direct from battery, minimum 8.0V required)
 *   **GND** -> **GND** (Power Ground)
 *   **IN+** -> **L-OUT** (from DAC)
 *   **IN-** -> **AGND** (from DAC)
-*   **MUTE / SD / EN** -> **D3** of XIAO
-    *   *Note: In the firmware, pulling D3 HIGH enables the amplifier, and pulling D3 LOW mutes it. **D3 (GPIO 4) is held LOW during deep sleep** via hardware pad hold registers. This prevents the pin from floating, which would otherwise turn the amplifier back on and cause loud static/noise while the chip is asleep.*
+*   **MUTE / SD / EN** -> **D2** of XIAO
+    *   *Note: D2 (GPIO 3) is a dual-use pin. To sleep/mute the amplifier, the ESP32 sets D2 as OUTPUT LOW. To play/unmute, the ESP32 sets D2 to high-impedance INPUT mode. In this input mode, the TPA board's internal 100k pull-up enables the chip and acts as our battery sensing line. During deep sleep, D2 is held LOW via RTC pad hold registers to keep the amplifier off and prevent noise.*
 *   **OUT+** / **OUT-** -> Connect directly to the **Visaton FR 8 WP Speaker** terminals.
 
-### C. Battery Voltage Divider
-Since the battery voltage exceeds the ESP32-S3's ADC limit (max ~3.1V under the code's 11dB attenuation setting), a high-impedance divider scales the voltage by a factor of $\approx 4.30$.
+### C. Dual-Use Telemetry Resistor
+To monitor the 12V battery voltage without a separate divider or GPIO pin, we connect a pull-down resistor to the MUTE header pin:
 
-1.  Connect one end of a **330k Ohm resistor ($R_1$)** to the **+12V Battery Rail**.
-2.  Connect the other end of $R_1$ to **D0** on the XIAO.
-3.  Connect one end of a **100k Ohm resistor ($R_2$)** to **D0** on the XIAO.
-4.  Connect the other end of $R_2$ to **GND**.
-5.  Connect a **0.1 uF ceramic capacitor ($C_1$)** in parallel with $R_2$ (one lead to **D0**, one lead to **GND**).
+1.  Connect one end of a **22k Ohm resistor ($R_{\text{ext}}$)** to **Pin 1 of the TPA MUTE/SD header** (connected to **D2** of the XIAO).
+2.  Connect the other end of $R_{\text{ext}}$ to **GND**.
 
 > [!TIP]
-> The $0.1\text{ }\mu\text{F}$ capacitor is essential. Because $R_1$ is very large (1M Ohm), the high input impedance of the ADC sample-and-hold circuit would otherwise cause reading errors. The capacitor acts as a charge reservoir to ensure stable analog readings.
+> The internal $100\text{ k}\Omega$ pull-up resistor ($R_{23}$) and $1\text{ k}\Omega$ series resistor ($R_{26}$) on the TPA board combine with this external $22\text{ k}\Omega$ resistor to form a divider with a **5.5909 ratio**. When the ESP32 un-mutes the pin (by setting it to high-impedance INPUT mode), the divider pulls the SD pin to ~2.2V (waking the amplifier) and the ESP32 measures the scaled analog voltage via channel ADC1_CH2.
 
 ### D. Push Button & Status LED
 The push button with a built-in status LED provides manual playback triggers and visual battery status checks.
@@ -169,27 +164,19 @@ graph TD
         LED[Status LED<br>Active-HIGH]:::module
     end
 
-    subgraph Mon [Battery Monitor]
-        R1[Resistor R1<br>1M Ohm]:::power
-        R2[Resistor R2<br>220k Ohm]:::power
-        C1[Capacitor C1<br>0.1uF]:::power
+    subgraph Mon [Telemetry Divider]
+        R_ext[Resistor R_ext<br>22k Ohm]:::power
     end
 
     subgraph Aud [Audio Output Pipeline]
         DAC[PCM5102A I2S DAC]:::module
-        Amp[TPA3118 Amp]:::module
+        Amp[TPA311x Amp]:::module
         Spk((Visaton Speaker)):::audio
     end
 
     %% Wiring Connections
     Batt -- "12V (BAT+)" --> Amp
     Batt -- "12V (BAT+)" --> Buck
-    Batt -- "12V (BAT+)" --> R1
-    
-    R1 --- R2
-    R2 --- GND[System GND]
-    C1 --- R2
-    R1 & R2 & C1 ===|Midpoint| XIAO_D0[D0 / GPIO 1]:::signal
     
     Buck -- "5V Vout+" --> XIAO
     Buck -- "5V Vout+" --> DAC
@@ -199,8 +186,10 @@ graph TD
     XIAO -- "D10 (GPIO 9) - LRCK" --> DAC
     XIAO -- "D9 (GPIO 8) - DIN" --> DAC
     
-    %% Mute Control
-    XIAO -- "D2 (GPIO 3) - SD" --> Amp
+    %% Mute Control & Battery Telemetry (Dual-Use)
+    XIAO -- "D2 (GPIO 3) - SD / Telemetry" --> Amp
+    Amp --- R_ext
+    R_ext --- GND[System GND]
     
     %% Audio signals
     DAC -- "L-OUT" --> Amp

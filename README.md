@@ -50,8 +50,7 @@ The enclosure is constructed from various 75 mm plastic pipes to create a flexib
 
 ### Misc electronics
 - 1 x Push button (with built-in status LED) ([Amazon Link](https://www.amazon.se/dp/B0F29624H6?ref=ppx_yo2ov_dt_b_fed_asin_title)). 12 mm diameter, active-LOW push-button with active-HIGH status LED.
-- Resistors: 1 x $1\text{ M}\Omega$, 1 x $220\text{ k}\Omega$ (for high-impedance voltage divider).
-- Capacitor: 1 x $0.1\text{ }\mu\text{F}$ ceramic capacitor (placed in parallel with the $220\text{ k}\Omega$ resistor to prevent ADC sampling errors).
+- Resistor: 1 x $22\text{ k}\Omega$ (external pull-down resistor connected to the amplifier's MUTE/SD header for dual-use shutdown control and battery telemetry).
 
 ## Hardware Architecture
 
@@ -64,7 +63,7 @@ flowchart TD
     %% Define Nodes
     Batt[3S 18650 Battery Pack<br>11.1V - 12.6V]
     Buck[DC/DC Buck Converter<br>12V to 5V]
-    Divider[Resistor Divider<br>1M / 220k]
+    R_ext[Telemetry Resistor<br>22k Ohm Pulldown]
     
     subgraph UI [User Interface]
         Button[Push Button<br>Active-LOW]
@@ -78,7 +77,7 @@ flowchart TD
     
     subgraph Audio [Audio Processing]
         DAC[PCM5102A I2S DAC]
-        Amp[TPA3118 Mono Amplifier]
+        Amp[TPA311x Mono Amplifier]
         Spk1((Visaton FR 8 WP))
         Spk2((Visaton FR 8 WP))
     end
@@ -86,14 +85,13 @@ flowchart TD
     %% Power Routing
     Batt -- 12V VCC --> Amp
     Batt -- 12V VCC --> Buck DC/DC
-    Batt -- 12V VCC --> Divider
     Buck -- 5V VCC --> ESP
     Buck -- 5V VCC --> DAC
     
     %% Ground Routing
     Batt -. GND .-> Buck
     Batt -. GND .-> Amp
-    Divider -. GND .-> Buck
+    R_ext -. GND .-> Buck
     Buck -. GND .-> ESP
     Buck -. GND .-> DAC
     
@@ -110,11 +108,9 @@ flowchart TD
     Amp -- "Amplified Signal (+/-)" --> Spk1
     Amp -- "Amplified Signal (+/-)" --> Spk2
     
-    %% Power Management
-    ESP -- "GPIO 3 (D2) -> SD/MUTE Pin" --> Amp
-    
-    %% Analog Monitoring
-    Divider -- "Scale Factor 1/4.30 -> GPIO 1 (D0)" --> ESP
+    %% Power Management & Telemetry (Dual-Use)
+    ESP <-->| "GPIO 3 (D2) - SD & ADC (1/5.59 Divider)" | Amp
+    Amp --- R_ext
     
     %% User Interface Connections
     Button -- "Button Press -> GPIO 4 (D3)" --> ESP
@@ -130,11 +126,12 @@ flowchart TD
     classDef audio fill:#d5f5e3,stroke:#333,stroke-width:2px;
     classDef ui_cls fill:#fef9e7,stroke:#333,stroke-width:2px;
     
-    class Batt,Buck,Divider power;
+    class Batt,Buck,R_ext power;
     class ESP,LoRa logic;
     class DAC,Amp,Spk1,Spk2 audio;
     class Button,LED ui_cls;
     class Pots ui_cls;
+```
 
 ---
 
