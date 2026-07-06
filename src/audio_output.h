@@ -3,10 +3,8 @@
 
 #include <Arduino.h>
 #include <AudioOutputI2S.h>
-
-// dBFS values (instantaneous)
-extern volatile float dbfs0;
-extern volatile float dbfs1;
+#include "config.h"
+#include <driver/i2s.h>
 
 // External dependencies defined in main.cpp
 extern volatile int currentDspMode;
@@ -21,6 +19,7 @@ public:
         volumeGain = 0.1f; // Default gain
         x0_prev_int = 0;
         y1_prev_int = 0;
+        currentBitsPerSample = 16;
     }
     
     void SetHighPassCutoff(float cutoffHz) {
@@ -49,6 +48,11 @@ public:
         bool ret = AudioOutputI2S::SetRate(hz);
         if (!ret) return false;
         
+        // If we are currently in 24-bit or 32-bit mode, re-apply the clock setting!
+        if (currentBitsPerSample != 16) {
+            reconfigureI2SBits(currentBitsPerSample);
+        }
+        
         #ifdef ESP32
         delay(2);
         // Print registers to verify the standard clean 16-bit config
@@ -59,32 +63,29 @@ public:
     }
     
     inline int16_t applyGain_int(int16_t sampleVal) {
+        // Apply gain on sample(s) using only integer operations (Q15 fixed-point)
         int32_t vol_q15 = (int32_t)(volumeGain * 32768.0f);
         return (int16_t)((sampleVal * vol_q15) >> 15);
     }
     
     inline int16_t applyGain_float(int16_t sampleVal) {
+        // Apply gain on sample(s) using floating-point operations (gain value 0.0 - 0.5)
         float val = (float)sampleVal * volumeGain;
         return (int16_t)constrain(roundf(val), -32768, 32767);
     }
 
     virtual bool ConsumeSample(int16_t sample[2]) override {
-        #if 0
-        // Track dBFS values of both channels safely (clamp silence to -120 dBFS)
-        // This is only useful if it's averaged over at least one fundamental audio period, e.g. 100 ms. 
-        float s0 = fabsf((float)sample[0]);
-        dbfs0 = (s0 > 0.0f) ? 20.0f * log10f(s0 / 32768.0f) : -120.0f;
-        float s1 = fabsf((float)sample[1]);
-        dbfs1 = (s1 > 0.0f) ? 20.0f * log10f(s1 / 32768.0f) : -120.0f;
-        #endif
+        int16_t processedSample[2];
+        processedSample[0] = sample[0];
+        processedSample[1] = sample[1];
 
         switch (currentDspMode) {
             case 1: {
                 // 1. Mono: Scale by 1/8, NO FLOAT OPERATIONS!
-                int16_t val = sample[0] >> 3;
-                sample[0] = val; // Mirror mono to both physical outputs (left, right)
-                sample[1] = val;
-                return AudioOutputI2S::ConsumeSample(sample);
+                int16_t val = processedSample[0] >> 3;
+                processedSample[0] = val;
+                processedSample[1] = val;
+                break;
             }
             /*
             case 2: {
@@ -97,32 +98,61 @@ public:
             */
             case 2: {
                 // 2. Apply gain using only integer operations (Q15 fixed-point)
-                int16_t val = applyGain_int(sample[0]);
-                sample[0] = val;
-                sample[1] = val;
-                return AudioOutputI2S::ConsumeSample(sample);
+                int16_t val = applyGain_int(processedSample[0]);
+                processedSample[0] = val;
+                processedSample[1] = val;
+                break;
             }
             case 3: {
                 // 3. Mono: Apply gain only (float operation)
-                int16_t val = applyGain_float(sample[0]);
-                sample[0] = val;
-                sample[1] = val;
-                return AudioOutputI2S::ConsumeSample(sample);
+                int16_t val = applyGain_float(processedSample[0]);
+                processedSample[0] = val;
+                processedSample[1] = val;
+                break;
             }
             case 4:
             default: {
                 // 4. Apply HP-filter on one channel using Q14 fixed-point math, then apply gain in Q15
-                int32_t x0 = (int32_t)sample[0];
+                int32_t x0 = (int32_t)processedSample[0];
                 int32_t y0 = (alpha_200hz_q14 * (y1_prev_int + x0 - x0_prev_int)) >> 14;
                 x0_prev_int = x0;
                 y1_prev_int = y0;
                 
                 int16_t val = applyGain_int((int16_t)y0);
-                sample[0] = val;
-                sample[1] = val;
-                return AudioOutputI2S::ConsumeSample(sample);
+                processedSample[0] = val;
+                processedSample[1] = val;
+                break;
             }
         }
+
+        // Dynamically select the bits per sample based on currentDspMode
+        int bits = 16;
+        if (currentDspMode == 2) {
+            bits = 24;
+        } else if (currentDspMode == 3) {
+            bits = 32;
+        }
+
+        // If the bits per sample configuration has changed, re-initialize I2S driver
+        if (bits != currentBitsPerSample) {
+            reconfigureI2SBits(bits);
+        }
+
+        if (!i2sOn) return false;
+
+        size_t written = 0;
+        if (bits == 16) {
+            // Write standard 16-bit packed stereo sample frame
+            uint32_t s32 = (((uint32_t)processedSample[1] & 0xffff) << 16) | ((uint32_t)processedSample[0] & 0xffff);
+            i2s_write((i2s_port_t)portNo, &s32, sizeof(uint32_t), &written, 0);
+        } else {
+            // Write 32-bit (or 24-bit MSB-aligned) stereo sample frame
+            int32_t frame[2];
+            frame[0] = ((int32_t)processedSample[0]) << 16;
+            frame[1] = ((int32_t)processedSample[1]) << 16;
+            i2s_write((i2s_port_t)portNo, frame, sizeof(frame), &written, 0);
+        }
+        return written > 0;
     }
     
 private:
@@ -140,6 +170,55 @@ private:
     int32_t x0_prev_int = 0;
     int32_t y1_prev_int = 0;
     
+    // Track I2S hardware configurations
+    int currentBitsPerSample = 16;
+    
+    void reconfigureI2SBits(int bits) {
+        if (!i2sOn) return;
+        
+        // 1. Uninstall the existing driver
+        i2s_driver_uninstall((i2s_port_t)portNo);
+        
+        // 2. Set new bits per sample in config
+        i2s_bits_per_sample_t i2s_bps = I2S_BITS_PER_SAMPLE_16BIT;
+        if (bits == 24) {
+            i2s_bps = I2S_BITS_PER_SAMPLE_24BIT;
+        } else if (bits == 32) {
+            i2s_bps = I2S_BITS_PER_SAMPLE_32BIT;
+        }
+        
+        i2s_config_t i2s_config = {
+            .mode = (i2s_mode_t)(I2S_MODE_MASTER | I2S_MODE_TX),
+            .sample_rate = (uint32_t)currentSampleRate,
+            .bits_per_sample = i2s_bps,
+            .channel_format = I2S_CHANNEL_FMT_RIGHT_LEFT,
+            .communication_format = (i2s_comm_format_t)I2S_COMM_FORMAT_STAND_I2S,
+            .intr_alloc_flags = ESP_INTR_FLAG_LEVEL1,
+            .dma_buf_count = 8, 
+            .dma_buf_len = 128,
+            .use_apll = APLL_ENABLE,
+            .tx_desc_auto_clear = true
+        };
+        
+        // 3. Re-install driver
+        i2s_driver_install((i2s_port_t)portNo, &i2s_config, 0, NULL);
+        
+        // 4. Re-configure pins
+        i2s_pin_config_t pin_config = {
+            .bck_io_num = I2S_BCLK,
+            .ws_io_num = I2S_LRCK,
+            .data_out_num = I2S_DOUT,
+            .data_in_num = I2S_PIN_NO_CHANGE
+        };
+        i2s_set_pin((i2s_port_t)portNo, &pin_config);
+        
+        i2s_zero_dma_buffer((i2s_port_t)portNo);
+        
+        currentBitsPerSample = bits;
+        
+        Serial.printf("[I2S] Dynamically reconfigured to %d-bit depth at %d Hz\n", bits, currentSampleRate);
+    }
+
     void CalculateFilterCoefficients() {
         float dt = 1.0f / currentSampleRate;
         float RC = 1.0f / (2.0f * PI * 200.0f); // Fixed 200 Hz
