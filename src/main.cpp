@@ -67,7 +67,7 @@ public:
     EndlessSineSource() {
         pos = 0;
         // Set up WAV header
-        uint32_t sample_per_sec = 44100;
+        uint32_t sample_per_sec = 8000;
         uint16_t channels = 1;
         uint16_t bits_per_sample = 16;
         uint32_t bytes_per_sec = sample_per_sec * channels * bits_per_sample / 8;
@@ -111,7 +111,7 @@ public:
                     int16_t* sampleOut = reinterpret_cast<int16_t*>(d + i);
                     
                     // Accumulate phase based on the current target frequency
-                    float phaseStep = (2.0f * PI * targetFrequency) / 44100.0f;
+                    float phaseStep = (2.0f * PI * targetFrequency) / 8000.0f;
                     phase += phaseStep;
                     if (phase >= 2.0f * PI) {
                         phase -= 2.0f * PI;
