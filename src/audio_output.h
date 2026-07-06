@@ -15,11 +15,16 @@ public:
     FilteredAudioOutputI2S() : AudioOutputI2S(0, EXTERNAL_I2S, 16, APLL_ENABLE) {
         SetLsbJustified(false); // Match FMT -> GND (Philips standard I2S)
         currentSampleRate = 44100; // Fallback default
-        CalculateFilterCoefficients();
         volumeGain = 0.1f; // Default gain
         x0_prev_int = 0;
         y1_prev_int = 0;
         currentBitsPerSample = 16;
+        
+        // Initialize Biquad history states
+        bq_x1 = bq_x2 = bq_y1 = bq_y2 = 0.0f;
+        i_bq_z1 = i_bq_z2 = 0;
+        
+        CalculateFilterCoefficients();
     }
     
     void SetVolume(uint8_t vol) {
@@ -38,6 +43,11 @@ public:
     
     virtual bool SetRate(int hz) override {
         currentSampleRate = hz;
+        
+        // Reset filter history to prevent transient noise when sample rate changes
+        bq_x1 = bq_x2 = bq_y1 = bq_y2 = 0.0f;
+        i_bq_z1 = i_bq_z2 = 0;
+        
         CalculateFilterCoefficients();
         
         // Let the base class set up standard 16-bit clock first
@@ -104,6 +114,25 @@ public:
         return written > 0;
     }
 
+    inline float processBiquad(float x0) {
+        float y0 = bq_a0 * x0 + bq_a1 * bq_x1 + bq_a2 * bq_x2 - bq_b1 * bq_y1 - bq_b2 * bq_y2;
+        bq_x2 = bq_x1;
+        bq_x1 = x0;
+        bq_y2 = bq_y1;
+        bq_y1 = y0;
+        if (fabsf(bq_y1) < 1e-8f) bq_y1 = 0.0f;
+        if (fabsf(bq_y2) < 1e-8f) bq_y2 = 0.0f;
+        return y0;
+    }
+
+    inline int16_t processBiquadInt(int16_t x0_val) {
+        int32_t x0_scaled = (int32_t)x0_val << 16;
+        int64_t y0_scaled = ((x0_scaled * i_bq_a0) >> 16) + i_bq_z1;
+        i_bq_z1 = ((x0_scaled * i_bq_a1) >> 16) + i_bq_z2 - ((i_bq_b1 * y0_scaled) >> 16);
+        i_bq_z2 = ((x0_scaled * i_bq_a2) >> 16) - ((i_bq_b2 * y0_scaled) >> 16);
+        return (int16_t)(y0_scaled >> 16);
+    }
+
     virtual bool ConsumeSample(int16_t sample[2]) override {
         int16_t sample_out[2];
         sample_out[0] = sample[0];
@@ -148,33 +177,19 @@ public:
                 break;
             }
             case 4: {
-                // 4. Apply HP-filter on one channel using float math, then apply float gain
+                // 4. Apply 2nd-order Biquad HP-filter using float math, then apply float gain
                 float x0 = (float)sample_out[0];
-                float y0 = alpha_200hz * (y1_prev + x0 - x0_prev);
-                x0_prev = x0;
-                y1_prev = y0;
-                
-                #if 0
-                    // Prevent denormal/subnormal FPU stalls by clamping tiny values to absolute zero
-                    if (fabsf(y1_prev) < 1e-8f) {
-                        y1_prev = 0.0f;
-                    }
-                #endif    
+                float y0 = processBiquad(x0);
                 sample_out[0] = applyGain_float(y0);
                 sample_out[1] = sample_out[0];
                 break;
             }
             case 5:
             default: {
-                // 5. Apply HP-filter on one channel using Q14 fixed-point math, then apply gain in Q15
-                // Introduces terrible artifacts (not wanted!)
-                int32_t x0 = (int32_t)sample_out[0];
-                int32_t y0 = (alpha_200hz_q14 * (y1_prev_int + x0 - x0_prev_int)) >> 14;
-                x0_prev_int = x0;
-                y1_prev_int = y0;
-                int16_t val = applyGain_int((int16_t)y0);
-                sample_out[0] = val;
-                sample_out[1] = val;
+                // 5. Apply 2nd-order Biquad HP-filter using integer-only math, then apply integer gain
+                int16_t y0 = processBiquadInt(sample_out[0]);
+                sample_out[0] = applyGain_int(y0);
+                sample_out[1] = sample_out[0];
                 break;
             }
         }
@@ -194,6 +209,16 @@ private:
     int32_t alpha_200hz_q14 = 0;
     int32_t x0_prev_int = 0;
     int32_t y1_prev_int = 0;
+
+    // Biquad filter coefficients and history states (Float & Int)
+    float bq_a0 = 1.0f, bq_a1 = 0.0f, bq_a2 = 0.0f;
+    float bq_b1 = 0.0f, bq_b2 = 0.0f;
+    float bq_x1 = 0.0f, bq_x2 = 0.0f;
+    float bq_y1 = 0.0f, bq_y2 = 0.0f;
+
+    int32_t i_bq_a0 = 65536, i_bq_a1 = 0, i_bq_a2 = 0;
+    int32_t i_bq_b1 = 0, i_bq_b2 = 0;
+    int64_t i_bq_z1 = 0, i_bq_z2 = 0;
     
     // Track I2S hardware configurations
     int currentBitsPerSample = 16;
@@ -247,6 +272,27 @@ private:
         float RC = 1.0f / (2.0f * PI * 200.0f); // Fixed 200 Hz
         alpha_200hz = RC / (RC + dt);
         alpha_200hz_q14 = (int32_t)roundf(alpha_200hz * 16384.0f);
+
+        // Biquad Butterworth 200 Hz High-Pass Filter Coefficients
+        // Fc = 200 Hz, Q = 1/sqrt(2) = 0.70710678f
+        float Fc = 200.0f / (float)currentSampleRate;
+        if (Fc >= 0.5f) Fc = 0.49f; // Nyquist limit safety
+        float K = tanf(PI * Fc);
+        float Q_val = 0.70710678f; // Butterworth
+        float norm = 1.0f / (1.0f + K / Q_val + K * K);
+        
+        bq_a0 = norm;
+        bq_a1 = -2.0f * bq_a0;
+        bq_a2 = bq_a0;
+        bq_b1 = 2.0f * (K * K - 1.0f) * norm;
+        bq_b2 = (1.0f - K / Q_val + K * K) * norm;
+
+        // Convert to Q16 integer coefficients
+        i_bq_a0 = (int32_t)roundf(bq_a0 * 65536.0f);
+        i_bq_a1 = (int32_t)roundf(bq_a1 * 65536.0f);
+        i_bq_a2 = (int32_t)roundf(bq_a2 * 65536.0f);
+        i_bq_b1 = (int32_t)roundf(bq_b1 * 65536.0f);
+        i_bq_b2 = (int32_t)roundf(bq_b2 * 65536.0f);
     }
 };
 
