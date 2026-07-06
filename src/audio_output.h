@@ -294,6 +294,11 @@ private:
         i_bq_a2 = (int32_t)roundf(bq_a2 * 65536.0f);
         i_bq_b1 = (int32_t)roundf(bq_b1 * 65536.0f);
         i_bq_b2 = (int32_t)roundf(bq_b2 * 65536.0f);
+
+        Serial.printf("[Filter] Rate: %d | Coeffs Float: a=[%.6f, %.6f, %.6f], b=[%.6f, %.6f]\n", 
+                      currentSampleRate, bq_a0, bq_a1, bq_a2, bq_b1, bq_b2);
+        Serial.printf("[Filter] Coeffs Int (Q16): a=[%d, %d, %d], b=[%d, %d]\n",
+                      i_bq_a0, i_bq_a1, i_bq_a2, i_bq_b1, i_bq_b2);
     }
 };
 

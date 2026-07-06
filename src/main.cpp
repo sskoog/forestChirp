@@ -87,8 +87,8 @@ public:
                         phase -= 2.0f * PI;
                     }
                     
-                    // Generate raw float sine wave and scale to volume 0.1 in int16 range
-                    float raw_sine = sinf(phase) * 32767.0f * 0.1;
+                    // Generate raw float sine wave and scale to volume 0.2 of the int16 range
+                    float raw_sine = sinf(phase) * 32767.0f * 0.2;
                     
                     // Round, clamp to 16-bit signed integer limits to prevent overflow, and write
                     *sampleOut = (int16_t)constrain(roundf(raw_sine), -32768, 32767);
