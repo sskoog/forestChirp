@@ -144,8 +144,20 @@ public:
             // Write standard 16-bit packed stereo sample frame
             uint32_t s32 = (((uint32_t)sample_out[1] & 0xffff) << 16) | ((uint32_t)sample_out[0] & 0xffff);
             i2s_write((i2s_port_t)portNo, &s32, sizeof(uint32_t), &written, 0);
+        } else if (bits == 24) {
+            // Write 24-bit packed stereo sample frame (3 bytes per channel -> 6 bytes total)
+            int32_t l24 = ((int32_t)sample_out[0]) << 8;
+            int32_t r24 = ((int32_t)sample_out[1]) << 8;
+            uint8_t frame[6];
+            frame[0] = (uint8_t)(l24 & 0xff);
+            frame[1] = (uint8_t)((l24 >> 8) & 0xff);
+            frame[2] = (uint8_t)((l24 >> 16) & 0xff);
+            frame[3] = (uint8_t)(r24 & 0xff);
+            frame[4] = (uint8_t)((r24 >> 8) & 0xff);
+            frame[5] = (uint8_t)((r24 >> 16) & 0xff);
+            i2s_write((i2s_port_t)portNo, frame, sizeof(frame), &written, 0);
         } else {
-            // Write 32-bit (or 24-bit MSB-aligned) stereo sample frame
+            // Write 32-bit stereo sample frame (4 bytes per channel -> 8 bytes total)
             int32_t frame[2];
             frame[0] = ((int32_t)sample_out[0]) << 16;
             frame[1] = ((int32_t)sample_out[1]) << 16;
