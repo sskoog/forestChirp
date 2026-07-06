@@ -70,6 +70,40 @@ public:
         return (int16_t)constrain(roundf(val), -32768, 32767);
     }
 
+    inline void updateWordLength(int bits) {
+        // If the bits per sample configuration has changed, re-initialize I2S driver
+        int hw_bits = (bits == 16) ? 16 : 32;
+        int current_hw_bits = (currentBitsPerSample == 16) ? 16 : 32;
+        if (hw_bits != current_hw_bits) {
+            reconfigureI2SBits(bits);
+        } else {
+            currentBitsPerSample = bits; // Just update logically
+        }
+    }
+
+    inline bool writeI2SSample(int16_t left, int16_t right, int bits) {
+        if (!i2sOn) return false;
+        size_t written = 0;
+        if (bits == 16) {
+            // Write standard 16-bit packed stereo sample frame
+            uint32_t s32 = (((uint32_t)right & 0xffff) << 16) | ((uint32_t)left & 0xffff);
+            i2s_write((i2s_port_t)portNo, &s32, sizeof(uint32_t), &written, 0);
+        } else if (bits == 24) {
+            // Write 24-bit resolution inside 32-bit container (lower 8 bits cleared)
+            int32_t frame[2];
+            frame[0] = (((int32_t)left) << 16) & 0xffffff00;
+            frame[1] = (((int32_t)right) << 16) & 0xffffff00;
+            i2s_write((i2s_port_t)portNo, frame, sizeof(frame), &written, 0);
+        } else {
+            // Write 32-bit stereo sample frame (4 bytes per channel -> 8 bytes total)
+            int32_t frame[2];
+            frame[0] = ((int32_t)left) << 16;
+            frame[1] = ((int32_t)right) << 16;
+            i2s_write((i2s_port_t)portNo, frame, sizeof(frame), &written, 0);
+        }
+        return written > 0;
+    }
+
     virtual bool ConsumeSample(int16_t sample[2]) override {
         int16_t sample_out[2];
         sample_out[0] = sample[0];
@@ -132,36 +166,9 @@ public:
             bits = 32;
         }
 
-        // If the bits per sample configuration has changed, re-initialize I2S driver
-        int hw_bits = (bits == 16) ? 16 : 32;
-        int current_hw_bits = (currentBitsPerSample == 16) ? 16 : 32;
-        if (hw_bits != current_hw_bits) {
-            reconfigureI2SBits(bits);
-        } else {
-            currentBitsPerSample = bits; // Just update logically
-        }
+        updateWordLength(bits);
 
-        if (!i2sOn) return false;
-
-        size_t written = 0;
-        if (bits == 16) {
-            // Write standard 16-bit packed stereo sample frame
-            uint32_t s32 = (((uint32_t)sample_out[1] & 0xffff) << 16) | ((uint32_t)sample_out[0] & 0xffff);
-            i2s_write((i2s_port_t)portNo, &s32, sizeof(uint32_t), &written, 0);
-        } else if (bits == 24) {
-            // Write 24-bit resolution inside 32-bit container (lower 8 bits cleared)
-            int32_t frame[2];
-            frame[0] = (((int32_t)sample_out[0]) << 16) & 0xffffff00;
-            frame[1] = (((int32_t)sample_out[1]) << 16) & 0xffffff00;
-            i2s_write((i2s_port_t)portNo, frame, sizeof(frame), &written, 0);
-        } else {
-            // Write 32-bit stereo sample frame (4 bytes per channel -> 8 bytes total)
-            int32_t frame[2];
-            frame[0] = ((int32_t)sample_out[0]) << 16;
-            frame[1] = ((int32_t)sample_out[1]) << 16;
-            i2s_write((i2s_port_t)portNo, frame, sizeof(frame), &written, 0);
-        }
-        return written > 0;
+        return writeI2SSample(sample_out[0], sample_out[1], bits);
     }
     
 private:
