@@ -14,6 +14,7 @@
 #include "audio_output.h"
 #include "fs_manager.h"
 #include "ota.h"
+#include "adc.h"
 
 // Target tone parameters (controlled via pots)
 volatile float targetFrequency = 444.0f;  // # A1
@@ -142,86 +143,7 @@ FilteredAudioOutputI2S *out = nullptr;
 AudioGeneratorWAV *wavGen = nullptr;
 EndlessSineSource *sineSource = nullptr;
 
-// ADC Ring Buffer and Smoothing variables
-struct AdcRingBuffer {
-  volatile uint16_t buffer[5] = {0};
-  volatile int head = 0;
-  volatile int count = 0;
-  
-  void push(uint16_t val) {
-    buffer[head] = val;
-    head = (head + 1) % 5;
-    if (count < 5) count++;
-  }
-  
-  float getAverage() const {
-    if (count == 0) return 0.0f;
-    uint32_t sum = 0;
-    for (int i = 0; i < count; i++) {
-      sum += buffer[i];
-    }
-    return (float)sum / count;
-  }
-};
 
-AdcRingBuffer pot1Buffer;
-AdcRingBuffer pot2Buffer;
-AdcRingBuffer vbatBuffer;
-
-// Potentiometer tracking variables
-float smoothedFreqX = 0.0f;
-float smoothedVolY = 0.0f;
-const float emaAlpha = 0.02f; // Smooth out ADC noise
-
-float readPot1_raw() {
-  return pot1Buffer.getAverage();
-}
-
-float readPot2_raw() {
-  return pot2Buffer.getAverage();
-}
-
-float getPotFrequency() {
-  float raw = readPot1_raw();
-  float x = raw / 4095.0f;
-  smoothedFreqX = (emaAlpha * x) + ((1.0f - emaAlpha) * smoothedFreqX);
-  return smoothedFreqX;
-}
-
-float getPotVolume() {
-  float raw = readPot2_raw();
-  float y = raw / 4095.0f;
-  smoothedVolY = (emaAlpha * y) + ((1.0f - emaAlpha) * smoothedVolY);
-  if (smoothedVolY < 0.01f) {
-      targetVolume = 0.0f; // Mute
-  } else {
-      float z = (smoothedVolY - 0.01f) / 0.99f;
-      targetVolume = 0.01f * powf(50.0f, z);
-  }
-  return targetVolume;
-}
-
-float readVbat() {
-  const char* socRegion = "UNKNOWN";
-  float avgRaw = vbatBuffer.getAverage();
-  
-  // Convert average raw ADC to pin voltage in Volts (calibrated ratio: 0.84876 mV/LSB)
-  float pinVoltage = (avgRaw * 0.84876f) / 1000.0f;
-  float voltage = pinVoltage * 5.663030f + 0.402918f; // Calibrated regression fit
-  
-  if (voltage >= 11.70f) {
-    socRegion = "HIGH";
-  } else if (voltage >= 11.10f) {
-    socRegion = "MEDIUM";
-  } else if (voltage >= 9.00f) {
-    socRegion = "LOW";
-  } else {
-    socRegion = "CRITICAL";
-  }
-  Serial.printf("[Battery] %.3f V | SOC: %s\n", 
-                voltage, socRegion);
-  return voltage;
-}
 
 
 
@@ -274,50 +196,6 @@ WebServer server(80);
 
 // Forward declarations
 void goToSleep();
-float readVbat();
-float readCPUTemperature();
-
-// Read CPU Temperature
-float readCPUTemperature() {
-  float tsens_value = 0.0f;
-  esp_err_t res = temp_sensor_read_celsius(&tsens_value);
-  if (res == ESP_OK) {
-    return tsens_value;
-  }
-  return -999.0f;
-}
-
-// Low-priority 3 Hz background task for sampling analog pins
-void adcTimerTask(void *pvParameters) {
-  TickType_t xLastWakeTime = xTaskGetTickCount();
-  const TickType_t xFrequency = pdMS_TO_TICKS(333); // 333 ms = 3 Hz
-  
-  for (;;) {
-    vTaskDelayUntil(&xLastWakeTime, xFrequency);
-    
-    // 1. Sample ADC values and push to buffers
-    pot1Buffer.push(analogRead(POT_DSP_PIN));
-    pot2Buffer.push(analogRead(POT_VOL_PIN));
-    
-    if (ampIsUnmuted) {
-      analogSetPinAttenuation(BATTERY_ADC_PIN, ADC_11db);
-      vbatBuffer.push(analogRead(BATTERY_ADC_PIN));
-    }
-    
-    // 2. Call getFrequency() and getAmplitude() to update smoothed variables
-    float freq = getPotFrequency();
-    float targetVolume = getPotVolume();
-    
-    if (out) {
-        out->SetVolumeGain(targetVolume);
-    }
-    
-    int mode = (int)(freq * 4.0f) + 1;
-    if (mode < 1) mode = 1;
-    if (mode > 4) mode = 4;
-    currentDspMode = mode;
-  }
-}
 
 
 // Deep sleep transition helper

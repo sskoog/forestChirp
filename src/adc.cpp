@@ -1,0 +1,123 @@
+#include "adc.h"
+#include "config.h"
+#include "audio_output.h"
+#include <driver/temp_sensor.h>
+
+// External variables defined in main.cpp
+extern volatile bool ampIsUnmuted;
+extern FilteredAudioOutputI2S *out;
+extern volatile float targetVolume;
+extern volatile float targetFrequency;
+extern volatile int currentDspMode;
+
+AdcRingBuffer pot1Buffer;
+AdcRingBuffer pot2Buffer;
+AdcRingBuffer vbatBuffer;
+
+float readPot1_raw() {
+  return pot1Buffer.getAverage();
+}
+
+float readPot2_raw() {
+  return pot2Buffer.getAverage();
+}
+
+float getPotFrequency() {
+  // Get FIR-filtered pot1 raw value (0-4095)
+  float raw = readPot1_raw();
+  // Scale to float, range 0..1
+  float x = raw / 4095.0f;
+  // Scale 0..1 to target frequency range
+  float f_min = 30.0f;
+  float f_max = 10000.0f;
+  return x * (f_max - f_min) + f_min;
+}
+
+float getPotVolume() {
+  // Return a volume scaling parameter as float in the range of 0.01 to 0.5,
+  // which is a suitable range for the audio setup.
+  // If the target value is lower than 0.01, set to 0 (mute).
+
+  // Get FIR-filtered raw pot value (0-4095)
+  float raw = readPot2_raw();
+  
+  // Scale to 0-1 as float
+  float y = raw / 4095.0f;
+  // Set target range
+  const float y_min = 0.01f;
+  const float y_max = 0.5f;
+
+  if (y < y_min) {
+      return 0.0f; // Mute
+  } 
+  // Re-scale to target range, then apply logarithmic scale
+  float z = (y - y_min) / (y_max - y_min);
+  return y_min * powf(y_max / y_min, z);
+}
+
+float readVbat() {
+  const char* socRegion = "UNKNOWN";
+  float avgRaw = vbatBuffer.getAverage();
+  
+  // Convert average raw ADC to pin voltage in Volts (calibrated ratio: 0.84876 mV/LSB)
+  float pinVoltage = (avgRaw * 0.84876f) / 1000.0f;
+  float voltage = pinVoltage * 5.663030f + 0.402918f; // Calibrated regression fit
+  
+  if (voltage >= 11.70f) {
+    socRegion = "HIGH";
+  } else if (voltage >= 11.10f) {
+    socRegion = "MEDIUM";
+  } else if (voltage >= 9.00f) {
+    socRegion = "LOW";
+  } else {
+    socRegion = "CRITICAL";
+  }
+  Serial.printf("[Battery] %.3f V | SOC: %s\n", 
+                voltage, socRegion);
+  return voltage;
+}
+
+float readCPUTemperature() {
+  float tsens_value = 0.0f;
+  esp_err_t res = temp_sensor_read_celsius(&tsens_value);
+  if (res == ESP_OK) {
+    return tsens_value;
+  }
+  return -999.0f;
+}
+
+void adcTimerTask(void *pvParameters) {
+  TickType_t xLastWakeTime = xTaskGetTickCount();
+  const TickType_t xFrequency = pdMS_TO_TICKS(333); // 333 ms = 3 Hz
+  
+  for (;;) {
+    vTaskDelayUntil(&xLastWakeTime, xFrequency);
+    
+    // 1. Sample ADC values and push to buffers
+    pot1Buffer.push(analogRead(POT_DSP_PIN));
+    pot2Buffer.push(analogRead(POT_VOL_PIN));
+    
+    if (ampIsUnmuted) {
+      analogSetPinAttenuation(BATTERY_ADC_PIN, ADC_11db);
+      vbatBuffer.push(analogRead(BATTERY_ADC_PIN));
+    }
+    
+    // 2. Call getPotFrequency() and getPotVolume() to update smoothed variables
+    float freq = getPotFrequency();
+    float targetVolumeLocal = getPotVolume();
+    
+    targetVolume = targetVolumeLocal;
+    targetFrequency = freq; // Keep the test tone frequency adjustable!
+    
+    if (out) {
+        out->SetVolumeGain(targetVolumeLocal);
+    }
+    
+    // Reconstruct the 0..1 fraction for the DSP mode calculation
+    float x = (freq - 30.0f) / (10000.0f - 30.0f);
+    int mode = (int)(x * 4.0f) + 1;
+    if (mode < 1) mode = 1;
+    if (mode > 4) mode = 4;
+    currentDspMode = mode;
+  }
+}

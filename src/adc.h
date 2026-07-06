@@ -1,0 +1,43 @@
+#ifndef ADC_H
+#define ADC_H
+
+#include <Arduino.h>
+
+// Exposed functions
+float readPot1_raw();
+float readPot2_raw();
+float getPotFrequency();
+float getPotVolume();
+float readVbat();
+float readCPUTemperature();
+
+// Background task
+void adcTimerTask(void *pvParameters);
+
+// Struct/buffer definitions so that main.cpp can access and pre-fill them
+struct AdcRingBuffer {
+  volatile uint16_t buffer[5] = {0};
+  volatile int head = 0;
+  volatile int count = 0;
+  
+  void push(uint16_t val) {
+    buffer[head] = val;
+    head = (head + 1) % 5;
+    if (count < 5) count++;
+  }
+  
+  float getAverage() const {
+    if (count == 0) return 0.0f;
+    uint32_t sum = 0;
+    for (int i = 0; i < count; i++) {
+      sum += buffer[i];
+    }
+    return (float)sum / count;
+  }
+};
+
+extern AdcRingBuffer pot1Buffer;
+extern AdcRingBuffer pot2Buffer;
+extern AdcRingBuffer vbatBuffer;
+
+#endif // ADC_H
