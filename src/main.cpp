@@ -500,10 +500,10 @@ void loop() {
 
 
   static unsigned long lastDebugPrint = 0;
-  if (millis() - lastDebugPrint > 1000) {
+  if (millis() - lastDebugPrint > 500) {
     lastDebugPrint = millis();
     float curTemp = readCPUTemperature();
-    Serial.printf("[System] DSP Mode: %d | Volume Gain: %.4f | dBFS0,1: %.2f , %.2f | Bat: %.2f V | CPU: %.0f C\n",
+    Serial.printf("[System] DSP Mode: %d | Volume Gain: %.3f | dBFS: %.1f %.1f | Bat: %.1f V | CPU: %.0f C\n",
                   currentDspMode, targetVolume, dbfs0, dbfs1, readVbat(), curTemp);
   }
 }

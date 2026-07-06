@@ -19,6 +19,8 @@ public:
         currentSampleRate = 44100; // Fallback default
         CalculateFilterCoefficients();
         volumeGain = 0.1f; // Default gain
+        x0_prev_int = 0;
+        y1_prev_int = 0;
     }
     
     void SetHighPassCutoff(float cutoffHz) {
@@ -57,11 +59,14 @@ public:
     }
     
     virtual bool ConsumeSample(int16_t sample[2]) override {
+        #if 0
         // Track dBFS values of both channels safely (clamp silence to -120 dBFS)
+        // This is only useful if it's averaged over at least one fundamental audio period, e.g. 100 ms. 
         float s0 = fabsf((float)sample[0]);
         dbfs0 = (s0 > 0.0f) ? 20.0f * log10f(s0 / 32768.0f) : -120.0f;
         float s1 = fabsf((float)sample[1]);
         dbfs1 = (s1 > 0.0f) ? 20.0f * log10f(s1 / 32768.0f) : -120.0f;
+        #endif
 
         switch (currentDspMode) {
             case 1: {
@@ -71,11 +76,21 @@ public:
                 sample[1] = val;
                 return AudioOutputI2S::ConsumeSample(sample);
             }
+            /*
             case 2: {
                 // 2. Stereo mix input left and right, scale by 1/16. Only int operations.
                 // Apply attenuation before mixing to prevent overflow
                 sample[0] = (int16_t)((sample[0] >> 3) + (sample[1] >> 3)); // Mirror mono to both physical outputs
                 sample[1] = sample[0];
+                return AudioOutputI2S::ConsumeSample(sample);
+            }
+            */
+            case 2: {
+                // 2. Apply gain using only integer operations (Q15 fixed-point)
+                int32_t vol_q15 = (int32_t)(volumeGain * 32768.0f);
+                int16_t val = (int16_t)((sample[0] * vol_q15) >> 15);
+                sample[0] = val;
+                sample[1] = val;
                 return AudioOutputI2S::ConsumeSample(sample);
             }
             case 3: {
@@ -88,19 +103,16 @@ public:
             }
             case 4:
             default: {
-                // 4. Apply HP-filter on one channel, then apply gain
-                float x0 = (float)sample[0];
-                float y0 = alpha_200hz * (y1_prev + x0 - x0_prev);
-                x0_prev = x0;
-                y1_prev = y0;
+                // 4. Apply HP-filter on one channel using Q14 fixed-point math, then apply gain in Q15
+                int32_t x0 = (int32_t)sample[0];
+                int32_t y0 = (alpha_200hz_q14 * (y1_prev_int + x0 - x0_prev_int)) >> 14;
+                x0_prev_int = x0;
+                y1_prev_int = y0;
                 
-                // Prevent denormal/subnormal FPU stalls by clamping tiny values to absolute zero
-                if (fabsf(y1_prev) < 1e-8f) {
-                    y1_prev = 0.0f;
-                }
-                float val = y0 * volumeGain;
-                sample[0] = (int16_t)constrain(roundf(val), -32768, 32767);
-                sample[1] = sample[0];
+                int32_t vol_q15 = (int32_t)(volumeGain * 32768.0f);
+                int16_t val = (int16_t)((y0 * vol_q15) >> 15);
+                sample[0] = val;
+                sample[1] = val;
                 return AudioOutputI2S::ConsumeSample(sample);
             }
         }
@@ -111,14 +123,21 @@ private:
     float alpha_200hz = 0.0f;
     float volumeGain = 0.1f;
     
+    
     // Previous sample variables (history) for floating-point high-pass
     float x0_prev = 0.0f;
     float y1_prev = 0.0f;
+    
+    // Integer-only high-pass history and coefficient (Q14)
+    int32_t alpha_200hz_q14 = 0;
+    int32_t x0_prev_int = 0;
+    int32_t y1_prev_int = 0;
     
     void CalculateFilterCoefficients() {
         float dt = 1.0f / currentSampleRate;
         float RC = 1.0f / (2.0f * PI * 200.0f); // Fixed 200 Hz
         alpha_200hz = RC / (RC + dt);
+        alpha_200hz_q14 = (int32_t)roundf(alpha_200hz * 16384.0f);
     }
 };
 
