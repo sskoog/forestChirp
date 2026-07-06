@@ -969,7 +969,7 @@ void loop() {
       Serial.print("[Playback] Finished playing. Duration: ");
       Serial.print(millis() - playStartTime);
       if (endTemp > -200.0f) {
-        Serial.printf(" ms | CPU Temp: %.1f C\n", endTemp);
+        Serial.printf(" ms | CPU Temp: %.0f C\n", endTemp);
       } else {
         Serial.println(" ms");
       }
@@ -983,7 +983,7 @@ void loop() {
   if (millis() - lastDebugPrint > 1000) {
     lastDebugPrint = millis();
     float curTemp = readCPUTemperature();
-    Serial.printf("[System] DSP Mode: %d | Volume Gain: %.4f | Bat: %.2f V | CPU: %.1f C\n",
+    Serial.printf("[System] DSP Mode: %d | Volume Gain: %.4f | Bat: %.2f V | CPU: %.0f C\n",
                   currentDspMode, targetVolume, readBatteryVoltage(), curTemp);
   }
 }

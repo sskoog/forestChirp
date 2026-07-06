@@ -3,6 +3,10 @@ Forest Chirp.
 
 This file is for human edit only!
 
+## 2026-07-06, Node A, DAC
+
+
+
 ## 2026-07-06, Node A, Power AMP
 No labels on chip. It looks like a 28-pin HSSOP.
 The announced TPA3118 exist only as HSSOP 32-pin.
