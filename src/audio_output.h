@@ -22,10 +22,6 @@ public:
         currentBitsPerSample = 16;
     }
     
-    void SetHighPassCutoff(float cutoffHz) {
-        // Obsoleted by potentiometer modes
-    }
-
     void SetVolume(uint8_t vol) {
         // Obsoleted by potentiometer SetVolumeGain
     }
@@ -75,58 +71,61 @@ public:
     }
 
     virtual bool ConsumeSample(int16_t sample[2]) override {
-        int16_t processedSample[2];
-        processedSample[0] = sample[0];
-        processedSample[1] = sample[1];
+        int16_t sample_out[2];
+        sample_out[0] = sample[0];
+        sample_out[1] = sample[1];
 
-        switch (currentDspMode) {
+        int mix_mode = 3;
+        switch (mix_mode) {
             case 1: {
                 // 1. Mono: Scale by 1/8, NO FLOAT OPERATIONS!
-                int16_t val = processedSample[0] >> 3;
-                processedSample[0] = val;
-                processedSample[1] = val;
+                // Baseline
+                int16_t val = sample_out[0] >> 3;
+                sample_out[0] = val;
+                sample_out[1] = val;
                 break;
             }
-            /*
             case 2: {
                 // 2. Stereo mix input left and right, scale by 1/16. Only int operations.
                 // Apply attenuation before mixing to prevent overflow
-                sample[0] = (int16_t)((sample[0] >> 3) + (sample[1] >> 3)); // Mirror mono to both physical outputs
-                sample[1] = sample[0];
-                return AudioOutputI2S::ConsumeSample(sample);
-            }
-            */
-            case 2: {
-                // 2. Apply gain using only integer operations (Q15 fixed-point)
-                int16_t val = applyGain_int(processedSample[0]);
-                processedSample[0] = val;
-                processedSample[1] = val;
+                // Works well!
+                sample_out[0] = (int16_t)((sample_out[0] >> 3) + (sample_out[1] >> 3)); // Mirror mono to both physical outputs
+                sample_out[1] = sample_out[0];
                 break;
             }
             case 3: {
-                // 3. Mono: Apply gain only (float operation)
-                int16_t val = applyGain_float(processedSample[0]);
-                processedSample[0] = val;
-                processedSample[1] = val;
+                // 3. Apply gain using only integer operations (Q15 fixed-point)
+                // Works well!
+                int16_t val = applyGain_int(sample_out[0]);
+                sample_out[0] = val;
+                sample_out[1] = val;
                 break;
             }
-            case 4:
+            case 4: {
+                // 4. Mono: Apply gain only (float operation)
+                // Seem to work just as well as INT-only gain
+                int16_t val = applyGain_float(sample_out[0]);
+                sample_out[0] = val;
+                sample_out[1] = val;
+                break;
+            }
+            case 5:
             default: {
                 // 4. Apply HP-filter on one channel using Q14 fixed-point math, then apply gain in Q15
-                int32_t x0 = (int32_t)processedSample[0];
+                // Introduces terrible artifacts (not wanted!)
+                int32_t x0 = (int32_t)sample_out[0];
                 int32_t y0 = (alpha_200hz_q14 * (y1_prev_int + x0 - x0_prev_int)) >> 14;
                 x0_prev_int = x0;
                 y1_prev_int = y0;
-                
                 int16_t val = applyGain_int((int16_t)y0);
-                processedSample[0] = val;
-                processedSample[1] = val;
+                sample_out[0] = val;
+                sample_out[1] = val;
                 break;
             }
         }
 
         // Dynamically select the bits per sample based on currentDspMode
-        int bits = 16;
+        int bits = 16;  // Default 16 bits
         if (currentDspMode == 2) {
             bits = 24;
         } else if (currentDspMode == 3) {
@@ -143,13 +142,13 @@ public:
         size_t written = 0;
         if (bits == 16) {
             // Write standard 16-bit packed stereo sample frame
-            uint32_t s32 = (((uint32_t)processedSample[1] & 0xffff) << 16) | ((uint32_t)processedSample[0] & 0xffff);
+            uint32_t s32 = (((uint32_t)sample_out[1] & 0xffff) << 16) | ((uint32_t)sample_out[0] & 0xffff);
             i2s_write((i2s_port_t)portNo, &s32, sizeof(uint32_t), &written, 0);
         } else {
             // Write 32-bit (or 24-bit MSB-aligned) stereo sample frame
             int32_t frame[2];
-            frame[0] = ((int32_t)processedSample[0]) << 16;
-            frame[1] = ((int32_t)processedSample[1]) << 16;
+            frame[0] = ((int32_t)sample_out[0]) << 16;
+            frame[1] = ((int32_t)sample_out[1]) << 16;
             i2s_write((i2s_port_t)portNo, frame, sizeof(frame), &written, 0);
         }
         return written > 0;
@@ -159,7 +158,6 @@ private:
     int currentSampleRate;
     float alpha_200hz = 0.0f;
     float volumeGain = 0.1f;
-    
     
     // Previous sample variables (history) for floating-point high-pass
     float x0_prev = 0.0f;
