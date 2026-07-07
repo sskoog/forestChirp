@@ -16,6 +16,12 @@
 #include "ota.h"
 #include "adc.h"
 
+#if (TIME_SYNC_MODE == 1)
+#include "time_sync_lora.h"
+#elif (TIME_SYNC_MODE == 2)
+#include "time_sync_espnow.h"
+#endif
+
 // Target tone parameters (controlled via pots)
 volatile float targetFrequency = 444.0f;  // # A1
 volatile float targetVolume = 0.1f;
@@ -144,7 +150,7 @@ private:
 };
 
 // DSP Mode state
-volatile int currentDspMode = 1;
+volatile int currentDspMode = (TIME_SYNC_MODE == 0) ? 1 : 3; // Default to Mode 3 (1st-order HP filter) in sync mode
 
 // Audio decoder & output pointers
 AudioGeneratorMP3 *mp3 = nullptr;
@@ -199,8 +205,10 @@ void playTestTone() {
     printI2SRegisters();
 }
 
-// SX1262 LoRa module connections
+// SX1262 LoRa module connections (only initialized in standard offline mode)
+#if (TIME_SYNC_MODE == 0)
 SX1262 radio = new Module(41, 39, 42, 40);
+#endif
 
 // WiFi WebServer instance
 WebServer server(80);
@@ -219,7 +227,9 @@ void goToSleep() {
   gpio_hold_en(GPIO_NUM_3); // D2 / GPIO 3
   gpio_deep_sleep_hold_en();
   
+#if (TIME_SYNC_MODE == 0)
   radio.sleep();
+#endif
 
   esp_sleep_enable_timer_wakeup(PLAY_INTERVAL * 1000ULL);
   
@@ -306,8 +316,40 @@ void handleButton() {
   
   if (clickTimerActive && (millis() - lastClickTime >= 400)) {
     if (buttonClickCount == 1) {
+#if (TIME_SYNC_MODE == 1)
+      if (TIME_SYNC_MASTER) {
+        TimeSyncLoRa::broadcastPlayTrigger(SYNC_PLAY_FILE, 1000); // Trigger in 1000 ms
+      } else {
+        // Slave single-press cycles DSP mode
+        currentDspMode = (currentDspMode % 5) + 1;
+        Serial.printf("[Button] Slave cycled DSP Mode to: %d\n", currentDspMode);
+      }
+#elif (TIME_SYNC_MODE == 2)
+      if (TIME_SYNC_MASTER) {
+        TimeSyncEspNow::broadcastPlayTrigger(SYNC_PLAY_FILE, 1000); // Trigger in 1000 ms
+      } else {
+        // Slave single-press cycles DSP mode
+        currentDspMode = (currentDspMode % 5) + 1;
+        Serial.printf("[Button] Slave cycled DSP Mode to: %d\n", currentDspMode);
+      }
+#else
       Serial.println("[Button] Single-press detected! Playing test tone...");
       playTestTone();
+#endif
+    } else if (buttonClickCount == 2) {
+#if (TIME_SYNC_MODE == 1 || TIME_SYNC_MODE == 2)
+      // Double click cycles volume gain
+      if (targetVolume < 0.05f) targetVolume = 0.05f;
+      else if (targetVolume < 0.10f) targetVolume = 0.10f;
+      else if (targetVolume < 0.20f) targetVolume = 0.20f;
+      else if (targetVolume < 0.50f) targetVolume = 0.50f;
+      else targetVolume = 0.01f;
+      
+      if (out) {
+        out->SetVolumeGain(targetVolume);
+      }
+      Serial.printf("[Button] Cycled Volume Gain to: %.3f\n", targetVolume);
+#endif
     } else if (buttonClickCount >= 5) {
       Serial.println("[Button] Rapid 5-click toggle detected! Resetting ESP32...");
       for (int i = 0; i < 6; i++) {
@@ -398,9 +440,19 @@ void setup() {
   digitalWrite(LED_PIN, LOW);
 
   pinMode(BUTTON_PIN, INPUT_PULLUP);
-  Serial.println("[LoRa] SX1262 LoRa module disabled. D8/D9/D10 pins freed.");
 
-  pinMode(BUTTON_PIN, INPUT_PULLUP);
+#if (TIME_SYNC_MODE == 1)
+  if (!TimeSyncLoRa::init(TIME_SYNC_MASTER)) {
+    Serial.println("[System] LoRa TimeSync Init Failed!");
+  }
+#elif (TIME_SYNC_MODE == 2)
+  if (!TimeSyncEspNow::init(TIME_SYNC_MASTER)) {
+    Serial.println("[System] ESP-NOW TimeSync Init Failed!");
+  }
+#else
+  Serial.println("[LoRa] SX1262 LoRa module disabled. D8/D9/D10 pins freed.");
+#endif
+
   buttonLastState = digitalRead(BUTTON_PIN);
   lastRawState = buttonLastState;
   debouncedState = buttonLastState;
@@ -444,6 +496,12 @@ void setup() {
 }
 
 unsigned long lastPlaybackTime = 0;
+
+#if (TIME_SYNC_MODE == 1 || TIME_SYNC_MODE == 2)
+static uint32_t scheduledPlayTime = 0;
+static bool playScheduled = false;
+static char scheduledPlayFile[64] = {0};
+#endif
 
 void loop() {
   if (otaModeActive) {
@@ -493,6 +551,52 @@ void loop() {
       lastPlaybackTime = millis();
     }
   }
+
+#if (TIME_SYNC_MODE == 1)
+  TimeSyncLoRa::update();
+#elif (TIME_SYNC_MODE == 2)
+  TimeSyncEspNow::update();
+#endif
+
+#if (TIME_SYNC_MODE == 1 || TIME_SYNC_MODE == 2)
+  {
+    char triggerFile[32] = {0};
+    uint32_t triggerTime = 0;
+    bool hasTrigger = false;
+    
+    #if (TIME_SYNC_MODE == 1)
+      hasTrigger = TimeSyncLoRa::checkPlayTrigger(triggerFile, triggerTime);
+    #elif (TIME_SYNC_MODE == 2)
+      hasTrigger = TimeSyncEspNow::checkPlayTrigger(triggerFile, triggerTime);
+    #endif
+
+    if (hasTrigger) {
+      strncpy(scheduledPlayFile, triggerFile, sizeof(scheduledPlayFile) - 1);
+      scheduledPlayTime = triggerTime;
+      playScheduled = true;
+      Serial.printf("[Sync] Scheduled playback of %s at local time: %u (now: %u, delta: %d ms)\n", 
+                    scheduledPlayFile, scheduledPlayTime, millis(), (int32_t)(scheduledPlayTime - millis()));
+    }
+
+    if (playScheduled && (millis() >= scheduledPlayTime)) {
+      playScheduled = false;
+      
+      if (mp3 && mp3->isRunning()) {
+        mp3->stop();
+      }
+      if (wavGen && wavGen->isRunning()) {
+        wavGen->stop();
+      }
+      
+      unmuteAmplifier();
+      delay(15);
+      
+      Serial.printf("[Sync] Triggering play of: %s\n", scheduledPlayFile);
+      playSound(scheduledPlayFile);
+      playStartTime = millis();
+    }
+  }
+#endif
 
 
 

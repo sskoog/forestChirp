@@ -7,18 +7,29 @@
 
 // ESP32-S3 Pin Definitions (Seeed Studio XIAO ESP32-S3 Pinout)
 // Note: Pins D8 (SCK/GPIO 7), D9 (MISO/GPIO 8), and D10 (MOSI/GPIO 9) are fully reserved for LoRa SPI.
-#define I2S_BCLK      D4  // GPIO 5 (Silkscreen D4)
+#define I2S_BCLK      D5  // GPIO 6 (Silkscreen D5) - Moved to D5 to free D4 for LoRa RF_SW
 #define I2S_LRCK      D7  // GPIO 44 (Silkscreen D7) - Relocated to free D10 for LoRa
 #define I2S_DOUT      D6  // GPIO 43 (Silkscreen D6) - Relocated to free D9 for LoRa
-#define AMP_SD_PIN    D2  // GPIO 3 (Silkscreen D2) - Dual-use Shutdown control (Active-LOW mute/sleep) and Analog Battery voltage telemetry input.
+#define AMP_SD_PIN    D2  // GPIO 3 (Silkscreen D2) - Shared with LORA_RST. Actively driven LOW to mute.
 
-#define BUTTON_PIN    D3  // GPIO 4 (Silkscreen D3) - Active-LOW Button Input (connected to physical GND, shared with LORA_SPI_NSS)
-#define LED_PIN       D5  // GPIO 6 (Silkscreen D5) - Active-HIGH Status LED (shared with LORA_RF_SW1)
+#define BUTTON_PIN    21  // GPIO 21 - Onboard Wio-SX1262 User Button (active LOW) to avoid D3 CS conflict
+#define LED_PIN       48  // GPIO 48 - Onboard Wio-SX1262 Green LED (active HIGH) to avoid D5 conflict
 #define BATTERY_ADC_PIN AMP_SD_PIN  // Dual-use pin (GPIO 3 / D2) acts as battery ADC input when unmuted
 
 // Potentiometer Wiper Pins (Analog/ADC inputs)
-#define POT_DSP_PIN   D1  // GPIO 2 (Silkscreen D1) - DSP Mode selection potentiometer wiper
-#define POT_VOL_PIN   D0  // GPIO 1 (Silkscreen D0) - Volume control potentiometer wiper (moved to free D8)
+// Disconnected when LoRa is active to avoid D0/D1 conflicts. Values controlled digitally.
+#define POT_DSP_PIN   D1  // GPIO 2 (Silkscreen D1)
+#define POT_VOL_PIN   D0  // GPIO 1 (Silkscreen D0)
+
+// Wio-SX1262 LoRa Shield Pin Assignments
+#define LORA_DIO1     D0   // GPIO 1 (Pin 1 of J1)
+#define LORA_BUSY     D1   // GPIO 2 (Pin 2 of J1)
+#define LORA_RST      D2   // GPIO 3 (Pin 3 of J1) - Shared with AMP_SD_PIN
+#define LORA_NSS      D3   // GPIO 4 (Pin 4 of J1)
+#define LORA_RF_SW    D4   // GPIO 5 (Pin 5 of J1) - Shared with old BCLK
+#define LORA_SCK      D8   // GPIO 7 (Pin 6 of J2)
+#define LORA_MISO     D9   // GPIO 8 (Pin 5 of J2)
+#define LORA_MOSI     D10  // GPIO 9 (Pin 4 of J2)
 
 // Configuration Parameters
 #define HIGH_PASS_FREQ  200.0f  // Configurable digital high-pass filter cutoff in Hz (set to 200 Hz)
@@ -31,5 +42,19 @@
 #define BATTERY_R_UP    101000.0f   // 100k (R23) + 1k (R26) = 101k Ohm
 #define BATTERY_R_DOWN  22000.0f    // 22k Ohm external pull-down
 #define BATTERY_DIVIDER_RATIO ((BATTERY_R_UP + BATTERY_R_DOWN) / BATTERY_R_DOWN) // (101 + 22) / 22 = 5.5909 ratio
+
+// Wireless Synchronization Mode Switches
+// 0 = Normal/Local Playback Mode (independent offline playback)
+// 1 = LoRa Clock Synchronization Mode
+// 2 = ESP-NOW Clock Synchronization Mode
+#define TIME_SYNC_MODE  0
+
+// Node Role for Synchronization (only relevant if TIME_SYNC_MODE is 1 or 2)
+// 0 = Slave Node (synchronizes clock and awaits trigger)
+// 1 = Master Node (broadcasts clock and play triggers)
+#define TIME_SYNC_MASTER 0
+
+// Onboard file to play during synchronized triggers (placed in LittleFS /data)
+#define SYNC_PLAY_FILE "/forest_sound.mp3"
 
 #endif // CONFIG_H

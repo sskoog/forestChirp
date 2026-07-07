@@ -106,9 +106,11 @@ void adcTimerTask(void *pvParameters) {
   for (;;) {
     vTaskDelayUntil(&xLastWakeTime, xFrequency);
     
-    // 1. Sample ADC values and push to buffers
+    // 1. Sample ADC values and push to buffers (only in local offline mode)
+    #if (TIME_SYNC_MODE == 0)
     pot1Buffer.push(analogRead(POT_DSP_PIN));
     pot2Buffer.push(analogRead(POT_VOL_PIN));
+    #endif
     
     if (ampIsUnmuted) {
       analogSetPinAttenuation(BATTERY_ADC_PIN, ADC_11db);
@@ -116,13 +118,15 @@ void adcTimerTask(void *pvParameters) {
     }
     
     // 2. Call getPotFrequency() and getPotVolume() to update smoothed variables
-
+    #if (TIME_SYNC_MODE == 0)
     targetVolume = getPotVolume();
+    #endif
     
     if (out) {
         out->SetVolumeGain( targetVolume );
     }
     
+    #if (TIME_SYNC_MODE == 0)
     if (0) {  
       // Use pot1 to set frequency
       targetFrequency = getPotFrequency();
@@ -137,5 +141,8 @@ void adcTimerTask(void *pvParameters) {
       if (mode > N_MODES) mode = N_MODES;
       currentDspMode = mode;
     }
+    #else
+    targetFrequency = 444.0f;
+    #endif
   }
 }
