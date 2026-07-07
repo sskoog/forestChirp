@@ -501,6 +501,22 @@ unsigned long lastPlaybackTime = 0;
 static uint32_t scheduledPlayTime = 0;
 static bool playScheduled = false;
 static char scheduledPlayFile[64] = {0};
+
+void enterLightSleepIfNeeded() {
+  // Only enter light sleep if not in OTA mode, no active audio, and no play scheduled
+  bool isAudioActive = (mp3 && mp3->isRunning()) || (wavGen && wavGen->isRunning());
+  if (!otaModeActive && !isAudioActive && !playScheduled) {
+    Serial.flush();
+    
+    // Enable wakeup on LoRa DIO1 (D0 / GPIO 1) going HIGH
+    esp_sleep_enable_ext0_wakeup(GPIO_NUM_1, 1);
+    
+    // Enable wakeup on Wio Button (GPIO 21) going LOW
+    esp_sleep_enable_ext1_wakeup(1ULL << 21, ESP_EXT1_WAKEUP_ANY_LOW);
+    
+    esp_light_sleep_start();
+  }
+}
 #endif
 
 void loop() {
@@ -607,4 +623,8 @@ void loop() {
     Serial.printf("[System] DSP Mode: %d | Volume Gain: %.3f | Bat: %.1f V | CPU: %.0f C\n",
                   currentDspMode, targetVolume, readVbat(), curTemp);
   }
+
+#if (TIME_SYNC_MODE == 1 || TIME_SYNC_MODE == 2)
+  enterLightSleepIfNeeded();
+#endif
 }

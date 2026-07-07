@@ -44,6 +44,13 @@ namespace TimeSyncLoRa {
             return false;
         }
 
+        // Configure a 520 symbols preamble to ensure receiver overlap during the 500ms sleep window
+        state = radioModule.setPreambleLength(520);
+        if (state != RADIOLIB_ERR_NONE) {
+            Serial.printf("[LoRa] setPreambleLength failed, code: %d\n", state);
+            return false;
+        }
+
         // 3. Configure the SX1262's internal DIO2 to drive the RF switch path automatically
         state = radioModule.setDio2AsRfSwitch(true);
         if (state != RADIOLIB_ERR_NONE) {
@@ -51,10 +58,14 @@ namespace TimeSyncLoRa {
             return false;
         }
 
-        // 4. Put the radio in receive mode to begin listening for packets
-        state = radioModule.startReceive();
+        // 4. Put the radio in receive mode (continuous for master, duty-cycled for slave)
+        if (isMasterNode) {
+            state = radioModule.startReceive();
+        } else {
+            state = radioModule.startReceiveDutyCycle(20, 500);
+        }
         if (state != RADIOLIB_ERR_NONE) {
-            Serial.printf("[LoRa] startReceive failed, code: %d\n", state);
+            Serial.printf("[LoRa] startReceive/DutyCycle failed, code: %d\n", state);
             return false;
         }
 
@@ -108,8 +119,8 @@ namespace TimeSyncLoRa {
                 radioModule.transmit((uint8_t*)&request, sizeof(SyncPacket));
                 lastRequestTime = now;
 
-                // Re-enter receive mode to listen for the master's response
-                radioModule.startReceive();
+                // Re-enter receive mode (duty-cycled for slave)
+                radioModule.startReceiveDutyCycle(20, 500);
             }
 
             // 2. Poll for the incoming response or playback triggers
@@ -146,8 +157,8 @@ namespace TimeSyncLoRa {
                     }
                 }
                 
-                // Re-enter receive mode to continue listening
-                radioModule.startReceive();
+                // Re-enter receive mode (duty-cycled for slave)
+                radioModule.startReceiveDutyCycle(20, 500);
             }
         }
     }

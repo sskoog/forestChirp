@@ -47,12 +47,13 @@
 // 0 = Normal/Local Playback Mode (independent offline playback)
 // 1 = LoRa Clock Synchronization Mode
 // 2 = ESP-NOW Clock Synchronization Mode
-#define TIME_SYNC_MODE  0
+#define TIME_SYNC_MODE  1  // Default to 1 (LoRa Clock Sync) for Config 2
 
-// Node Role for Synchronization (only relevant if TIME_SYNC_MODE is 1 or 2)
-// 0 = Slave Node (synchronizes clock and awaits trigger)
-// 1 = Master Node (broadcasts clock and play triggers)
-#define TIME_SYNC_MASTER 0
+// Node ID Configuration (0 = Master, 1, 2, 3, 4 = Slaves)
+#define NODE_ID         1
+
+// Node Role for Synchronization (derived automatically from NODE_ID)
+#define TIME_SYNC_MASTER (NODE_ID == 0)
 
 // Onboard file to play during synchronized triggers (placed in LittleFS /data)
 #define SYNC_PLAY_FILE "/forest_sound.mp3"
