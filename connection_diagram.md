@@ -28,17 +28,21 @@ By using Dupont wires directly to the XIAO headers, we have optimized the pin as
 
 | Pin / Pad | ESP32-S3 GPIO | Pin Type | Function / Role | Signal Level / Status | Connected to Module / Pin |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **D0** | GPIO 1 | Castellated Edge Pin | LoRa DIO1 | Active-HIGH (interrupt trigger) | Pre-wired internally to SX1262 **DIO1** (Packet interrupt / Sleep Wakeup).  |
-| **D1** | GPIO 2 | Castellated Edge Pin | LoRa BUSY | Active-HIGH (modem busy status) | Pre-wired internally to SX1262 **BUSY** (Modem status indicator).  |
-| **D2** | GPIO 3 | Castellated Edge Pin | LoRa RST | Active-LOW reset, weak internal pull-up (50k-100k Ohm) | Pre-wired internally to SX1262 **RST** (Active-low hardware reset).  |
-| **D3** | GPIO 4 | Castellated Edge Pin | LoRa NSS | Active-LOW select, pulled HIGH when inactive | Pre-wired internally to SX1262 **NSS** (SPI Chip Select).  |
-| **D4** | GPIO 5 | Castellated Edge Pin | LoRa RF_SW | Active-HIGH power control | Pre-wired internally to PE4259 **RF_SW VDD** (Antenna switch power gate).  |
+| **D0** | GPIO 1 | Castellated Edge Pin | Free / Unused | High-impedance Input | Unused on B2B shield. Completely free for external user functions. |
+| **D1** | GPIO 2 | Castellated Edge Pin | Free / Unused | High-impedance Input | Unused on B2B shield. Completely free for external user functions. |
+| **D2** | GPIO 3 | Castellated Edge Pin | Free / Unused | High-impedance Input | Unused on B2B shield. Completely free for external user functions. |
+| **D3** | GPIO 4 | Castellated Edge Pin | Free / Unused | High-impedance Input | Unused on B2B shield. Completely free for external user functions. |
+| **D4** | GPIO 5 | Castellated Edge Pin | Free / Unused | High-impedance Input | Unused on B2B shield. Completely free for external user functions. |
 | **D5** | GPIO 6 | Castellated Edge Pin | I2S BCK | High-frequency AC clock (I2S Bit Clock) | PCM5102A DAC **BCK** (I2S Clock). |
 | **D6** | GPIO 43 | Castellated Edge Pin | I2S DIN | High-frequency AC data stream (I2S Data) | PCM5102A DAC **DIN** (I2S Data). |
 | **D7** | GPIO 44 | Castellated Edge Pin | I2S LRCK | AC clock (I2S Word Select) | PCM5102A DAC **LCK** (I2S Word Select). |
-| **D8** | GPIO 7 | Castellated Edge Pin | LoRa SPI SCK | High-frequency AC clock (SPI Clock). Idle LOW from ESP. | Pre-wired internally to SX1262 **SCK** (SPI Clock). |
-| **D9** | GPIO 8 | Castellated Edge Pin | SPI MISO / Mute / Vbat | Triple-Function: High-speed SPI MISO, Analog Vbat input, and active-LOW Amp Mute | Shared line: Pre-wired internally to SX1262 **MISO** and externally wired to TPA311x **MUTE/SD** via 1k Ohm series resistor and 22k Ohm pull-down to Ground. |
-| **D10** | GPIO 9 | Castellated Edge Pin | LoRa SPI MOSI | High-frequency AC data (SPI Master Out). Idle LOW from ESP. | Pre-wired internally to SX1262 **MOSI** (SPI Master Out Slave In). |
+| **D8** | GPIO 7 | Castellated Edge Pin | LoRa SPI SCK | High-frequency AC clock (SPI SCK). Idle LOW from ESP. | Pre-wired internally to SX1262 **SCK** (SPI Clock). |
+| **D9** | GPIO 8 | Castellated Edge Pin | SPI MISO / Amp Mute | Double-Function: High-speed SPI MISO, and active-LOW Amp Mute (on standard nodes) | Shared line: Pre-wired internally to SX1262 **MISO** and externally wired to TPA311x **MUTE/SD** via 1k Ohm series resistor. Potentiometer sharing is disabled on Master (pure MISO). |
+| **D10** | GPIO 9 | Castellated Edge Pin | LoRa SPI MOSI | High-frequency AC data (SPI MOSI). Idle LOW from ESP. | Pre-wired internally to SX1262 **MOSI** (SPI Master Out Slave In). |
+| **—** | GPIO 39 | B2B Underside JTAG Pad | LoRa DIO1 | Active-HIGH (interrupt trigger) | Pre-wired internally via B2B to SX1262 **DIO1** (Packet interrupt / Sleep Wakeup). |
+| **—** | GPIO 40 | B2B Underside JTAG Pad | LoRa BUSY | Active-HIGH (modem busy status) | Pre-wired internally via B2B to SX1262 **BUSY** (Modem status indicator). |
+| **—** | GPIO 41 | B2B Underside JTAG Pad | LoRa NSS | Active-LOW select, pulled HIGH when inactive | Pre-wired internally via B2B to SX1262 **NSS** (SPI Chip Select). |
+| **—** | GPIO 42 | B2B Underside JTAG Pad | LoRa RST | Active-LOW reset | Pre-wired internally via B2B to SX1262 **RST** (Active-low hardware reset). |
 | **3V3** | — | Castellated Edge Pin | 3.3V Power Output | Steady 3.3V DC output | Regulated 3.3V output from onboard LDO. Unused. |
 | **GND** | — | Castellated Edge Pin | System Ground | 0V Reference ground | Common Ground Rail (Buck Vout-, DAC GND, Amp GND). |
 | **5V** | — | Castellated Edge Pin | 5V Power Output/Input | Steady 5.0V DC input/output | DC-DC Buck Converter **Vout+** & DAC **VCC**. |
