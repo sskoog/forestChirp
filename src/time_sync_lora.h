@@ -3,7 +3,7 @@
 
 #include <Arduino.h>
 
-extern volatile bool loraSpiActive;
+extern volatile int loraSpiActiveCount;
 
 namespace TimeSyncLoRa {
 

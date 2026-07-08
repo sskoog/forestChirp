@@ -3,11 +3,11 @@
 #include "adc.h"
 #include <RadioLib.h>
 
-volatile bool loraSpiActive = false;
+volatile int loraSpiActiveCount = 0;
 
 struct SpiLock {
-    SpiLock() { loraSpiActive = true; }
-    ~SpiLock() { loraSpiActive = false; }
+    SpiLock() { loraSpiActiveCount++; }
+    ~SpiLock() { loraSpiActiveCount--; }
 };
 
 extern volatile bool ampIsUnmuted;
@@ -307,6 +307,18 @@ namespace TimeSyncLoRa {
     }
 
     void sendNode0Data(uint8_t buttonState) {
+        static int lastTxState = RADIOLIB_ERR_NONE;
+
+        // If previous Tx failed, try to re-initialize the radio
+        if (lastTxState != RADIOLIB_ERR_NONE) {
+            Serial.printf("[LoRa] Previous transmit failed (code: %d). Re-initializing LoRa module...\n", lastTxState);
+            if (init(true)) {
+                Serial.println("[LoRa] Re-initialization successful!");
+            } else {
+                Serial.println("[LoRa] Re-initialization failed!");
+            }
+        }
+
         SpiLock lock;
         // MASTER NODE: Retrieve values from button, pot1, pot2 and send as LORA package.
         static uint32_t seqNum = 0;
@@ -322,6 +334,7 @@ namespace TimeSyncLoRa {
 
         // Send over LoRa
         int state = radioModule.transmit((uint8_t*)&packet, sizeof(Node0DataPacket));
+        lastTxState = state; // Save state for next check
 
         // Re-enter receive mode
         radioModule.startReceive();

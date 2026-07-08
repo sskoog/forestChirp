@@ -5,7 +5,7 @@
 #include <esp_rom_gpio.h>
 #include <soc/gpio_sig_map.h>
 
-extern volatile bool loraSpiActive;
+extern volatile int loraSpiActiveCount;
 
 // External variables defined in main.cpp
 extern volatile bool ampIsUnmuted;
@@ -124,7 +124,7 @@ void adcTimerTask(void *pvParameters) {
     #if (TIME_SYNC_MODE == 0 || NODE_ID == 0)
     #if (NODE_ID == 0)
     // On NODE 0, POT2_PIN is D9 (shared with MISO). Safe sample only when SPI CS is HIGH and SPI is inactive.
-    if (digitalRead(LORA_NSS) == HIGH && !loraSpiActive) {
+    if (digitalRead(LORA_NSS) == HIGH && loraSpiActiveCount == 0) {
       // Disconnect MISO from SPI and measure analog voltage
       analogSetPinAttenuation(POT2_PIN, ADC_11db);
       pot1Buffer.push(analogRead(POT2_PIN));
