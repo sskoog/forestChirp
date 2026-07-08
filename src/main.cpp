@@ -544,7 +544,6 @@ void setup() {
   digitalWrite(VIRTUAL_3V3_PIN2, HIGH);
 #endif
   
-#if (NODE_ID != 0)
   pinMode(POT_DSP_PIN, INPUT);
   pinMode(POT_VOL_PIN, INPUT);
   
@@ -561,7 +560,6 @@ void setup() {
   
   // Start the low-priority 10 Hz background ADC task on Core 1
   xTaskCreatePinnedToCore(adcTimerTask, "adcTask", 4096, NULL, 1, NULL, 1);
-#endif
 }
 
 unsigned long lastPlaybackTime = 0;
@@ -772,12 +770,15 @@ void loop() {
       );
     } else {
       // MASTER NODE0
-      Serial.printf("[System] MASTER: POT1: %.3f | POT2: %.3f | Button: %d | CPU: %.0f C\n",
-                    readPot2_scaled(), // Pot 1 (Volume, wiper on D5)
-                    readPot1_scaled(), // Pot 2 (DSP, wiper on D9)
-                    debouncedState,
-                    curTemp
-      );
+      #if 0
+        // Disable main loop print, since LORA send will print the same info
+        Serial.printf("[System] MASTER: POT1: %.3f | POT2: %.3f | Button: %d | CPU: %.0f C\n",
+                      readPot2_scaled(), // Pot 1 (Volume, wiper on D5)
+                      readPot1_scaled(), // Pot 2 (DSP, wiper on D9)
+                      debouncedState,
+                      curTemp
+        );
+      #endif
     }
   }
 

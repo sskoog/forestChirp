@@ -309,8 +309,8 @@ namespace TimeSyncLoRa {
         }
 
         // Print debug status
-        Serial.printf("[LoRa] NODE0 Broadcast - Seq: %u | Pot1 (Vol): %u | Pot2 (DSP): %u | Button: %s\n",
-                      packet.seq, packet.pot2, packet.pot1, buttonState == 0 ? "PRESSED" : "RELEASED");
+        Serial.printf("[LoRa] NODE0 send - Seq: %u | Pot1: %u | Pot2: %u | Button: %d | MasterTime: %u\n",
+                      packet.seq, packet.pot1, packet.pot2, buttonState, packet.timestamp);
     }
 
 } // namespace TimeSyncLoRa
