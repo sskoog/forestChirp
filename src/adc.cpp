@@ -17,11 +17,16 @@ AdcRingBuffer vbatBuffer;
 
 int readPot1_raw() {
   // Return pot1 raw ADC value (average of last five samples)
+  // 12 bit resolution: Range 0 - 4095.
   return pot1Buffer.getAverage();
 }
 float readPot1_scaled() {
   // Return pot1 as float in range 0 .. 1
   return pot1Buffer.getAverage() / 4095.0f;
+}
+uint16_t readPot1_uint16() {
+  // Return pot1 as uint16_t in range 0 .. 65535
+  return pot1Buffer.getAverage() * 16;
 }
 
 int readPot2_raw() {
@@ -31,6 +36,10 @@ int readPot2_raw() {
 float readPot2_scaled() {
   // Return pot2 as float in range 0 .. 1
   return readPot2_raw() / 4095.0f;
+}
+uint16_t readPot2_uint16() {
+  // Return pot2 as uint16_t in range 0 .. 65535
+  return pot2Buffer.getAverage() * 16;
 }
 
 float getPotFrequency() {

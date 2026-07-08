@@ -284,22 +284,16 @@ namespace TimeSyncLoRa {
     }
 
     void sendNode0Data(uint8_t buttonState) {
-        // Read from the existing scaled pot helper functions
-        float p1 = readPot1_scaled(); // POT_DSP_PIN (D9 / Pot 2)
-        float p2 = readPot2_scaled(); // POT_VOL_PIN (D5 / Pot 1)
-
-        // Convert to uint16_t (0 - 65535)
-        uint16_t pot1 = (uint16_t)(p2 * 65535.0f); // Pot 1 (Volume, wiper on D5)
-        uint16_t pot2 = (uint16_t)(p1 * 65535.0f); // Pot 2 (DSP, wiper on D9)
-
+        // MASTER NODE: Retrieve values from button, pot1, pot2 and send as LORA package.
         static uint32_t seqNum = 0;
         
         Node0DataPacket packet;
         packet.type = PacketType::NODE0_DATA;
         packet.seq = seqNum++;
         packet.timestamp = getMasterTime();
-        packet.pot1 = pot1;
-        packet.pot2 = pot2;
+        // Read from the existing scaled pot helper functions
+        packet.pot1 = readPot1_uint16(); // POT_DSP_PIN (D9 / Pot 2)
+        packet.pot2 = readPot2_uint16(); // POT_VOL_PIN (D5 / Pot 1)
         packet.buttonState = buttonState;
 
         // Send over LoRa
@@ -316,7 +310,7 @@ namespace TimeSyncLoRa {
 
         // Print debug status
         Serial.printf("[LoRa] NODE0 Broadcast - Seq: %u | Pot1 (Vol): %u | Pot2 (DSP): %u | Button: %s\n",
-                      packet.seq, pot1, pot2, buttonState == 0 ? "PRESSED" : "RELEASED");
+                      packet.seq, packet.pot2, packet.pot1, buttonState == 0 ? "PRESSED" : "RELEASED");
     }
 
 } // namespace TimeSyncLoRa
