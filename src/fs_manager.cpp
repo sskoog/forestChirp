@@ -46,8 +46,8 @@ void scanSoundFiles() {
         Serial.print("  [File] ");
         Serial.print(name);
         Serial.print(" - ");
-        Serial.print(file.size());
-        Serial.println(" bytes");
+        Serial.print( file.size()/1024 );
+        Serial.println(" kb");
       }
     }
     file = root.openNextFile();

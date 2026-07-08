@@ -633,6 +633,7 @@ void loop() {
       muteAmplifier();
       setXiaoLedMode(LED_MODE_OFF);
     }
+    delay(1); // Yield to prevent USB CDC serial task starvation
   }
 
   if (mp3 && mp3->isRunning()) {
@@ -659,6 +660,7 @@ void loop() {
       
       lastPlaybackTime = millis();
     }
+    delay(1); // Yield to prevent USB CDC serial task starvation
   }
 
 #if (TIME_SYNC_MODE == 1)
@@ -728,8 +730,12 @@ void loop() {
 #if (TIME_SYNC_MODE == 1)
     loraOk = TimeSyncLoRa::checkHardwareConnection();
 #endif
-    Serial.printf("[System] DSP Mode: %d | Volume Gain: %.3f | Bat: %.1f V | CPU: %.0f C | LORA: %s\n",
-                  currentDspMode, getTargetVolume_log(), readVbat(), curTemp,
+    Serial.printf("[System] DSPmode: %d | AMP: %d | Gain: %.3f | Bat: %.1f V | CPU: %.0f C | LORA: %s\n",
+                  currentDspMode, 
+                  ampIsUnmuted ? "ON" : "OFF", 
+                  getTargetVolume_log(), 
+                  readVbat(), 
+                  curTemp,
 #if (TIME_SYNC_MODE == 1)
                   loraOk ? "OK" : "NOK"
 #else
