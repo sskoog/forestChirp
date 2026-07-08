@@ -281,7 +281,7 @@ void handleButton() {
   }
   lastRawState = rawState;
   
-  if ((millis() - lastDebounceTime) >= 100) {
+  if ((millis() - lastDebounceTime) >= BUTTON_DEBOUNCE_MS) {
     if (rawState != debouncedState) {
       debouncedState = rawState;
       
@@ -290,7 +290,7 @@ void handleButton() {
         buttonHeldChecked = false;
       } else {
         uint32_t holdDuration = millis() - buttonPressTime;
-        if (holdDuration < 3000) {
+        if (holdDuration < BUTTON_LONG_PRESS_MS) {
           buttonClickCount++;
           lastClickTime = millis();
           clickTimerActive = true;
@@ -300,7 +300,7 @@ void handleButton() {
   }
   
   if (debouncedState == LOW && !buttonHeldChecked) {
-    if ((millis() - buttonPressTime) >= 3000) {
+    if ((millis() - buttonPressTime) >= BUTTON_LONG_PRESS_MS) {
       buttonHeldChecked = true;
       Serial.println("[Button] Long press detected! Entering OTA Mode.");
       
@@ -314,7 +314,7 @@ void handleButton() {
     }
   }
   
-  if (clickTimerActive && (millis() - lastClickTime >= 400)) {
+  if (clickTimerActive && (millis() - lastClickTime >= BUTTON_CLICK_TIMEOUT)) {
     if (buttonClickCount == 1) {
 #if (TIME_SYNC_MODE == 1)
       if (TIME_SYNC_MASTER) {
@@ -519,7 +519,44 @@ void enterLightSleepIfNeeded() {
 }
 #endif
 
+void handleSerialCommands() {
+  if (Serial.available()) {
+    String cmd = Serial.readStringUntil('\n');
+    cmd.trim();
+    if (cmd.length() == 0) return;
+
+    if (cmd.startsWith("v")) {
+      int pct = cmd.substring(1).toInt();
+      pct = constrain(pct, 0, 100);
+      
+      float newVol = 0.0f;
+      if (pct > 0) {
+        float z = (pct - 1) / 99.0f;
+        const float vol_min = 0.01f;
+        const float vol_max = 0.5f;
+        newVol = vol_min * powf(vol_max / vol_min, z);
+      }
+      targetVolume = constrain(newVol, 0.0f, 0.5f);
+      
+      if (out) {
+        out->SetVolumeGain(targetVolume);
+      }
+      Serial.printf("[Serial] Volume updated to: %d%% (Gain: %.3f)\n", pct, targetVolume);
+    } 
+    else if (cmd.startsWith("m")) {
+      int mode = cmd.substring(1).toInt();
+      if (mode >= 1 && mode <= 5) {
+        currentDspMode = mode;
+        Serial.printf("[Serial] DSP Mode updated to: %d\n", currentDspMode);
+      } else {
+        Serial.println("[Serial] Error: DSP Mode must be 1 to 5");
+      }
+    }
+  }
+}
+
 void loop() {
+  handleSerialCommands();
   if (otaModeActive) {
     handleOTAServer();
     checkOtaTimeout();

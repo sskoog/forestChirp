@@ -36,6 +36,11 @@
 #define PLAY_INTERVAL   15000   // Sleep interval between playbacks (15 seconds in ms)
 #define OTA_TIMEOUT     900000  // OTA mode inactive timeout (15 minutes in ms)
 
+// Button Debounce & Timing Configs
+#define BUTTON_DEBOUNCE_MS     100   // Debounce filter time in ms
+#define BUTTON_CLICK_TIMEOUT   400   // Multiple clicks collection window in ms
+#define BUTTON_LONG_PRESS_MS   3000  // Duration required for a long-press in ms
+
 // Battery Divider Constants (Dual-Use Telemetry)
 // PCBA has a 100k pull-up (R23) and 1k series resistor (R26) in series.
 // We permanently connect a 22k pull-down to Ground from the Mute header.
