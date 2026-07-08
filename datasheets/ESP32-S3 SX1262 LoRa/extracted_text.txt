@@ -1,0 +1,144 @@
+--- Page 1 ---
+XIAO ESP32S3 & Wio-SX1262 Kit for Meshtastic & LoRaXIAO ESP32S3 & Wio-SX1262 Kit for Meshtastic & LoRa
+Get One from Aliexpres...Get One from Aliexpres...
+IInnttrroodduuccttiioonn
+XXIIAAOO  EESSPP3322SS33  &&  
+WWiioo--SSXX11226622  KKiitt  IInnttrroodduuccttiioonn
+请输入标题请输入标题
+
+--- Page 2 ---
+●
+●
+●
+●
+●
+●
+●
+to work once powered on.
+OOuuttssttaannddiinngg  RRFF  ppeerrffoorrmmaannccee: Supports LoRa(862-930MHz) 2.4GHz Wi-Fi and 
+BLE 5.0 dual wireless communication, support 2~5km(LoRa) and 
+100m+(Wi-Fi/BLE) remote communication when connected with U.FL antenna.
+TThhuummbb--ssiizzeedd  CCoommppaacctt  DDeessiiggnn: 21 x 18mm, adopting the classic form factor of 
+XIAO, suitable for space-limited projects like wearable devices.
+This thumb-sized LoRa development kit, which consists of the XIAO ESP32S3 and the 
+PPoowweerrffuull  MMCCUU  BBooaarrdd: Incorporate the ESP32S3 32-bit, dual-core, Xtensa 
+processor running at up to 240MHz, mounted multiple development ports, Arduino / 
+MicroPython supported.
+Wio-SX1262 LoRa module, is an ideal starter kit for Meshtastic and 
+LoRa/LoRaWAN projects. Supporting WiFi, BLE, and LoRa, it includes a built-in 
+power management chip and can be extended via IIC, UART, and other GPIO 
+interfaces, and is compatible with Arduino development. The XIAO ESP32S3 & 
+Wio-SX1262 Kit is a single-channel LoRaWAN LoRa module with a low price and 
+high cost performance. It is suitable for application scenarios with long distance, low 
+power consumption, and small data volume. It supports more than 30 node devices 
+(depending on upload interval, data payload, etc.).
+Seeed provides 3 applications for this XIAO ESP32S3 & Wio-SX1262 Kit.
+Using Meshtastic for network communication
+Configuring as LoRaWAN node
+Configuring as LoRaWAN gateway
+FFeeaattuurreess
+MMeesshhttaaccttiicc  wwoorrkkss  oouutt  ooff  tthhee  bbooxx: Pre-flashed with Meshtastic firmware, it is ready 
+--- Page 3 ---
+●EEllaabboorraattee  PPoowweerr  DDeessiiggnn: Includes a Type-C USB interface and lithium battery charge 
+management.
+SSppeecciiffiiccaattiioonn
+BLE
+Wi-Fi
+Interface 
+(ESP32S3)
+FFeeaattuurree
+ESP32S3
+LoRa
+Bluetooth 5.0, 
+Bluetooth mesh
+Complete 
+2.4GHz Wi-Fi 
+subsystem
+1x UART, 1x IIC, 
+1x IIS, 1x 
+SPI(connect to 
+SX1262),11x 
+GPIO(PWM), 9x 
+DDeettaaiillss
+ESP32-S3R8, 
+Xtensa LX7 
+dual-core, 32-bit 
+processor 
+running up to 
+240 MHz
+Based on 
+Semtech 
+SX1262, 
+supports 
+862-930MHz
+--- Page 4 ---
+HHaarrddwwaarree  PPrreeppaarraattiioonn
+PPaarrtt  LLiisstt
+IItteemm
+XIAO ESP32S3
+Interface 
+(Wio-SX1262
+)
+Power
+Working 
+Temperature
+Dimensions
+ADC, 1x User 
+LED, 1x Charge 
+LED, 1x Reset 
+button, 1x Boot 
+button
+1x User button, 
+1x SPI(connect 
+to ESP32S3)
+Input voltage 
+(Type-C): 5V
+Input voltage 
+(BAT): 4.2V
+Charging battery 
+current: 100mA
+-40°C ~ 65°C
+21 x 17.8mm
+QQuuaannttiittyy
+x1
+--- Page 5 ---
+We also supply two kinds of antennas for this kit to support multifunctional 
+applications.
+RReeccoommmmeennddeedd  aacccceessssoorriieess
+Compatible with XIAO Expansion Board for adding screens and sensors, and add 
+Grove sensors via the Grove expansion Board.
+Seeed Studio XIAO Expansi...
+Wio-SX1262 
+extension board
+Wi-Fi antenna
+LoRa antenna
+XXIIAAOO  EExxppaannssiioonn  BBooaarrdd
+x1
+x1
+x1
+Grove Shield for Seeed Stu...
+GGrroovvee  BBaassee  ffoorr  XXIIAAOO
+
+--- Page 6 ---
+note
+tteessttiinnggOriginal FPC Antenna: Only for . For reliable requirments, please purchase 
+Antenna 2 additionally.
+HHaarrddwwaarree  OOvveerrvviieeww
+WWiioo--SSXX11226622  eexxtteennssiioonn  bbooaarrdd  
+ddiiaaggrraamm
+XXIIAAOO  EESSPP3322SS33  ffrroonntt  iinnddiiccaattiioonn  
+ddiiaaggrraamm
+
+--- Page 7 ---
+●
+●
+VViiddeeoo  IInnssttrruuccttiioonn
+RReessoouurrccee
+Wio-SX1262 Module Datasheet
+Wio-SX1262 Schemetic Diagram
+XXIIAAOO  EESSPP3322SS33  bbaacckk  iinnddiiccaattiioonn  
+ddiiaaggrraamm
+XXIIAAOO  EESSPP3322SS33  PPiinn  LLiisstt
+
+--- Page 8 ---
+● Wio-SX1262 for XIAO 3D file

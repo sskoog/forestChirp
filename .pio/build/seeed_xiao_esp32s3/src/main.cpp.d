@@ -179,22 +179,16 @@
  C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/tools/sdk/esp32s3/include/esp_hw_support/include/soc/esp32/spiram.h \
  C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/cores/esp32/io_pin_remap.h \
  C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/cores/esp32/Arduino.h \
- C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/libraries/LittleFS/src/LittleFS.h \
- C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/libraries/FS/src/FS.h \
- .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/AudioFileSourceLittleFS.h \
- .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/AudioFileSource.h \
+ .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/AudioGeneratorWAV.h \
+ .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/AudioGenerator.h \
  .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/AudioStatus.h \
  .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/AudioLogger.h \
- .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/AudioFileSourceFS.h \
- .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/AudioFileSourceBuffer.h \
- .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/AudioGeneratorMP3.h \
- .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/AudioGenerator.h \
+ .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/AudioFileSource.h \
  .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/AudioOutput.h \
+ .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/AudioGeneratorMP3.h \
  .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libmad/config.h \
  .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/libmad/mad.h \
- .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/AudioGeneratorWAV.h \
  .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/AudioFileSource.h \
- .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/AudioOutputI2S.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/RadioLib.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/TypeDef.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/BuildOptUser.h \
@@ -357,6 +351,25 @@
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/utils/CRC.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/utils/Cryptography.h \
  include/forest_protocol.h \
+ C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/tools/sdk/esp32s3/include/driver/include/driver/rtc_io.h \
+ C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/tools/sdk/esp32s3/include/soc/include/soc/rtc_io_periph.h \
+ C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/tools/sdk/esp32s3/include/soc/esp32s3/include/soc/rtc_io_channel.h \
+ C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/tools/sdk/esp32s3/include/soc/esp32s3/include/soc/rtc_io_reg.h \
+ C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/tools/sdk/esp32s3/include/soc/esp32s3/include/soc/rtc_io_struct.h \
+ C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/tools/sdk/esp32s3/include/soc/esp32s3/include/soc/rtc_cntl_reg.h \
+ C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/tools/sdk/esp32s3/include/soc/esp32s3/include/soc/rtc_cntl_struct.h \
+ C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/tools/sdk/esp32s3/include/soc/esp32s3/include/soc/sens_struct.h \
+ C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/tools/sdk/esp32s3/include/hal/include/hal/rtc_io_types.h \
+ C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/tools/sdk/esp32s3/include/driver/esp32s3/include/driver/temp_sensor.h \
+ C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/tools/sdk/esp32s3/include/driver/include/driver/i2s.h \
+ C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/tools/sdk/esp32s3/include/soc/include/soc/i2s_periph.h \
+ C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/tools/sdk/esp32s3/include/soc/esp32s3/include/soc/periph_defs.h \
+ C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/tools/sdk/esp32s3/include/soc/esp32s3/include/soc/i2s_struct.h \
+ C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/tools/sdk/esp32s3/include/soc/esp32s3/include/soc/i2s_reg.h \
+ C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/tools/sdk/esp32s3/include/soc/include/soc/rtc_periph.h \
+ C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/tools/sdk/esp32s3/include/hal/include/hal/i2s_types.h \
+ C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/tools/sdk/esp32s3/include/driver/include/driver/periph_ctrl.h \
+ C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/libraries/WebServer/src/WebServer.h \
  C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/libraries/WiFi/src/WiFi.h \
  C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/cores/esp32/Print.h \
  C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/cores/esp32/IPv6Address.h \
@@ -377,29 +390,10 @@
  C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/libraries/WiFi/src/WiFiUdp.h \
  C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/cores/esp32/Udp.h \
  C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/cores/esp32/cbuf.h \
- C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/libraries/WebServer/src/WebServer.h \
  C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/libraries/WebServer/src/HTTP_Method.h \
  C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/tools/sdk/esp32s3/include/nghttp/port/include/http_parser.h \
  C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/libraries/WebServer/src/Uri.h \
  C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/libraries/WebServer/src/detail/RequestHandler.h \
- C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/libraries/Update/src/Update.h \
- C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/cores/esp32/MD5Builder.h \
- C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/tools/sdk/esp32s3/include/esp_rom/include/esp_rom_md5.h \
- C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/tools/sdk/esp32s3/include/driver/include/driver/rtc_io.h \
- C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/tools/sdk/esp32s3/include/soc/include/soc/rtc_io_periph.h \
- C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/tools/sdk/esp32s3/include/soc/esp32s3/include/soc/rtc_io_channel.h \
- C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/tools/sdk/esp32s3/include/soc/esp32s3/include/soc/rtc_io_reg.h \
- C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/tools/sdk/esp32s3/include/soc/esp32s3/include/soc/rtc_io_struct.h \
- C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/tools/sdk/esp32s3/include/soc/esp32s3/include/soc/rtc_cntl_reg.h \
- C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/tools/sdk/esp32s3/include/soc/esp32s3/include/soc/rtc_cntl_struct.h \
- C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/tools/sdk/esp32s3/include/soc/esp32s3/include/soc/sens_struct.h \
- C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/tools/sdk/esp32s3/include/hal/include/hal/rtc_io_types.h \
- C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/tools/sdk/esp32s3/include/driver/esp32s3/include/driver/temp_sensor.h \
- C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/tools/sdk/esp32s3/include/driver/include/driver/i2s.h \
- C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/tools/sdk/esp32s3/include/soc/include/soc/i2s_periph.h \
- C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/tools/sdk/esp32s3/include/soc/esp32s3/include/soc/periph_defs.h \
- C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/tools/sdk/esp32s3/include/soc/esp32s3/include/soc/i2s_struct.h \
- C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/tools/sdk/esp32s3/include/soc/esp32s3/include/soc/i2s_reg.h \
- C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/tools/sdk/esp32s3/include/soc/include/soc/rtc_periph.h \
- C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/tools/sdk/esp32s3/include/hal/include/hal/i2s_types.h \
- C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/tools/sdk/esp32s3/include/driver/include/driver/periph_ctrl.h
+ src/config.h src/audio_output.h \
+ .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/AudioOutputI2S.h \
+ src/fs_manager.h src/ota.h src/adc.h src/time_sync_lora.h
