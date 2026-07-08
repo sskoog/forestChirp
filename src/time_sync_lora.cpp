@@ -36,6 +36,12 @@ namespace TimeSyncLoRa {
     static bool hasPendingPlay = false;
 
     bool init(bool isMaster) {
+        // Safe check hardware connection first (take <1ms and non-blocking)
+        if (!checkHardwareConnection()) {
+            Serial.println("[LoRa] Init aborted: Wio LoRa board not detected.");
+            return false;
+        }
+
         SpiLock lock;
         isMasterNode = isMaster;
         synchronized = isMaster; // Master is always "synchronized" with itself
@@ -309,7 +315,24 @@ namespace TimeSyncLoRa {
     void sendNode0Data(uint8_t buttonState) {
         static int lastTxState = RADIOLIB_ERR_NONE;
 
-        // If previous Tx failed, try to re-initialize the radio
+        // 1. Verify if the LoRa hardware is physically present
+        bool hardwareOk = checkHardwareConnection();
+        
+        if (!hardwareOk) {
+            static unsigned long lastWarn = 0;
+            if (millis() - lastWarn > 5000) {
+                lastWarn = millis();
+                Serial.println("[LoRa] Wio LoRa Board not detected (SPI down). Skipping transmission.");
+            }
+            lastTxState = RADIOLIB_ERR_NONE; // Clear to prevent useless init attempts if board is missing
+            
+            // Print debug status showing NO_BOARD
+            Serial.printf("[LoRa] NODE0 send - Seq: --- | Pot1: %u | Pot2: %u | Button: %d | MasterTime: %u | Status: NO_BOARD\n",
+                          readPot1_uint16(), readPot2_uint16(), buttonState, getMasterTime());
+            return;
+        }
+
+        // 2. If previous Tx failed, try to re-initialize the radio
         if (lastTxState != RADIOLIB_ERR_NONE) {
             Serial.printf("[LoRa] Previous transmit failed (code: %d). Re-initializing LoRa module...\n", lastTxState);
             if (init(true)) {
