@@ -27,10 +27,6 @@ public:
         CalculateFilterCoefficients(HIGH_PASS_FREQ);
     }
     
-    void SetVolume(uint8_t vol) {
-        // Obsoleted by potentiometer SetVolumeGain
-    }
-    
     void SetVolumeGain(float gain) {
         if (gain > 0.5f) {
             gain = 0.5f;
@@ -141,21 +137,11 @@ public:
     }
 
     virtual bool ConsumeSample(int16_t sample[2]) override {
-        int16_t sample_out[2];
-        sample_out[0] = sample[0];
-        sample_out[1] = sample[1];
-
         int bits = I2S_BIT_DEPTH;
-        updateWordLength(bits);
-
         // Apply 1st-order high-pass filter (processFirstOrderHP) and gain
-        float hp_val = processFirstOrderHP((float)sample_out[0]);
+        float hp_val = processFirstOrderHP( (float)sample[0] );
         int16_t val = applyGain_float(hp_val);
-        
-        sample_out[0] = val;
-        sample_out[1] = val;
-
-        return writeI2SSample(sample_out[0], sample_out[1], bits);
+        return writeI2SSample(val, val, bits);
     }
     
 private:

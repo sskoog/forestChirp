@@ -282,4 +282,46 @@ namespace TimeSyncLoRa {
         return false;
     }
 
+    void sendNode0Data(uint8_t buttonState) {
+        // Configure D9 as analog input
+        pinMode(LORA_MISO, INPUT);
+        analogSetPinAttenuation(LORA_MISO, ADC_11db);
+        
+        // Read Pot 2 (wiper on D9)
+        uint16_t pot2 = analogRead(LORA_MISO);
+
+        // Configure D5 as analog input
+        pinMode(POT_VOL_PIN, INPUT);
+        analogSetPinAttenuation(POT_VOL_PIN, ADC_11db);
+        
+        // Read Pot 1 (wiper on D5)
+        uint16_t pot1 = analogRead(POT_VOL_PIN);
+
+        static uint32_t seqNum = 0;
+        
+        Node0DataPacket packet;
+        packet.type = PacketType::NODE0_DATA;
+        packet.seq = seqNum++;
+        packet.timestamp = getMasterTime();
+        packet.pot1 = pot1;
+        packet.pot2 = pot2;
+        packet.buttonState = buttonState;
+
+        // Send over LoRa
+        radioModule.transmit((uint8_t*)&packet, sizeof(Node0DataPacket));
+
+        // Re-enter receive mode
+        radioModule.startReceive();
+
+        // Restore D9 pin state to output LOW if amplifier should be muted
+        if (!ampIsUnmuted) {
+            pinMode(LORA_MISO, OUTPUT);
+            digitalWrite(LORA_MISO, LOW);
+        }
+
+        // Print debug status
+        Serial.printf("[LoRa] NODE0 Broadcast - Seq: %u | Pot1 (Vol): %u | Pot2 (DSP): %u | Button: %s\n",
+                      packet.seq, pot1, pot2, buttonState == 0 ? "PRESSED" : "RELEASED");
+    }
+
 } // namespace TimeSyncLoRa

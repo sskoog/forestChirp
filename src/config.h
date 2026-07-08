@@ -17,9 +17,14 @@
 #define BATTERY_ADC_PIN D9  // Triple-use pin (GPIO 8 / D9) acts as battery ADC input when unmuted
 
 // Potentiometer Wiper Pins (Analog/ADC inputs)
+#if (NODE_ID == 0)
+#define POT_VOL_PIN   D5  // GPIO 6 (freed BCLK)
+#define POT_DSP_PIN   D9  // GPIO 8 (MISO with 10k isolation)
+#else
 // Disconnected when LoRa is active to avoid D0/D1 conflicts. Values controlled digitally.
 #define POT_DSP_PIN   D1  // GPIO 2 (Silkscreen D1)
 #define POT_VOL_PIN   D0  // GPIO 1 (Silkscreen D0)
+#endif
 
 // Wio-SX1262 LoRa Shield Pin Assignments
 #define LORA_DIO1     D0   // GPIO 1 (Pin 1 of J1)
@@ -32,7 +37,7 @@
 #define LORA_MOSI     D10  // GPIO 9 (Pin 4 of J2)
 
 // Configuration Parameters
-#define HIGH_PASS_FREQ  150.0f  // Configurable digital high-pass filter cutoff in Hz (set to 150 Hz)
+#define HIGH_PASS_FREQ  200.0f  // Configurable digital high-pass filter cutoff in Hz (set to 150 Hz)
 #define I2S_BIT_DEPTH   16      // Default I2S bit depth (16, 24, or 32 bits)
 #define PLAY_INTERVAL   15000   // (ms) Sleep interval between playbacks (15 seconds in ms)
 #define OTA_TIMEOUT     900000  // (ms) OTA mode inactive timeout (15 minutes in ms)
@@ -61,7 +66,7 @@
 #define TIME_SYNC_MODE  1  // Default to 1 (LoRa Clock Sync) for Config 2
 
 // Node ID Configuration (0 = Master, 1, 2, 3, 4 = Slaves)
-#define NODE_ID         1
+#define NODE_ID         0
 
 // Node Role for Synchronization (derived automatically from NODE_ID)
 #define TIME_SYNC_MASTER (NODE_ID == 0)

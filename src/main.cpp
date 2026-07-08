@@ -241,7 +241,7 @@ void playTestTone() {
     
     Serial.println("[Playback] Starting continuous sine wave generator...");
     playStartTime = millis();
-    out->SetVolume(1.0f); // Force unity gain
+    out->SetVolumeGain(1.0f); // Force unity gain
     wavGen->begin(sineSource, (AudioOutput*)out);
     delay(50);
     printI2SRegisters();
@@ -510,7 +510,9 @@ void setup() {
     buttonPressTime = millis();
   }
 
+#if (NODE_ID != 0)
   unmuteAmplifier();
+#endif
 
   // Mount LittleFS filesystem
   initFileSystem();
@@ -518,15 +520,18 @@ void setup() {
   // Scan sounds in storage
   scanSoundFiles();
 
+#if (NODE_ID != 0)
   // Setup I2S Audio Pipeline
   audioLogger = &Serial;
   out = new FilteredAudioOutputI2S();
   out->SetVolumeGain(getTargetVolume_log());
   out->SetPinout(I2S_BCLK, I2S_LRCK, I2S_DOUT);
   mp3 = new AudioGeneratorMP3();
+#endif
 
   checkOtaAndResetTriggers();
   
+#if (NODE_ID != 0)
   pinMode(POT_DSP_PIN, INPUT);
   pinMode(POT_VOL_PIN, INPUT);
   
@@ -543,6 +548,7 @@ void setup() {
   
   // Start the low-priority 10 Hz background ADC task on Core 1
   xTaskCreatePinnedToCore(adcTimerTask, "adcTask", 4096, NULL, 1, NULL, 1);
+#endif
 }
 
 unsigned long lastPlaybackTime = 0;
@@ -553,7 +559,7 @@ static bool playScheduled = false;
 static char scheduledPlayFile[64] = {0};
 
 void enterLightSleepIfNeeded() {
-#if (DEBUG_NO_SLEEP == 1)
+#if (DEBUG_NO_SLEEP == 1 || NODE_ID == 0)
   return;
 #endif
 
@@ -665,6 +671,14 @@ void loop() {
 
 #if (TIME_SYNC_MODE == 1)
   TimeSyncLoRa::update();
+#if (NODE_ID == 0)
+  // NODE 0: Broadcast potentiometer and button data 5 times per second (200 ms)
+  static unsigned long lastNode0Broadcast = 0;
+  if (millis() - lastNode0Broadcast >= 200) {
+    lastNode0Broadcast = millis();
+    TimeSyncLoRa::sendNode0Data((uint8_t)debouncedState);
+  }
+#endif
   if (TimeSyncLoRa::isSynced()) {
     setWioLedMode(LED_MODE_BLINK_FAST);
   } else {
@@ -730,7 +744,7 @@ void loop() {
 #if (TIME_SYNC_MODE == 1)
     loraOk = TimeSyncLoRa::checkHardwareConnection();
 #endif
-    Serial.printf("[System] DSPmode: %d | AMP: %d | Gain: %.3f | Bat: %.1f V | CPU: %.0f C | LORA: %s\n",
+    Serial.printf("[System] Mode: %d | AMP: %s | Gain: %.3f | Bat: %.1f V | CPU: %.0f C | LORA: %s\n",
                   currentDspMode, 
                   ampIsUnmuted ? "ON" : "OFF", 
                   getTargetVolume_log(), 

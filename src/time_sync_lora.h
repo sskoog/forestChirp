@@ -9,7 +9,8 @@ namespace TimeSyncLoRa {
     enum class PacketType : uint8_t {
         SYNC_REQUEST = 0x01,
         SYNC_RESPONSE = 0x02,
-        PLAY_TRIGGER = 0x03
+        PLAY_TRIGGER = 0x03,
+        NODE0_DATA = 0x04
     };
 
     // Protocol packet payload struct
@@ -23,6 +24,16 @@ namespace TimeSyncLoRa {
         char filename[32];  // MP3 filename to play
     };
 
+    // Node 0 Custom Data Packet struct
+    struct __attribute__((packed)) Node0DataPacket {
+        PacketType type;      // Packet Type (0x04 = NODE0_DATA)
+        uint32_t seq;         // Sequence number
+        uint32_t timestamp;   // Master clock timestamp (millis)
+        uint16_t pot1;        // Potentiometer 1 value (scaled 0 - 65535)
+        uint16_t pot2;        // Potentiometer 2 value (scaled 0 - 65535)
+        uint8_t buttonState;  // Button state (0 = pressed, 1 = released)
+    };
+
     // Module Lifecycle & Operations
     bool init(bool isMaster);
     void update();
@@ -33,9 +44,10 @@ namespace TimeSyncLoRa {
     bool checkHardwareConnection();
     int32_t getClockOffset();
 
-    // Playback Coordination
+    // Playback Coordination and Data Broadcast
     void broadcastPlayTrigger(const char* filename, uint32_t delayMs);
     bool checkPlayTrigger(char* filenameOut, uint32_t& triggerTimeOut);
+    void sendNode0Data(uint8_t buttonState);
 
 } // namespace TimeSyncLoRa
 
