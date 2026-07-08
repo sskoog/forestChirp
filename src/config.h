@@ -32,7 +32,8 @@
 #define LORA_MOSI     D10  // GPIO 9 (Pin 4 of J2)
 
 // Configuration Parameters
-#define HIGH_PASS_FREQ  200.0f  // Configurable digital high-pass filter cutoff in Hz (set to 200 Hz)
+#define HIGH_PASS_FREQ  150.0f  // Configurable digital high-pass filter cutoff in Hz (set to 150 Hz)
+#define I2S_BIT_DEPTH   16      // Default I2S bit depth (16, 24, or 32 bits)
 #define PLAY_INTERVAL   15000   // Sleep interval between playbacks (15 seconds in ms)
 #define OTA_TIMEOUT     900000  // OTA mode inactive timeout (15 minutes in ms)
 

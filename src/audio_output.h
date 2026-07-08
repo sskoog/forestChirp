@@ -18,13 +18,13 @@ public:
         volumeGain = 0.1f; // Default gain
         x0_prev_int = 0;
         y1_prev_int = 0;
-        currentBitsPerSample = 16;
+        currentBitsPerSample = I2S_BIT_DEPTH;
         
         // Initialize Biquad history states
         bq_x1 = bq_x2 = bq_y1 = bq_y2 = 0.0f;
         i_bq_z1 = i_bq_z2 = 0;
         
-        CalculateFilterCoefficients(200.0f);
+        CalculateFilterCoefficients(HIGH_PASS_FREQ);
     }
     
     void SetVolume(uint8_t vol) {
@@ -48,7 +48,7 @@ public:
         bq_x1 = bq_x2 = bq_y1 = bq_y2 = 0.0f;
         i_bq_z1 = i_bq_z2 = 0;
         
-        CalculateFilterCoefficients(200.0f);
+        CalculateFilterCoefficients(HIGH_PASS_FREQ);
         
         // Let the base class set up standard 16-bit clock first
         bool ret = AudioOutputI2S::SetRate(hz);
@@ -145,59 +145,16 @@ public:
         sample_out[0] = sample[0];
         sample_out[1] = sample[1];
 
-        int bits = 16;  // Default 16 bits
-        #if 0
-            // Dynamically select the bits per sample based on currentDspMode
-            if (currentDspMode == 2) {
-                bits = 24;
-            } else if (currentDspMode == 3) {
-                bits = 32;
-            }
-            updateWordLength(bits);
-        #endif
+        int bits = I2S_BIT_DEPTH;
+        updateWordLength(bits);
 
-        const int mix_mode = currentDspMode;
-        switch (mix_mode) {
-            case 1: {
-                // 1. Mono: Scale by 1/8, NO FLOAT OPERATIONS!
-                // Baseline
-                int16_t val = sample_out[0] >> 3;
-                sample_out[0] = val;
-                sample_out[1] = val;
-                break;
-            }
-            case 2: {
-                // 2. Apply gain, then stereo mix input left and right, only int operations
-                // Apply attenuation before mixing to prevent overflow
-                // Works well!
-                int16_t val = (int16_t)((sample_out[0] >> 1) + (sample_out[1] >> 1));
-                sample_out[0] = applyGain_int(val);
-                sample_out[1] = sample_out[0];
-                break;
-            }
-            case 3: {
-                // 3. Apply first order high-pass filter
-                float y0 = processFirstOrderHP( sample_out[0] );
-                sample_out[0] = applyGain_float(y0);
-                sample_out[1] = sample_out[0];
-                break;
-            }
-            case 4: {
-                // 4. Apply 2nd-order Biquad HP-filter using float math, then apply float gain
-                float y0 = processBiquad( sample_out[0] );
-                sample_out[0] = applyGain_float(y0);
-                sample_out[1] = sample_out[0];
-                break;
-            }
-            case 5:
-            default: {
-                // 5. Apply 2nd-order Biquad HP-filter using integer-only math, then apply integer gain
-                int16_t y0 = processBiquadInt( sample_out[0] );
-                sample_out[0] = applyGain_int(y0);
-                sample_out[1] = sample_out[0];
-                break;
-            }
-        }
+        // Apply 1st-order high-pass filter (processFirstOrderHP) and gain
+        float hp_val = processFirstOrderHP((float)sample_out[0]);
+        int16_t val = applyGain_float(hp_val);
+        
+        sample_out[0] = val;
+        sample_out[1] = val;
+
         return writeI2SSample(sample_out[0], sample_out[1], bits);
     }
     
