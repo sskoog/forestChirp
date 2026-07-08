@@ -261,6 +261,11 @@ void goToSleep();
 
 // Deep sleep transition helper
 void goToSleep() {
+#if (DEBUG_NO_SLEEP == 1)
+  Serial.println("[Power] DEBUG_NO_SLEEP is active. Skipping deep sleep...");
+  return;
+#endif
+
   Serial.println("[Power] Transitioning to Deep Sleep...");
   
   muteAmplifier();
@@ -548,6 +553,10 @@ static bool playScheduled = false;
 static char scheduledPlayFile[64] = {0};
 
 void enterLightSleepIfNeeded() {
+#if (DEBUG_NO_SLEEP == 1)
+  return;
+#endif
+
   // Only enter light sleep if not in OTA mode, no active audio, and no play scheduled
   bool isAudioActive = (mp3 && mp3->isRunning()) || (wavGen && wavGen->isRunning());
   if (!otaModeActive && !isAudioActive && !playScheduled) {
