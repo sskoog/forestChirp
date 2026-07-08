@@ -24,19 +24,21 @@ By using Dupont wires directly to the XIAO headers, we have optimized the pin as
 
 | XIAO ESP32-S3 Pin | ESP32-S3 GPIO | Function / Role | Connected to Module / Pin |
 | :--- | :--- | :--- | :--- |
-| **D0** | GPIO 1 | Potentiometer 2 Wiper | Volume Control Potentiometer Wiper (moved to free D8) |
-| **D1** | GPIO 2 | Potentiometer 1 Wiper | Freq / DSP Mode Selection Potentiometer Wiper |
-| **D2** | GPIO 3 | Dual-Use Telemetry / SD | TPA311x Amp `SD` Pin via R26 (1k). Actively driven LOW to shutdown/mute. Configured as high-impedance INPUT to unmute and read Battery ADC via external 22k resistor. |
-| **D3** | GPIO 4 | Push Button Input | Push Button Switch (Terminal 1) |
-| **D4** | GPIO 5 | I2S BCLK | PCM5102A DAC **BCK** |
-| **D5** | GPIO 6 | Status LED Output | Push Button LED Anode (+) via $R_{LED}$ resistor |
-| **D6** | GPIO 43 | I2S DOUT | PCM5102A DAC **DIN** (formerly Pot VCC; relocated to free D9) |
-| **D7** | GPIO 44 | I2S LRCK | PCM5102A DAC **LCK** (formerly unused; relocated to free D10) |
-| **D8** | GPIO 7 | LoRa SPI SCK | Reserved for SX1262 LoRa SPI Clock (unused by audio app) |
-| **D9** | GPIO 8 | LoRa SPI MISO | Reserved for SX1262 LoRa SPI MISO (unused by audio app) |
-| **D10** | GPIO 9 | LoRa SPI MOSI | Reserved for SX1262 LoRa SPI MOSI (unused by audio app) |
+| **D0** | GPIO 1 | LoRa DIO1 | Pre-wired internally to SX1262 **DIO1** (Packet interrupt / Sleep Wakeup) |
+| **D1** | GPIO 2 | LoRa BUSY | Pre-wired internally to SX1262 **BUSY** (Modem status indicator) |
+| **D2** | GPIO 3 | Telemetry / Reset / SD | Shared line: SX1262 **RST** and TPA311x Amp `SD` Pin via R26 (1k). Actively driven LOW to shutdown/mute and reset LoRa. Configured as high-impedance INPUT to unmute Amp and read Battery ADC. |
+| **D3** | GPIO 4 | LoRa NSS | Pre-wired internally to SX1262 **NSS** (SPI Chip Select) |
+| **D4** | GPIO 5 | LoRa RF_SW | Pre-wired internally to PE4259 **RF_SW VDD** (Antenna switch power gate) |
+| **D5** | GPIO 6 | I2S BCLK | PCM5102A DAC **BCK** (I2S Clock) |
+| **D6** | GPIO 43 | I2S DOUT | PCM5102A DAC **DIN** (I2S Data) |
+| **D7** | GPIO 44 | I2S LRCK | PCM5102A DAC **LCK** (I2S Word Select) |
+| **D8** | GPIO 7 | LoRa SPI SCK | Pre-wired internally to SX1262 **SCK** (SPI Clock) |
+| **D9** | GPIO 8 | LoRa SPI MISO | Pre-wired internally to SX1262 **MISO** (SPI Master In Slave Out) |
+| **D10** | GPIO 9 | LoRa SPI MOSI | Pre-wired internally to SX1262 **MOSI** (SPI Master Out Slave In) |
+| **GPIO 21** (Internal) | GPIO 21 | User Button | Onboard Wio-SX1262 active-LOW button (Manual triggers / Mode cycles) |
+| **GPIO 48** (Internal) | GPIO 48 | Status LED | Onboard Wio-SX1262 green LED (Visual alerts / Status checks) |
 | **5V** | — | 5V Power Output/Input | DC-DC Buck Converter **Vout+** & DAC **VCC** |
-| **GND** | — | System Ground | Common Ground Rail (Buck Vout-, DAC GND, Amp GND, Pot Low Legs, LED Cathode, External 22k Pulldown, Button Terminal 2) |
+| **GND** | — | System Ground | Common Ground Rail (Buck Vout-, DAC GND, Amp GND, External 22k Pulldown, Button Terminal 2) |
 
 ---
 
@@ -136,6 +138,22 @@ The push button with a built-in status LED provides manual playback triggers and
 
 > [!WARNING]
 > Do not connect the LED anode directly to D7 without a resistor unless the button datasheet explicitly specifies a built-in resistor for 3.3V operation. Running a bare LED directly from a GPIO pin can burn out both the LED and the ESP32-S3 pin.
+
+### E. SX1262 LoRa Module (Wio Shield)
+The Semtech SX1262 transceiver resides on the Wio expansion shield. The connections are pre-wired through the underside Board-to-Board (B2B) connector of the stacked XIAO module, freeing the side headers.
+
+*   **SPI Data Bus (High-Speed Communications):**
+    *   **SCK** (SPI Clock) -> **D8 (GPIO 7)**: Driven actively by the ESP32 (Master) up to 16 MHz.
+    *   **MISO** (Master In Slave Out) -> **D9 (GPIO 8)**: Driven actively by the SX1262 (Slave) when NSS is LOW.
+    *   **MOSI** (Master Out Slave In) -> **D10 (GPIO 9)**: Driven actively by the ESP32 (Master).
+*   **Control & Handshake Lines:**
+    *   **NSS** (Chip Select) -> **D3 (GPIO 4)**: Active-LOW line driven by the ESP32-S3 to select the SX1262 for SPI transactions.
+    *   **RST** (Radio Reset) -> **D2 (GPIO 3)**: Active-LOW reset line driven by the ESP32-S3 to reset the LoRa hardware. Shared with the amplifier mute circuit.
+    *   **BUSY** (Busy Indicator) -> **D1 (GPIO 2)**: Driven actively HIGH by the SX1262 when executing internal tasks. Read as INPUT by the ESP32. SPI commands must wait until BUSY goes LOW.
+    *   **DIO1** (Interrupt Output) -> **D0 (GPIO 1)**: Driven actively HIGH by the SX1262 when an event occurs (e.g. packet received, packet sent, or preamble detected). Read as INPUT by the ESP32 to trigger interrupts or wake up the CPU from light sleep.
+*   **RF Signal Path Switching:**
+    *   **RF_SW** (RF Switch Enable) -> **D4 (GPIO 5)**: Driven actively HIGH by the ESP32-S3 to supply VDD to the PE4259 RF Switch chip. Powering it down (LOW) isolates the antenna and cuts leakage currents during deep sleep.
+    *   **DIO2** (Internal Routing) -> Pre-wired on the shield. Configured in software (`setDio2AsRfSwitch(true)`) to let the SX1262 toggle the antenna connection dynamically between RX and TX mode.
 
 ---
 
