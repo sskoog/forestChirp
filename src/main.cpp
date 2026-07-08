@@ -27,8 +27,8 @@
 #endif
 
 // Target tone parameters (controlled via pots)
-volatile float targetFrequency = 444.0f;  // # A1
-volatile float targetVolume = (TIME_SYNC_MODE == 0) ? 0.1f : 0.05f;
+volatile float toneFrequency = 444.0f;  // # A1
+volatile float targetVolume = VOLUME_DEFAULT;
 volatile bool ampIsUnmuted = false;
 
 // Getter and Setter functions for volume management
@@ -127,7 +127,7 @@ public:
                     int16_t* sampleOut = reinterpret_cast<int16_t*>(d + i);
                     
                     // Compute phase increment step for 44.1 kHz sampling rate
-                    float phaseStep = (2.0f * PI * targetFrequency) / 44100.0f;
+                    float phaseStep = (2.0f * PI * toneFrequency) / 44100.0f;
                     phase += phaseStep;
                     // Keep phase bound within [0, 2*PI] to maintain float accuracy
                     if (phase >= 2.0f * PI) {
@@ -715,8 +715,18 @@ void loop() {
   if (millis() - lastDebugPrint > 500) {
     lastDebugPrint = millis();
     float curTemp = readCPUTemperature();
-    Serial.printf("[System] DSP Mode: %d | Volume Gain: %.3f | Bat: %.1f V | CPU: %.0f C\n",
-                  currentDspMode, getTargetVolume_log(), readVbat(), curTemp);
+    bool loraOk = false;
+#if (TIME_SYNC_MODE == 1)
+    loraOk = TimeSyncLoRa::checkHardwareConnection();
+#endif
+    Serial.printf("[System] DSP Mode: %d | Volume Gain: %.3f | Bat: %.1f V | CPU: %.0f C | LORA: %s\n",
+                  currentDspMode, getTargetVolume_log(), readVbat(), curTemp,
+#if (TIME_SYNC_MODE == 1)
+                  loraOk ? "OK" : "NOK"
+#else
+                  "N/A"
+#endif
+    );
   }
 
 #if (TIME_SYNC_MODE == 1 || TIME_SYNC_MODE == 2)

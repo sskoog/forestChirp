@@ -8,7 +8,7 @@ extern volatile bool ampIsUnmuted;
 extern FilteredAudioOutputI2S *out;
 extern float getTargetVolume_log();
 extern void setTargetVolume_log(float vol);
-extern volatile float targetFrequency;
+extern volatile float toneFrequency;
 extern volatile int currentDspMode;
 
 AdcRingBuffer pot1Buffer;
@@ -130,10 +130,10 @@ void adcTimerTask(void *pvParameters) {
     #if (TIME_SYNC_MODE == 0)
     if (0) {  
       // Use pot1 to set frequency
-      targetFrequency = getPotFrequency();
+      toneFrequency = getPotFrequency();
     } else {
       // Use pot 1 to set DSP-mode  
-      targetFrequency = 444.0f;
+      toneFrequency = 444.0f;
       // Calculate DSP mode based on Pot1
       float pot1_scaled = readPot1_scaled();
       const int N_MODES = 5;
@@ -143,7 +143,7 @@ void adcTimerTask(void *pvParameters) {
       currentDspMode = mode;
     }
     #else
-    targetFrequency = 444.0f;
+    toneFrequency = 444.0f;
     #endif
   }
 }

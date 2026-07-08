@@ -30,6 +30,7 @@ namespace TimeSyncLoRa {
     // Time & Synchronization Status
     uint32_t getMasterTime();
     bool isSynced();
+    bool checkHardwareConnection();
     int32_t getClockOffset();
 
     // Playback Coordination

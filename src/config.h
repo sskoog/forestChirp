@@ -34,12 +34,13 @@
 // Configuration Parameters
 #define HIGH_PASS_FREQ  150.0f  // Configurable digital high-pass filter cutoff in Hz (set to 150 Hz)
 #define I2S_BIT_DEPTH   16      // Default I2S bit depth (16, 24, or 32 bits)
-#define PLAY_INTERVAL   15000   // Sleep interval between playbacks (15 seconds in ms)
-#define OTA_TIMEOUT     900000  // OTA mode inactive timeout (15 minutes in ms)
+#define PLAY_INTERVAL   15000   // (ms) Sleep interval between playbacks (15 seconds in ms)
+#define OTA_TIMEOUT     900000  // (ms) OTA mode inactive timeout (15 minutes in ms)
 
 // Logarithmic Volume Bounds
 #define VOLUME_LOG_MIN         0.01f  // Minimum audible volume gain limit
 #define VOLUME_LOG_MAX         0.5f   // Maximum output volume gain limit
+#define VOLUME_DEFAULT         0.2f   // Default output volume gain 
 
 // Button Debounce & Timing Configs
 #define BUTTON_DEBOUNCE_MS     100   // Debounce filter time in ms

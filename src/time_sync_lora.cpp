@@ -11,7 +11,8 @@ namespace TimeSyncLoRa {
     // DIO1: LORA_DIO1 (D0 / GPIO1)
     // RST: LORA_RST (D2 / GPIO3)
     // BUSY: LORA_BUSY (D1 / GPIO2)
-    static SX1262 radioModule = new Module(LORA_NSS, LORA_DIO1, LORA_RST, LORA_BUSY);
+    static Module* radioMod = new Module(LORA_NSS, LORA_DIO1, LORA_RST, LORA_BUSY);
+    static SX1262 radioModule = radioMod;
 
     // Module internal state variables
     static bool isMasterNode = false;
@@ -244,6 +245,23 @@ namespace TimeSyncLoRa {
         hasPendingPlay = true;
 
         Serial.printf("[LoRa] Master broadcasted play trigger: %s at time: %u\n", filename, targetMasterTime);
+    }
+
+    bool checkHardwareConnection() {
+        // Temporarily configure D9 as input to allow SPI MISO communication
+        pinMode(LORA_MISO, INPUT);
+
+        // Read OCP Configuration register (0x08E7)
+        uint8_t val = radioMod->SPIreadRegister(0x08E7);
+
+        // Restore D9 pin state to output LOW if amplifier should be muted
+        if (!ampIsUnmuted) {
+            pinMode(LORA_MISO, OUTPUT);
+            digitalWrite(LORA_MISO, LOW);
+        }
+
+        // Returns true if register value is valid (neither 0x00 nor 0xFF)
+        return (val != 0x00 && val != 0xFF);
     }
 
     bool checkPlayTrigger(char* filenameOut, uint32_t& triggerTimeOut) {

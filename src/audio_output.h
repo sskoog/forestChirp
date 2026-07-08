@@ -230,7 +230,7 @@ private:
         Serial.printf("[I2S] Dynamically reconfigured to %d-bit depth at %d Hz\n", bits, currentSampleRate);
     }
 
-    void CalculateFilterCoefficients(float cutoff_hz = 200.0f) {
+    void CalculateFilterCoefficients(float cutoff_hz = HIGH_PASS_FREQ) {
         float dt = 1.0f / currentSampleRate;
         float RC = 1.0f / (2.0f * PI * cutoff_hz);
         alpha_200hz = RC / (RC + dt);
