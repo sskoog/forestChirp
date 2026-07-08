@@ -533,10 +533,10 @@ void setup() {
   
 #if (NODE_ID == 0)
   // Setup Virtual Power Rails for NODE 0 potentiometers
-  pinMode(VIRTUAL_3V3_PIN, OUTPUT);
-  digitalWrite(VIRTUAL_3V3_PIN, HIGH);
-  pinMode(VIRTUAL_GND_PIN, OUTPUT);
-  digitalWrite(VIRTUAL_GND_PIN, LOW);
+  pinMode(VIRTUAL_3V3_PIN1, OUTPUT);
+  digitalWrite(VIRTUAL_3V3_PIN1, HIGH);
+  pinMode(VIRTUAL_3V3_PIN2, OUTPUT);
+  digitalWrite(VIRTUAL_3V3_PIN2, HIGH);
 #endif
   
 #if (NODE_ID != 0)

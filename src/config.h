@@ -20,8 +20,8 @@
 #if (NODE_ID == 0)
 #define POT_VOL_PIN     D5   // GPIO 6 (freed BCLK)
 #define POT_DSP_PIN     D9   // GPIO 8 (MISO with 10k isolation)
-#define VIRTUAL_3V3_PIN D7   // GPIO 44 (freed LRCK) - Virtual 3.3V power source
-#define VIRTUAL_GND_PIN D6   // GPIO 43 (freed DOUT) - Virtual GND return
+#define VIRTUAL_3V3_PIN1 D7   // GPIO 44 (freed LRCK) - Virtual 3.3V power source 1
+#define VIRTUAL_3V3_PIN2 D6   // GPIO 43 (freed DOUT) - Virtual 3.3V power source 2
 #else
 // Disconnected when LoRa is active to avoid D0/D1 conflicts. Values controlled digitally.
 #define POT_DSP_PIN     D1   // GPIO 2 (Silkscreen D1)
