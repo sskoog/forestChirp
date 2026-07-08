@@ -4,6 +4,7 @@
 #include <driver/temp_sensor.h>
 #include <esp_rom_gpio.h>
 #include <soc/gpio_sig_map.h>
+#include <SPI.h>
 
 extern volatile int loraSpiActiveCount;
 
@@ -131,7 +132,7 @@ void adcTimerTask(void *pvParameters) {
       
       // Re-route GPIO 8 (D9) back to SPI MISO input peripheral
       pinMode(POT2_PIN, INPUT);
-      esp_rom_gpio_connect_in_signal(8, FSPIQ_IN_IDX, false);
+      spiAttachMISO(SPI.bus(), POT2_PIN);
     }
     
     // POT1_PIN is D5 (freed BCLK), completely unshared. Safe to read anytime.

@@ -201,4 +201,6 @@
  C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/tools/sdk/esp32s3/include/driver/include/driver/periph_ctrl.h \
  C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/tools/sdk/esp32s3/include/driver/esp32s3/include/driver/temp_sensor.h \
  C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/tools/sdk/esp32s3/include/esp_rom/include/esp_rom_gpio.h \
- C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/tools/sdk/esp32s3/include/soc/esp32s3/include/soc/gpio_pins.h
+ C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/tools/sdk/esp32s3/include/soc/esp32s3/include/soc/gpio_pins.h \
+ C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/libraries/SPI/src/SPI.h \
+ C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/cores/esp32/esp32-hal-spi.h

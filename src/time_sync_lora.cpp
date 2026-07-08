@@ -38,7 +38,17 @@ namespace TimeSyncLoRa {
     static bool hasPendingPlay = false;
 
     bool init(bool isMaster) {
-        // Explicitly initialize SPI with our custom pins first so register check works
+        // 1. Release the reset pin explicitly first (active-low reset)
+        pinMode(LORA_RST, OUTPUT);
+        digitalWrite(LORA_RST, HIGH);
+
+        // 2. Ensure NSS is driven HIGH (deselected) on startup
+        pinMode(LORA_NSS, OUTPUT);
+        digitalWrite(LORA_NSS, HIGH);
+        
+        delay(10); // Give the SX1262 a few milliseconds to start up after reset release
+
+        // 3. Explicitly initialize SPI with our custom pins first so register check works
         SPI.begin(LORA_SCK, LORA_MISO, LORA_MOSI, LORA_NSS);
 
         // Safe check hardware connection first (take <1ms and non-blocking)
@@ -104,7 +114,7 @@ namespace TimeSyncLoRa {
                 SpiLock lock;
                 // Temporarily configure D9 as input to allow SPI MISO communication
                 pinMode(LORA_MISO, INPUT);
-                esp_rom_gpio_connect_in_signal(8, FSPIQ_IN_IDX, false);
+                spiAttachMISO(SPI.bus(), LORA_MISO);
 
                 SyncPacket packet;
                 int state = radioModule.readData((uint8_t*)&packet, sizeof(SyncPacket));
@@ -149,7 +159,7 @@ namespace TimeSyncLoRa {
                 SpiLock lock;
                 // Temporarily configure D9 as input to allow SPI MISO communication
                 pinMode(LORA_MISO, INPUT);
-                esp_rom_gpio_connect_in_signal(8, FSPIQ_IN_IDX, false);
+                spiAttachMISO(SPI.bus(), LORA_MISO);
 
                 SyncPacket request;
                 request.type = PacketType::SYNC_REQUEST;
@@ -177,7 +187,7 @@ namespace TimeSyncLoRa {
                 SpiLock lock;
                 // Temporarily configure D9 as input to allow SPI MISO communication
                 pinMode(LORA_MISO, INPUT);
-                esp_rom_gpio_connect_in_signal(8, FSPIQ_IN_IDX, false);
+                spiAttachMISO(SPI.bus(), LORA_MISO);
 
                 SyncPacket packet;
                 int state = radioModule.readData((uint8_t*)&packet, sizeof(SyncPacket));
@@ -251,7 +261,7 @@ namespace TimeSyncLoRa {
         SpiLock lock;
         // Temporarily configure D9 as input to allow SPI MISO communication
         pinMode(LORA_MISO, INPUT);
-        esp_rom_gpio_connect_in_signal(8, FSPIQ_IN_IDX, false);
+        spiAttachMISO(SPI.bus(), LORA_MISO);
 
         uint32_t targetMasterTime = getMasterTime() + delayMs;
 
@@ -287,7 +297,7 @@ namespace TimeSyncLoRa {
         SpiLock lock;
         // Temporarily configure D9 as input to allow SPI MISO communication
         pinMode(LORA_MISO, INPUT);
-        esp_rom_gpio_connect_in_signal(8, FSPIQ_IN_IDX, false);
+        spiAttachMISO(SPI.bus(), LORA_MISO);
 
         // Read OCP Configuration register (0x08E7)
         uint8_t val = radioMod->SPIreadRegister(0x08E7);
