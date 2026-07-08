@@ -583,8 +583,9 @@ void enterLightSleepIfNeeded() {
     digitalWrite(AMP_SD_PIN, LOW);
     gpio_hold_en(GPIO_NUM_8);
     
-    // Enable wakeup on LoRa DIO1 (D0 / GPIO 1) going HIGH
-    esp_sleep_enable_ext0_wakeup(GPIO_NUM_1, 1);
+    // Enable wakeup on LoRa DIO1 (GPIO 39) going HIGH
+    gpio_wakeup_enable((gpio_num_t)LORA_DIO1, GPIO_INTR_HIGH_LEVEL);
+    esp_sleep_enable_gpio_wakeup();
     
     // Enable wakeup on Wio Button (GPIO 21) going LOW
     esp_sleep_enable_ext1_wakeup(1ULL << 21, ESP_EXT1_WAKEUP_ANY_LOW);

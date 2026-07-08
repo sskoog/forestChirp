@@ -28,12 +28,12 @@
     //#define POT2_PIN     D0   // GPIO 1 (Silkscreen D0)
 #endif
 
-// Wio-SX1262 LoRa Shield Pin Assignments
-#define LORA_DIO1     D0   // GPIO 1 (Pin 1 of J1)
-#define LORA_BUSY     D1   // GPIO 2 (Pin 2 of J1)
-#define LORA_RST      D2   // GPIO 3 (Pin 3 of J1) - Dedicated Reset pin
-#define LORA_NSS      D3   // GPIO 4 (Pin 4 of J1)
-#define LORA_RF_SW    D4   // GPIO 5 (Pin 5 of J1) - Shared with old BCLK
+// Wio-SX1262 LoRa Shield Pin Assignments (B2B Connector Underside)
+#define LORA_DIO1     39   // GPIO 39
+#define LORA_BUSY     40   // GPIO 40
+#define LORA_RST      42   // GPIO 42
+#define LORA_NSS      41   // GPIO 41
+#define LORA_RF_SW    -1   // No external RF switch pin needed (uses internal DIO2)
 #define LORA_SCK      D8   // GPIO 7 (Pin 6 of J2)
 #define LORA_MISO     D9   // GPIO 8 (Pin 5 of J2)
 #define LORA_MOSI     D10  // GPIO 9 (Pin 4 of J2)

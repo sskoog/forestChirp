@@ -83,9 +83,11 @@ namespace TimeSyncLoRa {
         lastSyncTime = millis();
         hasPendingPlay = false;
 
-        // 1. Configure the physical RF switch gate on D4 (GPIO5)
-        pinMode(LORA_RF_SW, OUTPUT);
-        digitalWrite(LORA_RF_SW, HIGH);
+        // 1. Configure the physical RF switch gate if defined
+        if (LORA_RF_SW != -1) {
+            pinMode(LORA_RF_SW, OUTPUT);
+            digitalWrite(LORA_RF_SW, HIGH);
+        }
 
         // 2. Initialize the radio hardware using standard US915 frequency
         // We set the TCXO reference voltage to 1.6V as required by the Wio shield.
