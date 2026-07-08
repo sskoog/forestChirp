@@ -1,3 +1,6 @@
+// ForestChirp main code
+// Borderland art project 2026
+// Stefan Skoog
 #include <Arduino.h>
 #include <AudioGeneratorWAV.h>
 #include <AudioGeneratorMP3.h>
