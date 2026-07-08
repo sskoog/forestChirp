@@ -341,4 +341,6 @@
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/protocols/LoRaWAN/../PhysicalLayer/PhysicalLayer.h \
  c:\git_forestchirp\.pio\libdeps\seeed_xiao_esp32s3\radiolib\src\utils\cryptography.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/utils/CRC.h \
- .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/utils/Cryptography.h
+ .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/utils/Cryptography.h \
+ C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/tools/sdk/esp32s3/include/esp_rom/include/esp_rom_gpio.h \
+ C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/tools/sdk/esp32s3/include/soc/esp32s3/include/soc/gpio_pins.h
