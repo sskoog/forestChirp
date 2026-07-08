@@ -180,7 +180,8 @@
  C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/tools/sdk/esp32s3/include/esp_hw_support/include/soc/esp32/spiram.h \
  C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/cores/esp32/io_pin_remap.h \
  C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/cores/esp32/Arduino.h \
- src/config.h .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/RadioLib.h \
+ src/config.h src/adc.h \
+ .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/RadioLib.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/TypeDef.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/BuildOptUser.h \
  .pio/libdeps/seeed_xiao_esp32s3/RadioLib/src/BuildOpt.h \

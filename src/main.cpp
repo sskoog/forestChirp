@@ -757,18 +757,28 @@ void loop() {
 #if (TIME_SYNC_MODE == 1)
     loraOk = TimeSyncLoRa::checkHardwareConnection();
 #endif
-    Serial.printf("[System] Mode: %d | AMP: %s | Gain: %.3f | Bat: %.1f V | CPU: %.0f C | LORA: %s\n",
-                  currentDspMode, 
-                  ampIsUnmuted ? "ON" : "OFF", 
-                  getTargetVolume_log(), 
-                  readVbat(), 
-                  curTemp,
+    if (NODE_ID != 0) {
+      Serial.printf("[System] Mode: %d | AMP: %s | Gain: %.3f | Bat: %.1f V | CPU: %.0f C | LORA: %s\n",
+                    currentDspMode, 
+                    ampIsUnmuted ? "ON" : "OFF", 
+                    getTargetVolume_log(), 
+                    readVbat(), 
+                    curTemp,
 #if (TIME_SYNC_MODE == 1)
-                  loraOk ? "OK" : "NOK"
+                    loraOk ? "OK" : "NOK"
 #else
-                  "N/A"
+                    "N/A"
 #endif
-    );
+      );
+    } else {
+      // MASTER NODE0
+      Serial.printf("[System] MASTER: POT1: %.3f | POT2: %.3f | Button: %d | CPU: %.0f C\n",
+                    readPot2_scaled(), // Pot 1 (Volume, wiper on D5)
+                    readPot1_scaled(), // Pot 2 (DSP, wiper on D9)
+                    debouncedState,
+                    curTemp
+      );
+    }
   }
 
 #if (TIME_SYNC_MODE == 1 || TIME_SYNC_MODE == 2)

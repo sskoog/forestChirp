@@ -107,10 +107,28 @@ void adcTimerTask(void *pvParameters) {
   for (;;) {
     vTaskDelayUntil(&xLastWakeTime, xFrequency);
     
-    // 1. Sample ADC values and push to buffers (only in local offline mode)
-    #if (TIME_SYNC_MODE == 0)
+    // 1. Sample ADC values and push to buffers (local offline mode OR Node 0 master)
+    #if (TIME_SYNC_MODE == 0 || NODE_ID == 0)
+    #if (NODE_ID == 0)
+    // On NODE 0, POT_DSP_PIN is D9 (shared with MISO). Safe sample only when SPI CS (LORA_NSS) is HIGH.
+    if (digitalRead(LORA_NSS) == HIGH) {
+      pinMode(POT_DSP_PIN, INPUT);
+      analogSetPinAttenuation(POT_DSP_PIN, ADC_11db);
+      pot1Buffer.push(analogRead(POT_DSP_PIN));
+      
+      if (!ampIsUnmuted) {
+        pinMode(POT_DSP_PIN, OUTPUT);
+        digitalWrite(POT_DSP_PIN, LOW);
+      }
+    }
+    
+    // POT_VOL_PIN is D5 (freed BCLK), completely unshared. Safe to read anytime.
+    analogSetPinAttenuation(POT_VOL_PIN, ADC_11db);
+    pot2Buffer.push(analogRead(POT_VOL_PIN));
+    #else
     pot1Buffer.push(analogRead(POT_DSP_PIN));
     pot2Buffer.push(analogRead(POT_VOL_PIN));
+    #endif
     #endif
     
     if (ampIsUnmuted) {

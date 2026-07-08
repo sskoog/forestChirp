@@ -1,5 +1,6 @@
 #include "time_sync_lora.h"
 #include "config.h"
+#include "adc.h"
 #include <RadioLib.h>
 
 extern volatile bool ampIsUnmuted;
@@ -283,19 +284,13 @@ namespace TimeSyncLoRa {
     }
 
     void sendNode0Data(uint8_t buttonState) {
-        // Configure D9 as analog input
-        pinMode(LORA_MISO, INPUT);
-        analogSetPinAttenuation(LORA_MISO, ADC_11db);
-        
-        // Read Pot 2 (wiper on D9)
-        uint16_t pot2 = analogRead(LORA_MISO);
+        // Read from the existing scaled pot helper functions
+        float p1 = readPot1_scaled(); // POT_DSP_PIN (D9 / Pot 2)
+        float p2 = readPot2_scaled(); // POT_VOL_PIN (D5 / Pot 1)
 
-        // Configure D5 as analog input
-        pinMode(POT_VOL_PIN, INPUT);
-        analogSetPinAttenuation(POT_VOL_PIN, ADC_11db);
-        
-        // Read Pot 1 (wiper on D5)
-        uint16_t pot1 = analogRead(POT_VOL_PIN);
+        // Convert to uint16_t (0 - 65535)
+        uint16_t pot1 = (uint16_t)(p2 * 65535.0f); // Pot 1 (Volume, wiper on D5)
+        uint16_t pot2 = (uint16_t)(p1 * 65535.0f); // Pot 2 (DSP, wiper on D9)
 
         static uint32_t seqNum = 0;
         
