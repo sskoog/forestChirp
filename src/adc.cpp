@@ -2,6 +2,10 @@
 #include "config.h"
 #include "audio_output.h"
 #include <driver/temp_sensor.h>
+#include <esp_rom_gpio.h>
+#include <soc/gpio_sig_map.h>
+
+extern volatile bool loraSpiActive;
 
 // External variables defined in main.cpp
 extern volatile bool ampIsUnmuted;
@@ -119,16 +123,15 @@ void adcTimerTask(void *pvParameters) {
     // 1. Sample ADC values and push to buffers (local offline mode OR Node 0 master)
     #if (TIME_SYNC_MODE == 0 || NODE_ID == 0)
     #if (NODE_ID == 0)
-    // On NODE 0, POT_DSP_PIN is D9 (shared with MISO). Safe sample only when SPI CS (LORA_NSS) is HIGH.
-    if (digitalRead(LORA_NSS) == HIGH) {
-      pinMode(POT2_PIN, INPUT);
+    // On NODE 0, POT2_PIN is D9 (shared with MISO). Safe sample only when SPI CS is HIGH and SPI is inactive.
+    if (digitalRead(LORA_NSS) == HIGH && !loraSpiActive) {
+      // Disconnect MISO from SPI and measure analog voltage
       analogSetPinAttenuation(POT2_PIN, ADC_11db);
       pot1Buffer.push(analogRead(POT2_PIN));
       
-      if (!ampIsUnmuted) {
-        pinMode(POT2_PIN, OUTPUT);
-        digitalWrite(POT2_PIN, LOW);
-      }
+      // Re-route GPIO 8 (D9) back to SPI MISO input peripheral
+      pinMode(POT2_PIN, INPUT);
+      esp_rom_gpio_connect_in_signal(8, FSPIQ_IN_IDX, false);
     }
     
     // POT1_PIN is D5 (freed BCLK), completely unshared. Safe to read anytime.

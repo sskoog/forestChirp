@@ -3,6 +3,8 @@
 
 #include <Arduino.h>
 
+extern volatile bool loraSpiActive;
+
 namespace TimeSyncLoRa {
 
     // Packet type enum for custom sync protocol

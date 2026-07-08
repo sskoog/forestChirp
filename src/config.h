@@ -18,14 +18,14 @@
 
 // Potentiometer Wiper Pins (Analog/ADC inputs)
 #if (NODE_ID == 0)
-#define POT1_PIN     D5   // GPIO 6 (freed BCLK)
-#define POT2_PIN     D9   // GPIO 8 (MISO with 10k isolation)
-#define VIRTUAL_3V3_PIN1 D7   // GPIO 44 (freed LRCK) - Virtual 3.3V power source 1
-#define VIRTUAL_3V3_PIN2 D6   // GPIO 43 (freed DOUT) - Virtual 3.3V power source 2
+    #define POT1_PIN     D5   // GPIO 6 (freed BCLK)
+    #define POT2_PIN     D9   // GPIO 8 (MISO with 10k isolation)
+    #define VIRTUAL_3V3_PIN1 D7   // GPIO 44 (freed LRCK) - Virtual 3.3V power source 1
+    #define VIRTUAL_3V3_PIN2 D6   // GPIO 43 (freed DOUT) - Virtual 3.3V power source 2
 #else
-// Disconnected when LoRa is active to avoid D0/D1 conflicts. Values controlled digitally.
-#define POT1_PIN     D1   // GPIO 2 (Silkscreen D1)
-#define POT2_PIN     D0   // GPIO 1 (Silkscreen D0)
+    // Disconnected when LoRa is active to avoid D0/D1 conflicts. Values controlled digitally.
+    //#define POT1_PIN     D1   // GPIO 2 (Silkscreen D1)
+    //#define POT2_PIN     D0   // GPIO 1 (Silkscreen D0)
 #endif
 
 // Wio-SX1262 LoRa Shield Pin Assignments
