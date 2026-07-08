@@ -24,8 +24,45 @@
 
 // Target tone parameters (controlled via pots)
 volatile float targetFrequency = 444.0f;  // # A1
-volatile float targetVolume = 0.1f;
+volatile float targetVolume = (TIME_SYNC_MODE == 0) ? 0.1f : 0.05f;
 volatile bool ampIsUnmuted = false;
+
+// Getter and Setter functions for volume management
+float getTargetVolume_log() {
+    if (targetVolume < VOLUME_LOG_MIN) {
+        return 0.0f;
+    }
+    return constrain(targetVolume, VOLUME_LOG_MIN, VOLUME_LOG_MAX);
+}
+
+int getTargetVolume_pct() {
+    if (targetVolume < VOLUME_LOG_MIN) {
+        return 0;
+    }
+    float vol = constrain(targetVolume, VOLUME_LOG_MIN, VOLUME_LOG_MAX);
+    float z = logf(vol / VOLUME_LOG_MIN) / logf(VOLUME_LOG_MAX / VOLUME_LOG_MIN);
+    int pct = (int)roundf(z * 99.0f + 1.0f);
+    return constrain(pct, 0, 100);
+}
+
+void setTargetVolume_log(float vol) {
+    if (vol < VOLUME_LOG_MIN) {
+        targetVolume = 0.0f;
+    } else {
+        targetVolume = constrain(vol, VOLUME_LOG_MIN, VOLUME_LOG_MAX);
+    }
+}
+
+void setTargetVolume_pct(int pct) {
+    pct = constrain(pct, 0, 100);
+    if (pct <= 0) {
+        targetVolume = 0.0f;
+    } else {
+        float z = (pct - 1) / 99.0f;
+        float y_out = VOLUME_LOG_MIN * powf(VOLUME_LOG_MAX / VOLUME_LOG_MIN, z);
+        targetVolume = constrain(y_out, VOLUME_LOG_MIN, VOLUME_LOG_MAX);
+    }
+}
 
 void muteAmplifier() {
     // For calibration: keep the amplifier enabled!
@@ -339,16 +376,17 @@ void handleButton() {
     } else if (buttonClickCount == 2) {
 #if (TIME_SYNC_MODE == 1 || TIME_SYNC_MODE == 2)
       // Double click cycles volume gain
-      if (targetVolume < 0.05f) targetVolume = 0.05f;
-      else if (targetVolume < 0.10f) targetVolume = 0.10f;
-      else if (targetVolume < 0.20f) targetVolume = 0.20f;
-      else if (targetVolume < 0.50f) targetVolume = 0.50f;
-      else targetVolume = 0.01f;
+      float curVol = getTargetVolume_log();
+      if (curVol < 0.05f) setTargetVolume_log(0.05f);
+      else if (curVol < 0.10f) setTargetVolume_log(0.10f);
+      else if (curVol < 0.20f) setTargetVolume_log(0.20f);
+      else if (curVol < 0.50f) setTargetVolume_log(0.50f);
+      else setTargetVolume_log(VOLUME_LOG_MIN);
       
       if (out) {
-        out->SetVolumeGain(targetVolume);
+        out->SetVolumeGain(getTargetVolume_log());
       }
-      Serial.printf("[Button] Cycled Volume Gain to: %.3f\n", targetVolume);
+      Serial.printf("[Button] Cycled Volume Gain to: %.3f\n", getTargetVolume_log());
 #endif
     } else if (buttonClickCount >= 5) {
       Serial.println("[Button] Rapid 5-click toggle detected! Resetting ESP32...");
@@ -471,7 +509,7 @@ void setup() {
   // Setup I2S Audio Pipeline
   audioLogger = &Serial;
   out = new FilteredAudioOutputI2S();
-  out->SetVolumeGain(targetVolume);
+  out->SetVolumeGain(getTargetVolume_log());
   out->SetPinout(I2S_BCLK, I2S_LRCK, I2S_DOUT);
   mp3 = new AudioGeneratorMP3();
 
@@ -529,19 +567,12 @@ void handleSerialCommands() {
       int pct = cmd.substring(1).toInt();
       pct = constrain(pct, 0, 100);
       
-      float newVol = 0.0f;
-      if (pct > 0) {
-        float z = (pct - 1) / 99.0f;
-        const float vol_min = 0.01f;
-        const float vol_max = 0.5f;
-        newVol = vol_min * powf(vol_max / vol_min, z);
-      }
-      targetVolume = constrain(newVol, 0.0f, 0.5f);
+      setTargetVolume_pct(pct);
       
       if (out) {
-        out->SetVolumeGain(targetVolume);
+        out->SetVolumeGain(getTargetVolume_log());
       }
-      Serial.printf("[Serial] Volume updated to: %d%% (Gain: %.3f)\n", pct, targetVolume);
+      Serial.printf("[Serial] Volume updated to: %d%% (Gain: %.3f)\n", pct, getTargetVolume_log());
     } 
     else if (cmd.startsWith("m")) {
       int mode = cmd.substring(1).toInt();
@@ -658,7 +689,7 @@ void loop() {
     lastDebugPrint = millis();
     float curTemp = readCPUTemperature();
     Serial.printf("[System] DSP Mode: %d | Volume Gain: %.3f | Bat: %.1f V | CPU: %.0f C\n",
-                  currentDspMode, targetVolume, readVbat(), curTemp);
+                  currentDspMode, getTargetVolume_log(), readVbat(), curTemp);
   }
 
 #if (TIME_SYNC_MODE == 1 || TIME_SYNC_MODE == 2)

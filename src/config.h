@@ -36,6 +36,10 @@
 #define PLAY_INTERVAL   15000   // Sleep interval between playbacks (15 seconds in ms)
 #define OTA_TIMEOUT     900000  // OTA mode inactive timeout (15 minutes in ms)
 
+// Logarithmic Volume Bounds
+#define VOLUME_LOG_MIN         0.01f  // Minimum audible volume gain limit
+#define VOLUME_LOG_MAX         0.5f   // Maximum output volume gain limit
+
 // Button Debounce & Timing Configs
 #define BUTTON_DEBOUNCE_MS     100   // Debounce filter time in ms
 #define BUTTON_CLICK_TIMEOUT   400   // Multiple clicks collection window in ms

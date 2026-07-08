@@ -6,7 +6,8 @@
 // External variables defined in main.cpp
 extern volatile bool ampIsUnmuted;
 extern FilteredAudioOutputI2S *out;
-extern volatile float targetVolume;
+extern float getTargetVolume_log();
+extern void setTargetVolume_log(float vol);
 extern volatile float targetFrequency;
 extern volatile int currentDspMode;
 
@@ -119,11 +120,11 @@ void adcTimerTask(void *pvParameters) {
     
     // 2. Call getPotFrequency() and getPotVolume() to update smoothed variables
     #if (TIME_SYNC_MODE == 0)
-    targetVolume = getPotVolume();
+    setTargetVolume_log(getPotVolume());
     #endif
     
     if (out) {
-        out->SetVolumeGain( targetVolume );
+        out->SetVolumeGain( getTargetVolume_log() );
     }
     
     #if (TIME_SYNC_MODE == 0)
