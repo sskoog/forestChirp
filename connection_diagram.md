@@ -33,8 +33,8 @@ By using Dupont wires directly to the XIAO headers, we have optimized the pin as
 | **D2** | GPIO 3 | Castellated Edge Pin | LoRa RST | Active-LOW reset, weak internal pull-up (50k-100k Ohm) | Pre-wired internally to SX1262 **RST** (Active-low hardware reset).  |
 | **D3** | GPIO 4 | Castellated Edge Pin | LoRa NSS | Active-LOW select, pulled HIGH when inactive | Pre-wired internally to SX1262 **NSS** (SPI Chip Select).  |
 | **D4** | GPIO 5 | Castellated Edge Pin | LoRa RF_SW | Active-HIGH power control | Pre-wired internally to PE4259 **RF_SW VDD** (Antenna switch power gate).  |
-| **D5** | GPIO 6 | Castellated Edge Pin | I2S BCLK | High-frequency AC clock (I2S Bit Clock) | PCM5102A DAC **BCK** (I2S Clock). |
-| **D6** | GPIO 43 | Castellated Edge Pin | I2S DOUT | High-frequency AC data stream (I2S Data) | PCM5102A DAC **DIN** (I2S Data). |
+| **D5** | GPIO 6 | Castellated Edge Pin | I2S BCK | High-frequency AC clock (I2S Bit Clock) | PCM5102A DAC **BCK** (I2S Clock). |
+| **D6** | GPIO 43 | Castellated Edge Pin | I2S DIN | High-frequency AC data stream (I2S Data) | PCM5102A DAC **DIN** (I2S Data). |
 | **D7** | GPIO 44 | Castellated Edge Pin | I2S LRCK | AC clock (I2S Word Select) | PCM5102A DAC **LCK** (I2S Word Select). |
 | **D8** | GPIO 7 | Castellated Edge Pin | LoRa SPI SCK | High-frequency AC clock (SPI Clock). Idle LOW from ESP. | Pre-wired internally to SX1262 **SCK** (SPI Clock). |
 | **D9** | GPIO 8 | Castellated Edge Pin | SPI MISO / Mute / Vbat | Triple-Function: High-speed SPI MISO, Analog Vbat input, and active-LOW Amp Mute | Shared line: Pre-wired internally to SX1262 **MISO** and externally wired to TPA311x **MUTE/SD** via 1k Ohm series resistor and 22k Ohm pull-down to Ground. |

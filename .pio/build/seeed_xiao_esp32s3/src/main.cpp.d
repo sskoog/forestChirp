@@ -396,4 +396,5 @@
  C:/Users/stefa/.platformio/packages/framework-arduinoespressif32@3.20016.0/libraries/WebServer/src/detail/RequestHandler.h \
  src/config.h src/audio_output.h \
  .pio/libdeps/seeed_xiao_esp32s3/ESP8266Audio/src/AudioOutputI2S.h \
- src/fs_manager.h src/ota.h src/adc.h src/time_sync_lora.h
+ src/fs_manager.h src/ota.h src/adc.h src/leds_buttons.h \
+ src/time_sync_lora.h

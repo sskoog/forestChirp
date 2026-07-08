@@ -18,6 +18,7 @@
 #include "fs_manager.h"
 #include "ota.h"
 #include "adc.h"
+#include "leds_buttons.h"
 
 #if (TIME_SYNC_MODE == 1)
 #include "time_sync_lora.h"
@@ -236,6 +237,7 @@ void playTestTone() {
     
     unmuteAmplifier();
     delay(15);
+    setXiaoLedMode(LED_MODE_ON);
     
     Serial.println("[Playback] Starting continuous sine wave generator...");
     playStartTime = millis();
@@ -262,7 +264,8 @@ void goToSleep() {
   Serial.println("[Power] Transitioning to Deep Sleep...");
   
   muteAmplifier();
-  digitalWrite(LED_PIN, LOW);
+  setXiaoLedMode(LED_MODE_OFF);
+  setWioLedMode(LED_MODE_OFF);
   
   gpio_hold_en(GPIO_NUM_3); // D2 / GPIO 3
   gpio_deep_sleep_hold_en();
@@ -314,7 +317,7 @@ int buttonClickCount = 0;
 bool clickTimerActive = false;
 
 void handleButton() {
-  bool rawState = digitalRead(BUTTON_PIN);
+  bool rawState = getWioButtonRawState();
   
   if (rawState != lastRawState) {
     lastDebounceTime = millis();
@@ -430,9 +433,9 @@ void checkOtaAndResetTriggers() {
   Serial.print("  D0 (GPIO 1 / POT_VOL_PIN):     "); Serial.println(digitalRead(D0));
   Serial.print("  D1 (GPIO 2 / POT_DSP_PIN):     "); Serial.println(digitalRead(D1));
   Serial.print("  D2 (GPIO 3 / AMP_SD_ADC):      "); Serial.println(digitalRead(AMP_SD_PIN));
-  Serial.print("  D3 (GPIO 4 / BUTTON_PIN):      "); Serial.println(digitalRead(BUTTON_PIN));
+  Serial.print("  GPIO 21 (Wio Button):          "); Serial.println(digitalRead(BUTTON_PIN));
   Serial.print("  D4 (GPIO 5 / I2S_BCLK):        "); Serial.println(digitalRead(D4));
-  Serial.print("  D5 (GPIO 6 / LED_PIN):         "); Serial.println(digitalRead(LED_PIN));
+  Serial.print("  GPIO 48 (Status LED):          "); Serial.println(digitalRead(LED_PIN));
   Serial.print("  D6 (GPIO 43 / I2S_DOUT):       "); Serial.println(digitalRead(D6));
   Serial.print("  D7 (GPIO 44 / I2S_LRCK):       "); Serial.println(digitalRead(D7));
   Serial.print("  D8 (GPIO 7 / LORA_SCK):        "); Serial.println(digitalRead(D8));
@@ -441,13 +444,15 @@ void checkOtaAndResetTriggers() {
   Serial.println("--------------------------------\n");
   Serial.flush();
   
-  bool buttonState = (digitalRead(BUTTON_PIN) == LOW);
+  bool buttonState = (getWioButtonRawState() == LOW);
   
   if (wakeup_cause == ESP_SLEEP_WAKEUP_EXT0 || wakeup_cause == ESP_SLEEP_WAKEUP_EXT1 || buttonState) {
     Serial.println("[Button] Boot/Wakeup triggered by Button.");
+    setXiaoLedMode(LED_MODE_ON); // Turn green LED ON
     playRandomSound();
   } else {
     Serial.println("[System] Timer wakeup. Triggering playback...");
+    setXiaoLedMode(LED_MODE_ON); // Turn green LED ON
     playRandomSound();
   }
 }
@@ -478,10 +483,8 @@ void setup() {
   gpio_hold_dis(GPIO_NUM_3); // D2 / GPIO 3 (LoRa RST)
   rtc_gpio_deinit(GPIO_NUM_4); // D3 / GPIO 4
 
-  pinMode(LED_PIN, OUTPUT);
-  digitalWrite(LED_PIN, LOW);
-
-  pinMode(BUTTON_PIN, INPUT_PULLUP);
+  initLedsAndButtons();
+  updateLedsAndButtons(); // Perform initial sample
 
 #if (TIME_SYNC_MODE == 1)
   if (!TimeSyncLoRa::init(TIME_SYNC_MASTER)) {
@@ -495,7 +498,7 @@ void setup() {
   Serial.println("[LoRa] SX1262 LoRa module disabled. D8/D9/D10 pins freed.");
 #endif
 
-  buttonLastState = digitalRead(BUTTON_PIN);
+  buttonLastState = getWioButtonRawState();
   lastRawState = buttonLastState;
   debouncedState = buttonLastState;
   if (buttonLastState == LOW) {
@@ -599,6 +602,7 @@ void handleSerialCommands() {
 }
 
 void loop() {
+  updateLedsAndButtons();
   handleSerialCommands();
   if (otaModeActive) {
     handleOTAServer();
@@ -613,12 +617,12 @@ void loop() {
       Serial.println("[Playback] Test tone finished (5 second limit reached).");
       wavGen->stop();
       muteAmplifier();
-      digitalWrite(LED_PIN, LOW);
+      setXiaoLedMode(LED_MODE_OFF);
     } else if (!wavGen->loop()) {
       Serial.println("[Playback] Test tone finished.");
       wavGen->stop();
       muteAmplifier();
-      digitalWrite(LED_PIN, LOW);
+      setXiaoLedMode(LED_MODE_OFF);
     }
   }
 
@@ -634,7 +638,7 @@ void loop() {
       }
       
       mp3->stop();
-      digitalWrite(LED_PIN, LOW);
+      setXiaoLedMode(LED_MODE_OFF);
       float endTemp = readCPUTemperature();
       Serial.print("[Playback] Finished playing. Duration: ");
       Serial.print(millis() - playStartTime);
@@ -650,8 +654,20 @@ void loop() {
 
 #if (TIME_SYNC_MODE == 1)
   TimeSyncLoRa::update();
+  if (TimeSyncLoRa::isSynced()) {
+    setWioLedMode(LED_MODE_BLINK_FAST);
+  } else {
+    setWioLedMode(LED_MODE_BLINK_SLOW);
+  }
 #elif (TIME_SYNC_MODE == 2)
   TimeSyncEspNow::update();
+  if (TimeSyncEspNow::isSynced()) {
+    setWioLedMode(LED_MODE_BLINK_FAST);
+  } else {
+    setWioLedMode(LED_MODE_BLINK_SLOW);
+  }
+#else
+  setWioLedMode(LED_MODE_OFF);
 #endif
 
 #if (TIME_SYNC_MODE == 1 || TIME_SYNC_MODE == 2)
@@ -686,6 +702,7 @@ void loop() {
       
       unmuteAmplifier();
       delay(15);
+      setXiaoLedMode(LED_MODE_ON); // Turn green LED ON
       
       Serial.printf("[Sync] Triggering play of: %s\n", scheduledPlayFile);
       playSound(scheduledPlayFile);
@@ -693,8 +710,6 @@ void loop() {
     }
   }
 #endif
-
-
 
   static unsigned long lastDebugPrint = 0;
   if (millis() - lastDebugPrint > 500) {
