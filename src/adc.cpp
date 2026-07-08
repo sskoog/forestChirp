@@ -121,22 +121,22 @@ void adcTimerTask(void *pvParameters) {
     #if (NODE_ID == 0)
     // On NODE 0, POT_DSP_PIN is D9 (shared with MISO). Safe sample only when SPI CS (LORA_NSS) is HIGH.
     if (digitalRead(LORA_NSS) == HIGH) {
-      pinMode(POT_DSP_PIN, INPUT);
-      analogSetPinAttenuation(POT_DSP_PIN, ADC_11db);
-      pot1Buffer.push(analogRead(POT_DSP_PIN));
+      pinMode(POT2_PIN, INPUT);
+      analogSetPinAttenuation(POT2_PIN, ADC_11db);
+      pot1Buffer.push(analogRead(POT2_PIN));
       
       if (!ampIsUnmuted) {
-        pinMode(POT_DSP_PIN, OUTPUT);
-        digitalWrite(POT_DSP_PIN, LOW);
+        pinMode(POT2_PIN, OUTPUT);
+        digitalWrite(POT2_PIN, LOW);
       }
     }
     
-    // POT_VOL_PIN is D5 (freed BCLK), completely unshared. Safe to read anytime.
-    analogSetPinAttenuation(POT_VOL_PIN, ADC_11db);
-    pot2Buffer.push(analogRead(POT_VOL_PIN));
+    // POT1_PIN is D5 (freed BCLK), completely unshared. Safe to read anytime.
+    analogSetPinAttenuation(POT1_PIN, ADC_11db);
+    pot2Buffer.push(analogRead(POT1_PIN));
     #else
-    pot1Buffer.push(analogRead(POT_DSP_PIN));
-    pot2Buffer.push(analogRead(POT_VOL_PIN));
+    pot1Buffer.push(analogRead(POT1_PIN));
+    pot2Buffer.push(analogRead(POT2_PIN));
     #endif
     #endif
     

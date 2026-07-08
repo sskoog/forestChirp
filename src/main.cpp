@@ -258,6 +258,20 @@ WebServer server(80);
 // Forward declarations
 void goToSleep();
 
+void printPinStatus() {
+  Serial.println("Pin States right before sleep (1=HIGH, 0=LOW):");
+  Serial.print("  D0 (GPIO 1 ):   "); Serial.println(digitalRead(D0));
+  Serial.print("  D1 (GPIO 2 ):   "); Serial.println(digitalRead(D1));
+  Serial.print("  D2 (GPIO 3 ):   "); Serial.println(digitalRead(D2));
+  Serial.print("  D3 (GPIO 4 ):   "); Serial.println(digitalRead(D3));
+  Serial.print("  D4 (GPIO 5 ):   "); Serial.println(digitalRead(D4));
+  Serial.print("  D5 (GPIO 6 ):   "); Serial.println(digitalRead(D5));
+  Serial.print("  D6 (GPIO 43 ):  "); Serial.println(digitalRead(D6));
+  Serial.print("  D7 (GPIO 44 ):  "); Serial.println(digitalRead(D7));
+  Serial.print("  D8 (GPIO 7 ):   "); Serial.println(digitalRead(D8));
+  Serial.print("  D9 (GPIO 8 ):   "); Serial.println(digitalRead(D9));
+  Serial.print("  D10 (GPIO 9 ):  "); Serial.println(digitalRead(D10));
+}
 
 // Deep sleep transition helper
 void goToSleep() {
@@ -288,19 +302,8 @@ void goToSleep() {
   
   esp_sleep_enable_ext1_wakeup(1ULL << GPIO_NUM_4, ESP_EXT1_WAKEUP_ANY_LOW);
 
-  Serial.println("Pin States right before sleep (1=HIGH, 0=LOW):");
-  Serial.print("  D0 (GPIO 1 / POT_VOL_PIN):     "); Serial.println(digitalRead(D0));
-  Serial.print("  D1 (GPIO 2 / POT_DSP_PIN):     "); Serial.println(digitalRead(D1));
-  Serial.print("  D2 (GPIO 3 / AMP_SD_ADC):      "); Serial.println(digitalRead(AMP_SD_PIN));
-  Serial.print("  D3 (GPIO 4 / BUTTON_PIN):      "); Serial.println(digitalRead(BUTTON_PIN));
-  Serial.print("  D4 (GPIO 5 / I2S_BCLK):        "); Serial.println(digitalRead(D4));
-  Serial.print("  D5 (GPIO 6 / LED_PIN):         "); Serial.println(digitalRead(LED_PIN));
-  Serial.print("  D6 (GPIO 43 / I2S_DOUT):       "); Serial.println(digitalRead(D6));
-  Serial.print("  D7 (GPIO 44 / I2S_LRCK):       "); Serial.println(digitalRead(D7));
-  Serial.print("  D8 (GPIO 7 / LORA_SCK):        "); Serial.println(digitalRead(D8));
-  Serial.print("  D9 (GPIO 8 / LORA_MISO):       "); Serial.println(digitalRead(D9));
-  Serial.print("  D10 (GPIO 9 / LORA_MOSI):      "); Serial.println(digitalRead(D10));
-  
+  printPinStatus();
+
   Serial.println("[Power] Deep Sleep active. Goodnight. Waiting 5s before shutting down USB...");
   Serial.flush();
   delay(5000);
@@ -434,19 +437,8 @@ void checkOtaAndResetTriggers() {
     default: Serial.println(wakeup_cause); break;
   }
   
-  Serial.println("Pin States (HIGH=1, LOW=0):");
-  Serial.print("  D0 (GPIO 1 / POT_VOL_PIN):     "); Serial.println(digitalRead(D0));
-  Serial.print("  D1 (GPIO 2 / POT_DSP_PIN):     "); Serial.println(digitalRead(D1));
-  Serial.print("  D2 (GPIO 3 / AMP_SD_ADC):      "); Serial.println(digitalRead(AMP_SD_PIN));
-  Serial.print("  GPIO 21 (Wio Button):          "); Serial.println(digitalRead(BUTTON_PIN));
-  Serial.print("  D4 (GPIO 5 / I2S_BCLK):        "); Serial.println(digitalRead(D4));
-  Serial.print("  GPIO 48 (Status LED):          "); Serial.println(digitalRead(LED_PIN));
-  Serial.print("  D6 (GPIO 43 / I2S_DOUT):       "); Serial.println(digitalRead(D6));
-  Serial.print("  D7 (GPIO 44 / I2S_LRCK):       "); Serial.println(digitalRead(D7));
-  Serial.print("  D8 (GPIO 7 / LORA_SCK):        "); Serial.println(digitalRead(D8));
-  Serial.print("  D9 (GPIO 8 / LORA_MISO):       "); Serial.println(digitalRead(D9));
-  Serial.print("  D10 (GPIO 9 / LORA_MOSI):      "); Serial.println(digitalRead(D10));
-  Serial.println("--------------------------------\n");
+  printPinStatus();
+
   Serial.flush();
   
 #if (NODE_ID != 0)
@@ -544,13 +536,13 @@ void setup() {
   digitalWrite(VIRTUAL_3V3_PIN2, HIGH);
 #endif
   
-  pinMode(POT_DSP_PIN, INPUT);
-  pinMode(POT_VOL_PIN, INPUT);
+  pinMode(POT1_PIN, INPUT);
+  pinMode(POT2_PIN, INPUT);
   
   // Populate initial readings to fill the ring buffers immediately
   for (int i = 0; i < 5; i++) {
-    pot1Buffer.push(analogRead(POT_DSP_PIN));
-    pot2Buffer.push(analogRead(POT_VOL_PIN));
+    pot1Buffer.push(analogRead(POT1_PIN));
+    pot2Buffer.push(analogRead(POT2_PIN));
     if (ampIsUnmuted) {
       analogSetPinAttenuation(BATTERY_ADC_PIN, ADC_11db);
       vbatBuffer.push(analogRead(BATTERY_ADC_PIN));

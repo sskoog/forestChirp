@@ -297,7 +297,7 @@ namespace TimeSyncLoRa {
         packet.buttonState = buttonState;
 
         // Send over LoRa
-        radioModule.transmit((uint8_t*)&packet, sizeof(Node0DataPacket));
+        int state = radioModule.transmit((uint8_t*)&packet, sizeof(Node0DataPacket));
 
         // Re-enter receive mode
         radioModule.startReceive();
@@ -309,8 +309,9 @@ namespace TimeSyncLoRa {
         }
 
         // Print debug status
-        Serial.printf("[LoRa] NODE0 send - Seq: %u | Pot1: %u | Pot2: %u | Button: %d | MasterTime: %u\n",
-                      packet.seq, packet.pot1, packet.pot2, buttonState, packet.timestamp);
+        Serial.printf("[LoRa] NODE0 send - Seq: %u | Pot1: %u | Pot2: %u | Button: %d | MasterTime: %u | Status: %s\n",
+                      packet.seq, packet.pot1, packet.pot2, buttonState, packet.timestamp,
+                      state == RADIOLIB_ERR_NONE ? "OK" : ("FAIL (" + String(state) + ")").c_str());
     }
 
 } // namespace TimeSyncLoRa
