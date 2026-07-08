@@ -288,6 +288,7 @@ namespace TimeSyncLoRa {
 
         // Read OCP Configuration register (0x08E7)
         uint8_t val = radioMod->SPIreadRegister(0x08E7);
+        Serial.printf("[LoRa] debug register 0x08E7 read: 0x%02X\n", val);
 
         restoreSpiMiso();
 
