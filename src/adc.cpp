@@ -124,16 +124,9 @@ void adcTimerTask(void *pvParameters) {
     // 1. Sample ADC values and push to buffers (local offline mode OR Node 0 master)
     #if (TIME_SYNC_MODE == 0 || NODE_ID == 0)
     #if (NODE_ID == 0)
-    // On NODE 0, POT2_PIN is D9 (shared with MISO). Safe sample only when SPI CS is HIGH and SPI is inactive.
-    if (digitalRead(LORA_NSS) == HIGH && loraSpiActiveCount == 0) {
-      // Disconnect MISO from SPI and measure analog voltage
-      analogSetPinAttenuation(POT2_PIN, ADC_11db);
-      pot1Buffer.push(analogRead(POT2_PIN));
-      
-      // Re-route GPIO 8 (D9) back to SPI MISO input peripheral
-      pinMode(POT2_PIN, INPUT);
-      spiAttachMISO(SPI.bus(), POT2_PIN);
-    }
+    // On NODE 0, we have disabled pin-sharing on D9 (LORA_MISO).
+    // pot1Buffer corresponds to POT2 (DSP mode), we push a dummy middle value.
+    pot1Buffer.push(2048); 
     
     // POT1_PIN is D5 (freed BCLK), completely unshared. Safe to read anytime.
     analogSetPinAttenuation(POT1_PIN, ADC_11db);

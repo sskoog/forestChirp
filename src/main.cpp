@@ -537,12 +537,19 @@ void setup() {
 #endif
   
   pinMode(POT1_PIN, INPUT);
+#if (NODE_ID != 0)
   pinMode(POT2_PIN, INPUT);
+#endif
   
   // Populate initial readings to fill the ring buffers immediately
   for (int i = 0; i < 5; i++) {
+#if (NODE_ID == 0)
+    pot1Buffer.push(2048); // Dummy middle value
+    pot2Buffer.push(analogRead(POT1_PIN));
+#else
     pot1Buffer.push(analogRead(POT1_PIN));
     pot2Buffer.push(analogRead(POT2_PIN));
+#endif
     if (ampIsUnmuted) {
       analogSetPinAttenuation(BATTERY_ADC_PIN, ADC_11db);
       vbatBuffer.push(analogRead(BATTERY_ADC_PIN));
