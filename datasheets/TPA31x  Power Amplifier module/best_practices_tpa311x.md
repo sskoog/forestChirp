@@ -92,7 +92,7 @@ Texas Instruments designed the TSSOP-28 package of the mono **TPA3112D1** and th
 *   The PCM5102A DAC outputs a ground-centered (bipolar) single-ended signal (`L-OUT`/`R-OUT`) ranging from $-3\text{ V}$ to $+3\text{ V}$ relative to `AGND`.
 *   The TPA input pins are biased internally at a $3\text{ V}$ DC offset.
 *   The PCBA includes an AC-coupling capacitor between the external `IN` header pin and the TPA chip's input pin.
-*   **Conclusion:** They are 100% compatible. The capacitor blocks the $3\text{ V}$ DC bias from flowing back to the DAC, while allowing the AC audio waveform to pass cleanly. The $30\text{ k}\Omega - 60\text{ k}\Omega$ input impedance presents a very light load for the DAC, keeping THD at a minimum.
+*   **Conclusion:** They are 100% compatible. The capacitor blocks the $3\text{ V}$ DC bias from flowing back to the DAC, while allowing the AC audio waveform to pass cleanly. The 30 kΩ - 60 kΩ input impedance presents a very light load for the DAC, keeping THD at a minimum.
 
 ---
 
@@ -102,16 +102,25 @@ Texas Instruments designed the TSSOP-28 package of the mono **TPA3112D1** and th
     
     | GAIN1 (Pin 6) | GAIN0 (Pin 5) | Amplifier Gain (dB) | Input Impedance ($Z_I$, kΩ) |
     | :--- | :--- | :--- | :--- |
-    | **0 (GND)** | **0 (GND)** | **20 dB** | **60 kΩ** |
-    | **0 (GND)** | **1 (HIGH)** | **26 dB** | **30 kΩ** |
+    | 0 (GND) | 0 (GND) | 20 dB | 60 kΩ |
+    | 0 (GND) | 1 (HIGH) | 26 dB | 30 kΩ |
     | 1 (HIGH) | 0 (GND) | 32 dB | 15 kΩ |
-    | 1 (HIGH) | 1 (HIGH) | 36 dB | 9 kΩ |
+    | **1 (HIGH)** | **1 (HIGH)** | **36 dB** | **9 kΩ** |
 
-*   **The PCBA Implementation:**
+*   **The original PCBA Implementation:**
     *   Pin 5 is pulled low by a 100 kOhm resistor (R28) --> GAIN0 = LOW
-    *   Pin 6 is pulled low by a 10 kOhm resistor, and pulled to GVDD (ca 7 V) through another 10 kOhm resistor. --> GAIN1 = High
-    *   Resulting gain settings: 26 dB ($20\times$ voltage gain).
-    *   The corresponding input impedance is **$30\text{ k}\Omega$**.
+    *   Pin 6 is pulled low by a 10 kOhm resistor (R22), and pulled to GVDD (ca 7 V) by 10 kOhm resistor (R27). --> GAIN1 = High
+    *   Resulting gain settings: 32 dB (x40 voltage gain).
+    *   The corresponding input impedance is **15 kΩ**.
+
+*  **Recommended PCB change:** 
+    *   To lower the noise floor, and increase the dynamic range, REMOVE resistor R27
+    *   This will set GAIN1 to 0 (LOW), which results in 20 dB gain (x10 voltage gain) and 60 kΩ input impedance. 
+    * At 13 V power amp supply and BTL mode, the maximum rms output voltage is about 8.5 V.
+    * The DAC is rated for 2.1 V rms output voltage. 
+    * --> Still enough voltage headroom to reach full audio loudness
+    
+  
 
 
 ---

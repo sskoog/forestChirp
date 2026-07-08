@@ -34,6 +34,13 @@ Selected Speakers:
 - **[Visaton FR 8 WP-4 Audio Driver](https://www.soundimports.eu/en/visaton-fr-8-wp-4.html):** Weather-resistant, 4 Ohm, full-range 8 cm driver. (Purchased: 2)
 - **[Visaton 5070 polyester speaker damping](https://www.soundimports.eu/en/visaton-5070.html):** (Purchased: 1)
 
+#### Hardware modifications
+- (optional) Audio power amp: De-solder SMD-resistor R27 to change gain from 32 dB to 20 dB. This will lower noise floor and increase audio dynamic range.
+- (optional) Autio power amp: Solder a 22 kOhm resistor from pin header MUTE (+) to GND. Now the MUTE signal becomes dual-purpose voltage measurement, since it is voltage-divided by the internal 100 kOhm + 1 kOhm pul-up resitors to 12 V. When power amp is active (not pulled to ground), read it with a 3.3 V-compatible ADC input pin (any ESP32 analog input).
+- DAC: Hard-solder XSMT to HIGH (3.3. V), and FLT, DEMP, FMT and SCK to LOW.
+- ...   
+
+
 ### Power Source
 - **[18650 Li-ion Cells](https://www.aliexpress.com/item/1005012522320501.html):** 3500 mAh discharge INR18650-MJ1 3.7 V rechargeable.
 - **[18650 3S Battery Cell Holder](https://www.aliexpress.com/item/1005010370197901.html):** Battery holder with simple charging controller for three 18650 cells connected in series, providing a ~11.1V to 12.6V power supply, which is well-suited for driving the TPA3118 amplifier. (Purchased: 4)

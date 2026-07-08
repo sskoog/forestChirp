@@ -68,9 +68,9 @@ void setTargetVolume_pct(int pct) {
 }
 
 void muteAmplifier() {
-    // For calibration: keep the amplifier enabled!
-    pinMode(AMP_SD_PIN, INPUT);
-    ampIsUnmuted = true;
+    pinMode(AMP_SD_PIN, OUTPUT);
+    digitalWrite(AMP_SD_PIN, LOW);
+    ampIsUnmuted = false;
 }
 
 void unmuteAmplifier() {
@@ -474,7 +474,8 @@ void setup() {
 
   randomSeed(esp_random());
 
-  gpio_hold_dis(GPIO_NUM_3); // D2 / GPIO 3
+  gpio_hold_dis(GPIO_NUM_8); // D9 / GPIO 8 (MISO / Mute / Vbat)
+  gpio_hold_dis(GPIO_NUM_3); // D2 / GPIO 3 (LoRa RST)
   rtc_gpio_deinit(GPIO_NUM_4); // D3 / GPIO 4
 
   pinMode(LED_PIN, OUTPUT);
@@ -549,6 +550,11 @@ void enterLightSleepIfNeeded() {
   if (!otaModeActive && !isAudioActive && !playScheduled) {
     Serial.flush();
     
+    // Lock D9 (GPIO 8) LOW to mute amplifier during sleep
+    pinMode(AMP_SD_PIN, OUTPUT);
+    digitalWrite(AMP_SD_PIN, LOW);
+    gpio_hold_en(GPIO_NUM_8);
+    
     // Enable wakeup on LoRa DIO1 (D0 / GPIO 1) going HIGH
     esp_sleep_enable_ext0_wakeup(GPIO_NUM_1, 1);
     
@@ -556,6 +562,9 @@ void enterLightSleepIfNeeded() {
     esp_sleep_enable_ext1_wakeup(1ULL << 21, ESP_EXT1_WAKEUP_ANY_LOW);
     
     esp_light_sleep_start();
+    
+    // Release D9 hold immediately upon waking up
+    gpio_hold_dis(GPIO_NUM_8);
   }
 }
 #endif

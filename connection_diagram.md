@@ -17,47 +17,44 @@ The core of each node is the **Seeed Studio XIAO ESP32-S3** plugged directly int
 >     *   *In our B2B stacked configuration:* The LoRa control lines and SPI bus are routed entirely through the underside 30-pin Board-to-Board (B2B) connector. This keeps the XIAO ESP32-S3's side pin headers electrically free and open for external wiring.
 >     *   *In a through-hole stacked configuration (non-B2B version):* The LoRa module uses standard pin headers to route SPI and control lines, occupying pins D0 (DIO1), D1 (BUSY), D2 (RST), D3 (NSS), D4 (RF_SW), D8 (SCK), D9 (MISO), and D10 (MOSI). In that setup, those pins are electrically shared and cannot be used for external peripherals.
 
-### 🚀 Decoupled Pin Design & Dual-Use Telemetry
+### 🚀 Decoupled Pin Design
 By using Dupont wires directly to the XIAO headers, we have optimized the pin assignments to keep the SPI bus fully reserved for LoRa:
-*   **LoRa SPI Pins (D8, D9, D10):** These pins are fully reserved for the SX1262 LoRa SPI interface to allow enabling LoRa in the future. They are not connected to any audio components or potentiometers.
-*   **Dual-Use Control & Telemetry (D2 / GPIO 3):** Pin D2 is configured for dual-use. When the ESP32 actively drives the pin LOW, it forces the amplifier into standby (mute) for low-power sleep. When the pin is configured as a high-impedance INPUT (floating), the external 22k resistor to Ground combined with the amplifier module's internal 100k pull-up enables the amplifier and scales the 12V battery rail to a safe level (~2.15V to 2.65V) for the ESP32's ADC (on channel ADC1_CH2).
-*   **I2S DAC Bus:** Routed to **D4 (BCLK)**, **D7 (LRCK)**, and **D6 (DIN)**. This avoids any overlap with the LoRa SPI bus.
-*   **Potentiometers:** Wiper outputs are connected to **D1** (DSP Mode pot) and **D0** (Volume pot).
-*   **Hardware 3.3V Rail:** The potentiometer high legs are connected directly to the physical 3.3V header pin on the XIAO rather than using a GPIO virtual VCC, saving an extra pin.
+*   **LoRa SPI Pins (D8, D9, D10):** These pins are fully reserved for the SX1262 LoRa SPI interface. They are pre-wired through the underside B2B connector and require no external connections.
+*   **I2S DAC Bus:** Routed to **D5 (BCLK)**, **D7 (LRCK)**, and **D6 (DIN)**. This avoids any overlap with the LoRa SPI bus.
 
 ---
 
 ## 2. Pin Mapping Table
 
-| Pin / Pad | ESP32-S3 GPIO | Pin Type | Function / Role | Connected to Module / Pin |
-| :--- | :--- | :--- | :--- | :--- |
-| **D0** | GPIO 1 | Castellated Edge Pin | LoRa DIO1 / Vol wiper | Pre-wired internally to SX1262 **DIO1** (Packet interrupt / Sleep Wakeup). Shared with Potentiometer 2 wiper (disconnected during active LoRa). |
-| **D1** | GPIO 2 | Castellated Edge Pin | LoRa BUSY / DSP wiper | Pre-wired internally to SX1262 **BUSY** (Modem status indicator). Shared with Potentiometer 1 wiper (disconnected during active LoRa). |
-| **D2** | GPIO 3 | Castellated Edge Pin | Telemetry / RST / SD | Shared line: SX1262 **RST** and TPA311x Amp `SD` Pin via R26 (1k). Actively driven LOW to shutdown/mute and reset LoRa. Configured as high-impedance INPUT to unmute Amp and read Battery ADC. |
-| **D3** | GPIO 4 | Castellated Edge Pin | LoRa NSS / Button | Pre-wired internally to SX1262 **NSS** (SPI Chip Select). Shared with Push Button switch contact. |
-| **D4** | GPIO 5 | Castellated Edge Pin | LoRa RF_SW | Pre-wired internally to PE4259 **RF_SW VDD** (Antenna switch power gate). |
-| **D5** | GPIO 6 | Castellated Edge Pin | I2S BCLK / LED | PCM5102A DAC **BCK** (I2S Clock). Shared with Status LED anode (through 220–330 Ohm resistor). |
-| **D6** | GPIO 43 | Castellated Edge Pin | I2S DOUT | PCM5102A DAC **DIN** (I2S Data). |
-| **D7** | GPIO 44 | Castellated Edge Pin | I2S LRCK | PCM5102A DAC **LCK** (I2S Word Select). |
-| **D8** | GPIO 7 | Castellated Edge Pin | LoRa SPI SCK | Pre-wired internally to SX1262 **SCK** (SPI Clock). |
-| **D9** | GPIO 8 | Castellated Edge Pin | LoRa SPI MISO | Pre-wired internally to SX1262 **MISO** (SPI Master In Slave Out). |
-| **D10** | GPIO 9 | Castellated Edge Pin | LoRa SPI MOSI | Pre-wired internally to SX1262 **MOSI** (SPI Master Out Slave In). |
-| **3V3** | — | Castellated Edge Pin | 3.3V Power Output | Regulated 3.3V output from onboard LDO. Connected to Potentiometers high legs. |
-| **GND** | — | Castellated Edge Pin | System Ground | Common Ground Rail (Buck Vout-, DAC GND, Amp GND, External 22k Pulldown, Button Terminal 2). |
-| **5V** | — | Castellated Edge Pin | 5V Power Output/Input | DC-DC Buck Converter **Vout+** & DAC **VCC**. |
-| **GPIO 0** | GPIO 0 | Onboard (XIAO module) | BOOT Button | Onboard active-LOW BOOT button. Held LOW to enter serial bootloader mode during reset. |
-| **EN** | — | Onboard (XIAO module) | RESET Button | Hardware reset pin. Restarts the ESP32-S3 when pulled LOW. |
-| **GPIO 21** | GPIO 21 | Onboard (XIAO / Wio) | User LED / User Button | Shared: Onboard yellow/orange User LED (active-LOW) on the XIAO module, and pre-wired to Wio-SX1262 User Button (active-LOW). |
-| **GPIO 48** | GPIO 48 | Onboard (Wio Shield) | Status LED | Onboard Wio-SX1262 green LED (active-HIGH) for visual alerts / status checks. |
-| **CHG** | — | Onboard (XIAO module) | Battery Charge LED | Hard-wired charge status indicator. Illuminates when USB power is charging a battery connected to the bottom pads (no GPIO connection). |
-| **BAT+** | — | Underside SMD Pad | Battery Positive Input | Connects to the positive terminal of a 3.7V - 4.2V lithium-polymer battery. |
-| **BAT-** | — | Underside SMD Pad | Battery Negative / GND | Connects to the negative terminal of the lithium battery (Ground). |
-| **MTCK** | GPIO 39 | Underside SMD Pad | JTAG Debug Clock | JTAG debug clock pin. Can be used as general-purpose GPIO if debugging is disabled. |
-| **MTDO** | GPIO 40 | Underside SMD Pad | JTAG Debug DO | JTAG debug data out pin. Can be used as general-purpose GPIO if debugging is disabled. |
-| **MTDI** | GPIO 41 | Underside SMD Pad | JTAG Debug DI | JTAG debug data in pin. Can be used as general-purpose GPIO if debugging is disabled. |
-| **MTMS** | GPIO 42 | Underside SMD Pad | JTAG Debug MS | JTAG debug mode select pin. Can be used as general-purpose GPIO if debugging is disabled. |
-| **USB D+** | GPIO 20 | Underside SMD Pad | USB Data Positive | Native USB D+ data line. In parallel with USB-C port pin. |
-| **USB D-** | GPIO 19 | Underside SMD Pad | USB Data Negative | Native USB D- data line. In parallel with USB-C port pin. |
+| Pin / Pad | ESP32-S3 GPIO | Pin Type | Function / Role | Signal Level / Status | Connected to Module / Pin |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **D0** | GPIO 1 | Castellated Edge Pin | LoRa DIO1 | Active-HIGH (interrupt trigger) | Pre-wired internally to SX1262 **DIO1** (Packet interrupt / Sleep Wakeup).  |
+| **D1** | GPIO 2 | Castellated Edge Pin | LoRa BUSY | Active-HIGH (modem busy status) | Pre-wired internally to SX1262 **BUSY** (Modem status indicator).  |
+| **D2** | GPIO 3 | Castellated Edge Pin | LoRa RST | Active-LOW reset, weak internal pull-up (50k-100k Ohm) | Pre-wired internally to SX1262 **RST** (Active-low hardware reset).  |
+| **D3** | GPIO 4 | Castellated Edge Pin | LoRa NSS | Active-LOW select, pulled HIGH when inactive | Pre-wired internally to SX1262 **NSS** (SPI Chip Select).  |
+| **D4** | GPIO 5 | Castellated Edge Pin | LoRa RF_SW | Active-HIGH power control | Pre-wired internally to PE4259 **RF_SW VDD** (Antenna switch power gate).  |
+| **D5** | GPIO 6 | Castellated Edge Pin | I2S BCLK | High-frequency AC clock (I2S Bit Clock) | PCM5102A DAC **BCK** (I2S Clock). |
+| **D6** | GPIO 43 | Castellated Edge Pin | I2S DOUT | High-frequency AC data stream (I2S Data) | PCM5102A DAC **DIN** (I2S Data). |
+| **D7** | GPIO 44 | Castellated Edge Pin | I2S LRCK | AC clock (I2S Word Select) | PCM5102A DAC **LCK** (I2S Word Select). |
+| **D8** | GPIO 7 | Castellated Edge Pin | LoRa SPI SCK | High-frequency AC clock (SPI Clock). Idle LOW from ESP. | Pre-wired internally to SX1262 **SCK** (SPI Clock). |
+| **D9** | GPIO 8 | Castellated Edge Pin | SPI MISO / Mute / Vbat | Triple-Function: High-speed SPI MISO, Analog Vbat input, and active-LOW Amp Mute | Shared line: Pre-wired internally to SX1262 **MISO** and externally wired to TPA311x **MUTE/SD** via 1k Ohm series resistor and 22k Ohm pull-down to Ground. |
+| **D10** | GPIO 9 | Castellated Edge Pin | LoRa SPI MOSI | High-frequency AC data (SPI Master Out). Idle LOW from ESP. | Pre-wired internally to SX1262 **MOSI** (SPI Master Out Slave In). |
+| **3V3** | — | Castellated Edge Pin | 3.3V Power Output | Steady 3.3V DC output | Regulated 3.3V output from onboard LDO. Unused. |
+| **GND** | — | Castellated Edge Pin | System Ground | 0V Reference ground | Common Ground Rail (Buck Vout-, DAC GND, Amp GND). |
+| **5V** | — | Castellated Edge Pin | 5V Power Output/Input | Steady 5.0V DC input/output | DC-DC Buck Converter **Vout+** & DAC **VCC**. |
+| — | GPIO 0 | Onboard (XIAO module) | BOOT Button | Active-LOW, weak internal pull-up | Onboard active-LOW BOOT button. Held LOW to enter serial bootloader mode during reset. |
+| — | — | Onboard (XIAO module) | RESET Button | Active-LOW, hardware pull-up | Hardware reset pin. Restarts the ESP32-S3 when pulled LOW. |
+| **GPIO 21** | GPIO 21 | Onboard (XIAO / Wio) | User LED / User Button | Active-LOW, hardware/internal pull-up | Shared: Onboard yellow/orange User LED (active-LOW) on the XIAO module, and pre-wired to Wio-SX1262 User Button (active-LOW). |
+| **GPIO 48** | GPIO 48 | Onboard (Wio Shield) | Status LED | Active-HIGH, weak internal pull-down | Onboard Wio-SX1262 green LED (active-HIGH) for visual alerts / status checks. |
+| — | — | Onboard (XIAO module) | Battery Charge LED | Active-LOW (active during charging) | Hard-wired charge status LED. On when USB power is charging a battery connected to the bottom XIAO pads. |
+| **BAT+** | — | XIAO underside SMD Pad | Battery Positive Input | Analog battery voltage range (3.0V - 4.2V) | Connects to the positive terminal of a 3.7V - 4.2V lithium-polymer battery. |
+| **BAT-** | — | XIAO underside SMD Pad | Battery Negative / GND | 0V Reference ground | Connects to the negative terminal of the lithium battery (Ground). |
+| **MTCK** | GPIO 39 | XIAO underside SMD Pad | JTAG "MTDS" | JTAG interface / Bi-stable GPIO | JTAG debug clock pin. Can be used as general-purpose GPIO if debugging is disabled. |
+| **MTDO** | GPIO 40 | XIAO underside SMD Pad | JTAG "MTDO" | JTAG interface / Bi-stable GPIO | JTAG debug data out pin. Can be used as general-purpose GPIO if debugging is disabled. |
+| **MTDI** | GPIO 41 | XIAO underside SMD Pad | JTAG "MTDI" | JTAG interface / Bi-stable GPIO | JTAG debug data in pin. Can be used as general-purpose GPIO if debugging is disabled. |
+| **MTMS** | GPIO 42 | XIAO underside SMD Pad | JTAG "MTMS" | JTAG interface / Bi-stable GPIO | JTAG debug mode select pin. Can be used as general-purpose GPIO if debugging is disabled. |
+| **USB D+** | GPIO 20 | XIAO underside SMD Pad | USB Data Positive | High-speed differential AC data line | Native USB D+ data line. Can be configured as ADC. |
+| **USB D-** | GPIO 19 | XIAO underside SMD Pad | USB Data Negative | High-speed differential AC data line | Native USB D- data line. Can be configured as ADC. |
 
 ---
 
@@ -102,11 +99,11 @@ The system runs on a **3S 18650 Li-ion battery pack (11.1V - 12.6V)**, which dir
 ## 4. Module-by-Module Connection Details
 
 ### A. PCM5102A I2S DAC Module
-The PCM5102A converts the digital audio stream to analog. Because I2S has been relocated to unshared pins, you can connect directly to D4, D6, and D7.
+The PCM5102A converts the digital audio stream to analog. Because I2S has been relocated to unshared pins, you can connect directly to D5, D6, and D7.
 
 *   **VCC** -> **5V** (from Buck Converter Vout+)
 *   **GND** -> **GND** (System Ground)
-*   **BCK** -> **D4** of XIAO
+*   **BCK** -> **D5** of XIAO
 *   **LCK** -> **D7** of XIAO
 *   **DIN** -> **D6** of XIAO
 *   **SCK** -> **GND** (Analog System Clock: **Must be connected to GND** to trigger the internal PLL for generating SCK from BCK. If left floating, the DAC will not output audio!)
@@ -132,47 +129,23 @@ This module amplifies the mono analog signal to drive the Visaton speaker.
 *   **GND** -> **GND** (Power Ground)
 *   **IN+** -> **L-OUT** (from DAC)
 *   **IN-** -> **AGND** (from DAC)
-*   **MUTE / SD / EN** -> **D2** of XIAO
-    *   *Note: D2 (GPIO 3) is a dual-use pin. To sleep/mute the amplifier, the ESP32 sets D2 as OUTPUT LOW. To play/unmute, the ESP32 sets D2 to high-impedance INPUT mode. In this input mode, the TPA board's internal 100k pull-up enables the chip and acts as our battery sensing line. During deep sleep, D2 is held LOW via RTC pad hold registers to keep the amplifier off and prevent noise.*
+*   **MUTE / SD / EN** -> Connect to **D9** of XIAO via a **1 kOhm series resistor**.
+    *   *Note: Pin D9 (GPIO 8) acts as a triple-function line. When the ESP32 is asleep or idle, it drives D9 LOW to mute the amplifier. During audio playback, it sets D9 to high-impedance INPUT mode, allowing the TPA board's internal 100k pull-up (combined with an external 22k pull-down) to pull the SD pin to ~2.16V (unmuting it) and reads the scaled analog voltage to measure battery levels. During short SPI transactions, the toggling MISO data is smoothed by the TPA's internal soft-start filter capacitor, keeping the amplifier silent.*
 *   **OUT+** / **OUT-** -> Connect directly to the **Visaton FR 8 WP Speaker** terminals.
-
-### C. Dual-Use Telemetry Resistor
-To monitor the 12V battery voltage without a separate divider or GPIO pin, we connect a pull-down resistor to the MUTE header pin:
-
-1.  Connect one end of a **22k Ohm resistor ($R_{\text{ext}}$)** to **Pin 1 of the TPA MUTE/SD header** (connected to **D2** of the XIAO).
-2.  Connect the other end of $R_{\text{ext}}$ to **GND**.
-
-> [!TIP]
-> The internal $100\text{ k}\Omega$ pull-up resistor ($R_{23}$) and $1\text{ k}\Omega$ series resistor ($R_{26}$) on the TPA board combine with this external $22\text{ k}\Omega$ resistor to form a divider with a **5.5909 ratio**. When the ESP32 un-mutes the pin (by setting it to high-impedance INPUT mode), the divider pulls the SD pin to ~2.2V (waking the amplifier) and the ESP32 measures the scaled analog voltage via channel ADC1_CH2.
-
-### D. Push Button & Status LED
-The push button with a built-in status LED provides manual playback triggers and visual battery status checks.
-
-*   **Button Switch Contacts:**
-    *   Terminal 1 -> **D3** of XIAO (configured as `INPUT_PULLUP` in code)
-    *   Terminal 2 -> **GND** (System Ground)
-*   **Status LED Contacts:**
-    *   Anode (+) -> **D5** of XIAO **through a 220–330 Ohm current-limiting resistor**.
-    *   Cathode (-) -> **GND** (System Ground)
-
-> [!WARNING]
-> Do not connect the LED anode directly to D7 without a resistor unless the button datasheet explicitly specifies a built-in resistor for 3.3V operation. Running a bare LED directly from a GPIO pin can burn out both the LED and the ESP32-S3 pin.
 
 ### E. SX1262 LoRa Module (Wio Shield)
 The Semtech SX1262 transceiver resides on the Wio expansion shield. The connections are pre-wired through the underside Board-to-Board (B2B) connector of the stacked XIAO module, freeing the side headers.
 | Signal Type | Pin Name | XIAO Pin (GPIO) | Direction / Description |
 | :--- | :--- | :--- | :--- |
 | **SPI Bus** | **SCK** | D8 (GPIO 7) | **Output (Master):** SPI Clock, driven actively by the ESP32 up to 16 MHz. |
-| **SPI Bus** | **MISO** | D9 (GPIO 8) | **Input (Master):** SPI Master In Slave Out, driven by the SX1262 when NSS is LOW. |
+| **SPI Bus** | **MISO** | D9 (GPIO 8) | **Input (Master):** SPI Master In Slave Out. Shared line (MISO / Mute / Vbat telemetry). Tri-stated by SX1262 when NSS is HIGH. |
 | **SPI Bus** | **MOSI** | D10 (GPIO 9) | **Output (Master):** SPI Master Out Slave In, driven actively by the ESP32. |
 | **Control** | **NSS** | D3 (GPIO 4) | **Output:** Active-LOW SPI Chip Select, driven by the ESP32-S3 to select the SX1262. |
-| **Control** | **RST** | D2 (GPIO 3) | **Output:** Active-LOW hardware Reset. Shared with the audio amplifier mute circuit. |
+| **Control** | **RST** | D2 (GPIO 3) | **Output:** Active-LOW hardware Reset. Dedicated line (no longer shared with amplifier mute). |
 | **Control** | **BUSY** | D1 (GPIO 2) | **Input:** Busy indicator from the SX1262. ESP32 must wait for BUSY to go LOW before sending commands. |
 | **Control** | **DIO1** | D0 (GPIO 1) | **Input:** Multi-purpose interrupt (RX/TX done, timeout, etc.). Triggers wake-up from light sleep. |
 | **RF Switch** | **RF_SW** | D4 (GPIO 5) | **Output:** Enables VDD for the PE4259 RF switch when HIGH. Set LOW during sleep to minimize leakage. |
 | **RF Switch** | **DIO2** | Pre-wired (Internal) | Configured via firmware (`setDio2AsRfSwitch(true)`) to dynamically toggle between RX and TX modes. |
-| **UI Control** | **User Button** | GPIO 21 (Internal) | **Input:** Onboard Wio-SX1262 active-LOW button for manual triggers or mode cycling. |
-| **UI Control** | **Status LED** | GPIO 48 (Internal) | **Output:** Onboard Wio-SX1262 green LED for visual alerts or status checks. |
 
 ---
 
@@ -196,15 +169,6 @@ graph TD
         XIAO[XIAO ESP32-S3<br>Stacked on Wio-SX1262]:::module
     end
 
-    subgraph UI [User Interface]
-        Btn[Push Button<br>Active-LOW]:::module
-        LED[Status LED<br>Active-HIGH]:::module
-    end
-
-    subgraph Mon [Telemetry Divider]
-        R_ext[Resistor R_ext<br>22k Ohm]:::power
-    end
-
     subgraph Aud [Audio Output Pipeline]
         DAC[PCM5102A I2S DAC]:::module
         Amp[TPA311x Amp]:::module
@@ -218,14 +182,20 @@ graph TD
     Buck -- "5V Vout+" --> XIAO
     Buck -- "5V Vout+" --> DAC
     
-    %% Audio Pins (Decoupled)
-    XIAO -- "D4 (GPIO 5) - BCLK" --> DAC
+    subgraph Mon [Telemetry Divider]
+        R_ext[Resistor R_ext<br>22k Ohm]:::power
+        R_iso[Resistor R_iso<br>1k Ohm]:::power
+    end
+
+    %% Audio Pins
+    XIAO -- "D5 (GPIO 6) - BCLK" --> DAC
     XIAO -- "D7 (GPIO 44) - LRCK" --> DAC
     XIAO -- "D6 (GPIO 43) - DIN" --> DAC
     
-    %% Mute Control & Battery Telemetry (Dual-Use)
-    XIAO -- "D2 (GPIO 3) - SD / Telemetry" --> Amp
-    Amp --- R_ext
+    %% Triple-Use Line (SPI MISO / Mute / Vbat)
+    XIAO -- "D9 (GPIO 8) - MISO/SD" --> R_iso
+    R_iso --- Amp_Mute[Amp MUTE/SD pin]
+    Amp_Mute --- R_ext
     R_ext --- GND[System GND]
     
     %% Audio signals
@@ -233,29 +203,17 @@ graph TD
     DAC -- "AGND" --> Amp
     Amp -- "OUT+ / OUT-" --> Spk
     
-    %% UI Signals
-    XIAO -- "D3 (GPIO 4)" --> Btn
-    XIAO -- "D5 (GPIO 6) -> Resistor" --> LED
-    
-    %% Potentiometers
-    XIAO -- "D1 (GPIO 2) -> Wiper" --> Pot1[DSP Mode Pot]
-    XIAO -- "D0 (GPIO 1) -> Wiper" --> Pot2[Volume Pot]
-    Power3V3[3.3V Pin] --> Pot1 & Pot2
-    
     %% Common GNDs
     Batt -.-> GND
     Buck -.-> GND
     XIAO -.-> GND
     DAC -.-> GND
     Amp -.-> GND
-    LED -.-> GND
-    Btn -.-> GND
-    Pot1 & Pot2 -.-> GND
     
     class Batt,Buck power;
-    class XIAO,Btn,LED,DAC,Amp module;
+    class XIAO,DAC,Amp module;
     class Spk audio;
-    class Pot1,Pot2 module;
+```
 
 ---
 
@@ -290,3 +248,20 @@ upload_flags = --no-stub
 With this configuration:
 *   Flashing is **100% automatic and hands-free**. You do not need to press the BOOT or RESET buttons on the board to upload.
 *   The upload speed remains fast and stable at `460800` baud.
+
+---
+
+## 8. D9 Triple-Function Pin Control Strategy
+
+To prevent hardware conflicts and digital noise coupling into the audio path, the ESP32-S3 coordinates the electrical state of **D9 (GPIO 8)** across four operational modes:
+
+| Mode / System State | D9 Pin Configuration | TPA311x Mute Status | SX1262 MISO Status | Description / Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| **A. Sleep / Idle** | `OUTPUT` driven `LOW` (0V) | Muted (0.11V on SD pin) | Tri-stated (NSS is HIGH) | Low-power sleep. Amplifier is silenced. The SX1262 MISO is disconnected and ignores the LOW level. |
+| **B. LoRa Active Sync** | `INPUT` (High-Impedance) | Muted (RC filter smoothed) | Actively Driving | Short (under 1ms) SPI packets read from LoRa. High-speed MISO toggling is filtered by the TPA's internal capacitor and does not unmute the Amp. |
+| **C. Audio Playback** | `INPUT` (High-Impedance) | Unmuted (~2.16V on SD pin) | Tri-stated (NSS is HIGH) | Playback active. TPA is unmuted via the 100k/22k divider. The ESP32's internal ADC1_CH7 reads the voltage to measure battery level. |
+| **D. Audio Playback End** | `OUTPUT` driven `LOW` (0V) | Muted (0.11V on SD pin) | Tri-stated (NSS is HIGH) | System transitions back to standby, silencing the speaker before sleep. |
+
+### Software Transition Logic:
+1. **SPI wrapper:** Every call to the `RadioLib` SPI bus is wrapped. The pin is switched to `INPUT` just before SPI transfers, and immediately switched back to `OUTPUT` `LOW` when the transaction finishes.
+2. **ADC wrapper:** Battery measurements are only executed during Audio Playback (`ampIsUnmuted == true`), ensuring the ADC does not sample the pin when held LOW.

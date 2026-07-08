@@ -2,6 +2,8 @@
 #include "config.h"
 #include <RadioLib.h>
 
+extern volatile bool ampIsUnmuted;
+
 namespace TimeSyncLoRa {
 
     // Radio instance using custom pins mapped in config.h
@@ -78,6 +80,9 @@ namespace TimeSyncLoRa {
         if (isMasterNode) {
             // Listen for incoming client sync requests
             if (digitalRead(LORA_DIO1) == HIGH) {
+                // Temporarily configure D9 as input to allow SPI MISO communication
+                pinMode(LORA_MISO, INPUT);
+
                 SyncPacket packet;
                 int state = radioModule.readData((uint8_t*)&packet, sizeof(SyncPacket));
                 if (state == RADIOLIB_ERR_NONE) {
@@ -102,6 +107,12 @@ namespace TimeSyncLoRa {
                     // Reset to receive on read error
                     radioModule.startReceive();
                 }
+
+                // Restore D9 pin state to output LOW if amplifier should be muted
+                if (!ampIsUnmuted) {
+                    pinMode(LORA_MISO, OUTPUT);
+                    digitalWrite(LORA_MISO, LOW);
+                }
             }
         }
         // Slave Node Logic
@@ -110,6 +121,9 @@ namespace TimeSyncLoRa {
 
             // 1. Periodically send a synchronization request (every 2.5 seconds)
             if (now - lastRequestTime > 2500) {
+                // Temporarily configure D9 as input to allow SPI MISO communication
+                pinMode(LORA_MISO, INPUT);
+
                 SyncPacket request;
                 request.type = PacketType::SYNC_REQUEST;
                 request.seq = ++requestSequence;
@@ -121,10 +135,19 @@ namespace TimeSyncLoRa {
 
                 // Re-enter receive mode (duty-cycled for slave)
                 radioModule.startReceiveDutyCycle(20, 500);
+
+                // Restore D9 pin state to output LOW if amplifier should be muted
+                if (!ampIsUnmuted) {
+                    pinMode(LORA_MISO, OUTPUT);
+                    digitalWrite(LORA_MISO, LOW);
+                }
             }
 
             // 2. Poll for the incoming response or playback triggers
             if (digitalRead(LORA_DIO1) == HIGH) {
+                // Temporarily configure D9 as input to allow SPI MISO communication
+                pinMode(LORA_MISO, INPUT);
+
                 SyncPacket packet;
                 int state = radioModule.readData((uint8_t*)&packet, sizeof(SyncPacket));
                 if (state == RADIOLIB_ERR_NONE) {
@@ -159,6 +182,12 @@ namespace TimeSyncLoRa {
                 
                 // Re-enter receive mode (duty-cycled for slave)
                 radioModule.startReceiveDutyCycle(20, 500);
+
+                // Restore D9 pin state to output LOW if amplifier should be muted
+                if (!ampIsUnmuted) {
+                    pinMode(LORA_MISO, OUTPUT);
+                    digitalWrite(LORA_MISO, LOW);
+                }
             }
         }
     }
@@ -186,6 +215,9 @@ namespace TimeSyncLoRa {
     void broadcastPlayTrigger(const char* filename, uint32_t delayMs) {
         if (!isMasterNode) return;
 
+        // Temporarily configure D9 as input to allow SPI MISO communication
+        pinMode(LORA_MISO, INPUT);
+
         uint32_t targetMasterTime = getMasterTime() + delayMs;
 
         SyncPacket trigger;
@@ -199,6 +231,12 @@ namespace TimeSyncLoRa {
 
         // Re-enter receive mode
         radioModule.startReceive();
+
+        // Restore D9 pin state to output LOW if amplifier should be muted
+        if (!ampIsUnmuted) {
+            pinMode(LORA_MISO, OUTPUT);
+            digitalWrite(LORA_MISO, LOW);
+        }
 
         // Also schedule locally on the master
         strncpy(pendingPlayFile, filename, sizeof(pendingPlayFile) - 1);

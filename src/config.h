@@ -10,11 +10,11 @@
 #define I2S_BCLK      D5  // GPIO 6 (Silkscreen D5) - Moved to D5 to free D4 for LoRa RF_SW
 #define I2S_LRCK      D7  // GPIO 44 (Silkscreen D7) - Relocated to free D10 for LoRa
 #define I2S_DOUT      D6  // GPIO 43 (Silkscreen D6) - Relocated to free D9 for LoRa
-#define AMP_SD_PIN    D2  // GPIO 3 (Silkscreen D2) - Shared with LORA_RST. Actively driven LOW to mute.
+#define AMP_SD_PIN    D9  // GPIO 8 (Silkscreen D9) - Shared MISO / Mute / Vbat pin.
 
 #define BUTTON_PIN    21  // GPIO 21 - Onboard Wio-SX1262 User Button (active LOW) to avoid D3 CS conflict
 #define LED_PIN       48  // GPIO 48 - Onboard Wio-SX1262 Green LED (active HIGH) to avoid D5 conflict
-#define BATTERY_ADC_PIN AMP_SD_PIN  // Dual-use pin (GPIO 3 / D2) acts as battery ADC input when unmuted
+#define BATTERY_ADC_PIN D9  // Triple-use pin (GPIO 8 / D9) acts as battery ADC input when unmuted
 
 // Potentiometer Wiper Pins (Analog/ADC inputs)
 // Disconnected when LoRa is active to avoid D0/D1 conflicts. Values controlled digitally.
@@ -24,7 +24,7 @@
 // Wio-SX1262 LoRa Shield Pin Assignments
 #define LORA_DIO1     D0   // GPIO 1 (Pin 1 of J1)
 #define LORA_BUSY     D1   // GPIO 2 (Pin 2 of J1)
-#define LORA_RST      D2   // GPIO 3 (Pin 3 of J1) - Shared with AMP_SD_PIN
+#define LORA_RST      D2   // GPIO 3 (Pin 3 of J1) - Dedicated Reset pin
 #define LORA_NSS      D3   // GPIO 4 (Pin 4 of J1)
 #define LORA_RF_SW    D4   // GPIO 5 (Pin 5 of J1) - Shared with old BCLK
 #define LORA_SCK      D8   // GPIO 7 (Pin 6 of J2)
