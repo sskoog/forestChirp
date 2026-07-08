@@ -449,6 +449,7 @@ void checkOtaAndResetTriggers() {
   Serial.println("--------------------------------\n");
   Serial.flush();
   
+#if (NODE_ID != 0)
   bool buttonState = (getWioButtonRawState() == LOW);
   
   if (wakeup_cause == ESP_SLEEP_WAKEUP_EXT0 || wakeup_cause == ESP_SLEEP_WAKEUP_EXT1 || buttonState) {
@@ -460,6 +461,9 @@ void checkOtaAndResetTriggers() {
     setXiaoLedMode(LED_MODE_ON); // Turn green LED ON
     playRandomSound();
   }
+#else
+  Serial.println("[System] NODE 0 running in master broadcast mode. Audio playback skipped.");
+#endif
 }
 
 void setup() {
@@ -533,6 +537,7 @@ void setup() {
   
 #if (NODE_ID == 0)
   // Setup Virtual Power Rails for NODE 0 potentiometers
+  // NODE0 acting as Master and controller, not playing sound itself (freeing DAC-pins during development)
   pinMode(VIRTUAL_3V3_PIN1, OUTPUT);
   digitalWrite(VIRTUAL_3V3_PIN1, HIGH);
   pinMode(VIRTUAL_3V3_PIN2, OUTPUT);
