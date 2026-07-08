@@ -10,6 +10,13 @@ The core of each node is the **Seeed Studio XIAO ESP32-S3** plugged directly int
 *   **LoRa Control Lines (NSS, DIO1, NRST, BUSY)** and the **SPI Bus (SCK, MISO, MOSI)** are pre-wired through this underside B2B connector. No manual wiring is required for the radio module itself.
 *   The **left and right pin headers** on the top side of the XIAO remain completely open and accessible for plugging in female Dupont wires.
 
+> [!NOTE]
+> **Pin Header Physical vs. Electrical Compatibility:**
+> *   **Physical Compatibility:** The pin headers on the Wio-SX1262 LoRa board are physically identical in layout, pitch (2.54mm), and spacing to the standard pin headers on the XIAO ESP32-S3 module, conforming to the Seeed Studio XIAO 14-pin footprint (7 pins per side).
+> *   **Electrical/Signal Compatibility:** 
+>     *   *In our B2B stacked configuration:* The LoRa control lines and SPI bus are routed entirely through the underside 30-pin Board-to-Board (B2B) connector. This keeps the XIAO ESP32-S3's side pin headers electrically free and open for external wiring.
+>     *   *In a through-hole stacked configuration (non-B2B version):* The LoRa module uses standard pin headers to route SPI and control lines, occupying pins D0 (DIO1), D1 (BUSY), D2 (RST), D3 (NSS), D4 (RF_SW), D8 (SCK), D9 (MISO), and D10 (MOSI). In that setup, those pins are electrically shared and cannot be used for external peripherals.
+
 ### 🚀 Decoupled Pin Design & Dual-Use Telemetry
 By using Dupont wires directly to the XIAO headers, we have optimized the pin assignments to keep the SPI bus fully reserved for LoRa:
 *   **LoRa SPI Pins (D8, D9, D10):** These pins are fully reserved for the SX1262 LoRa SPI interface to allow enabling LoRa in the future. They are not connected to any audio components or potentiometers.
@@ -22,23 +29,35 @@ By using Dupont wires directly to the XIAO headers, we have optimized the pin as
 
 ## 2. Pin Mapping Table
 
-| XIAO ESP32-S3 Pin | ESP32-S3 GPIO | Function / Role | Connected to Module / Pin |
-| :--- | :--- | :--- | :--- |
-| **D0** | GPIO 1 | LoRa DIO1 | Pre-wired internally to SX1262 **DIO1** (Packet interrupt / Sleep Wakeup) |
-| **D1** | GPIO 2 | LoRa BUSY | Pre-wired internally to SX1262 **BUSY** (Modem status indicator) |
-| **D2** | GPIO 3 | Telemetry / Reset / SD | Shared line: SX1262 **RST** and TPA311x Amp `SD` Pin via R26 (1k). Actively driven LOW to shutdown/mute and reset LoRa. Configured as high-impedance INPUT to unmute Amp and read Battery ADC. |
-| **D3** | GPIO 4 | LoRa NSS | Pre-wired internally to SX1262 **NSS** (SPI Chip Select) |
-| **D4** | GPIO 5 | LoRa RF_SW | Pre-wired internally to PE4259 **RF_SW VDD** (Antenna switch power gate) |
-| **D5** | GPIO 6 | I2S BCLK | PCM5102A DAC **BCK** (I2S Clock) |
-| **D6** | GPIO 43 | I2S DOUT | PCM5102A DAC **DIN** (I2S Data) |
-| **D7** | GPIO 44 | I2S LRCK | PCM5102A DAC **LCK** (I2S Word Select) |
-| **D8** | GPIO 7 | LoRa SPI SCK | Pre-wired internally to SX1262 **SCK** (SPI Clock) |
-| **D9** | GPIO 8 | LoRa SPI MISO | Pre-wired internally to SX1262 **MISO** (SPI Master In Slave Out) |
-| **D10** | GPIO 9 | LoRa SPI MOSI | Pre-wired internally to SX1262 **MOSI** (SPI Master Out Slave In) |
-| **GPIO 21** (Internal) | GPIO 21 | User Button | Onboard Wio-SX1262 active-LOW button (Manual triggers / Mode cycles) |
-| **GPIO 48** (Internal) | GPIO 48 | Status LED | Onboard Wio-SX1262 green LED (Visual alerts / Status checks) |
-| **5V** | — | 5V Power Output/Input | DC-DC Buck Converter **Vout+** & DAC **VCC** |
-| **GND** | — | System Ground | Common Ground Rail (Buck Vout-, DAC GND, Amp GND, External 22k Pulldown, Button Terminal 2) |
+| Pin / Pad | ESP32-S3 GPIO | Pin Type | Function / Role | Connected to Module / Pin |
+| :--- | :--- | :--- | :--- | :--- |
+| **D0** | GPIO 1 | Castellated Edge Pin | LoRa DIO1 / Vol wiper | Pre-wired internally to SX1262 **DIO1** (Packet interrupt / Sleep Wakeup). Shared with Potentiometer 2 wiper (disconnected during active LoRa). |
+| **D1** | GPIO 2 | Castellated Edge Pin | LoRa BUSY / DSP wiper | Pre-wired internally to SX1262 **BUSY** (Modem status indicator). Shared with Potentiometer 1 wiper (disconnected during active LoRa). |
+| **D2** | GPIO 3 | Castellated Edge Pin | Telemetry / RST / SD | Shared line: SX1262 **RST** and TPA311x Amp `SD` Pin via R26 (1k). Actively driven LOW to shutdown/mute and reset LoRa. Configured as high-impedance INPUT to unmute Amp and read Battery ADC. |
+| **D3** | GPIO 4 | Castellated Edge Pin | LoRa NSS / Button | Pre-wired internally to SX1262 **NSS** (SPI Chip Select). Shared with Push Button switch contact. |
+| **D4** | GPIO 5 | Castellated Edge Pin | LoRa RF_SW | Pre-wired internally to PE4259 **RF_SW VDD** (Antenna switch power gate). |
+| **D5** | GPIO 6 | Castellated Edge Pin | I2S BCLK / LED | PCM5102A DAC **BCK** (I2S Clock). Shared with Status LED anode (through 220–330 Ohm resistor). |
+| **D6** | GPIO 43 | Castellated Edge Pin | I2S DOUT | PCM5102A DAC **DIN** (I2S Data). |
+| **D7** | GPIO 44 | Castellated Edge Pin | I2S LRCK | PCM5102A DAC **LCK** (I2S Word Select). |
+| **D8** | GPIO 7 | Castellated Edge Pin | LoRa SPI SCK | Pre-wired internally to SX1262 **SCK** (SPI Clock). |
+| **D9** | GPIO 8 | Castellated Edge Pin | LoRa SPI MISO | Pre-wired internally to SX1262 **MISO** (SPI Master In Slave Out). |
+| **D10** | GPIO 9 | Castellated Edge Pin | LoRa SPI MOSI | Pre-wired internally to SX1262 **MOSI** (SPI Master Out Slave In). |
+| **3V3** | — | Castellated Edge Pin | 3.3V Power Output | Regulated 3.3V output from onboard LDO. Connected to Potentiometers high legs. |
+| **GND** | — | Castellated Edge Pin | System Ground | Common Ground Rail (Buck Vout-, DAC GND, Amp GND, External 22k Pulldown, Button Terminal 2). |
+| **5V** | — | Castellated Edge Pin | 5V Power Output/Input | DC-DC Buck Converter **Vout+** & DAC **VCC**. |
+| **GPIO 0** | GPIO 0 | Onboard (XIAO module) | BOOT Button | Onboard active-LOW BOOT button. Held LOW to enter serial bootloader mode during reset. |
+| **EN** | — | Onboard (XIAO module) | RESET Button | Hardware reset pin. Restarts the ESP32-S3 when pulled LOW. |
+| **GPIO 21** | GPIO 21 | Onboard (XIAO / Wio) | User LED / User Button | Shared: Onboard yellow/orange User LED (active-LOW) on the XIAO module, and pre-wired to Wio-SX1262 User Button (active-LOW). |
+| **GPIO 48** | GPIO 48 | Onboard (Wio Shield) | Status LED | Onboard Wio-SX1262 green LED (active-HIGH) for visual alerts / status checks. |
+| **CHG** | — | Onboard (XIAO module) | Battery Charge LED | Hard-wired charge status indicator. Illuminates when USB power is charging a battery connected to the bottom pads (no GPIO connection). |
+| **BAT+** | — | Underside SMD Pad | Battery Positive Input | Connects to the positive terminal of a 3.7V - 4.2V lithium-polymer battery. |
+| **BAT-** | — | Underside SMD Pad | Battery Negative / GND | Connects to the negative terminal of the lithium battery (Ground). |
+| **MTCK** | GPIO 39 | Underside SMD Pad | JTAG Debug Clock | JTAG debug clock pin. Can be used as general-purpose GPIO if debugging is disabled. |
+| **MTDO** | GPIO 40 | Underside SMD Pad | JTAG Debug DO | JTAG debug data out pin. Can be used as general-purpose GPIO if debugging is disabled. |
+| **MTDI** | GPIO 41 | Underside SMD Pad | JTAG Debug DI | JTAG debug data in pin. Can be used as general-purpose GPIO if debugging is disabled. |
+| **MTMS** | GPIO 42 | Underside SMD Pad | JTAG Debug MS | JTAG debug mode select pin. Can be used as general-purpose GPIO if debugging is disabled. |
+| **USB D+** | GPIO 20 | Underside SMD Pad | USB Data Positive | Native USB D+ data line. In parallel with USB-C port pin. |
+| **USB D-** | GPIO 19 | Underside SMD Pad | USB Data Negative | Native USB D- data line. In parallel with USB-C port pin. |
 
 ---
 
@@ -94,7 +113,7 @@ The PCM5102A converts the digital audio stream to analog. Because I2S has been r
 
 > [!IMPORTANT]
 > **Solder Jumpers on the back of the PCM5102A board:**
-> Common purple breakout boards (GY-PCM5102) have four solder jumpers on the back. Ensure they are configured as follows (typically by bridging the pads to the ground side, marked 'L' or GND):
+> Common purple breakout boards (GY-PCM5102) have four solder jumpers on the back marked 1,2,3,4. Ensure they are configured as follows (typically by bridging the pads to the ground side, marked 'L' or GND):
 > 1.  **FLT** (Filter Select): **GND** (Normal latency / low group delay)
 > 2.  **DEMP** (De-emphasis Control): **GND** (De-emphasis off)
 > 3.  **XSMT** (Soft Mute): **VCC** or **3.3V** (Pull high to unmute. **Do NOT leave this floating or connected to GND**, otherwise the output will be muted!)
@@ -141,19 +160,19 @@ The push button with a built-in status LED provides manual playback triggers and
 
 ### E. SX1262 LoRa Module (Wio Shield)
 The Semtech SX1262 transceiver resides on the Wio expansion shield. The connections are pre-wired through the underside Board-to-Board (B2B) connector of the stacked XIAO module, freeing the side headers.
-
-*   **SPI Data Bus (High-Speed Communications):**
-    *   **SCK** (SPI Clock) -> **D8 (GPIO 7)**: Driven actively by the ESP32 (Master) up to 16 MHz.
-    *   **MISO** (Master In Slave Out) -> **D9 (GPIO 8)**: Driven actively by the SX1262 (Slave) when NSS is LOW.
-    *   **MOSI** (Master Out Slave In) -> **D10 (GPIO 9)**: Driven actively by the ESP32 (Master).
-*   **Control & Handshake Lines:**
-    *   **NSS** (Chip Select) -> **D3 (GPIO 4)**: Active-LOW line driven by the ESP32-S3 to select the SX1262 for SPI transactions.
-    *   **RST** (Radio Reset) -> **D2 (GPIO 3)**: Active-LOW reset line driven by the ESP32-S3 to reset the LoRa hardware. Shared with the amplifier mute circuit.
-    *   **BUSY** (Busy Indicator) -> **D1 (GPIO 2)**: Driven actively HIGH by the SX1262 when executing internal tasks. Read as INPUT by the ESP32. SPI commands must wait until BUSY goes LOW.
-    *   **DIO1** (Interrupt Output) -> **D0 (GPIO 1)**: Driven actively HIGH by the SX1262 when an event occurs (e.g. packet received, packet sent, or preamble detected). Read as INPUT by the ESP32 to trigger interrupts or wake up the CPU from light sleep.
-*   **RF Signal Path Switching:**
-    *   **RF_SW** (RF Switch Enable) -> **D4 (GPIO 5)**: Driven actively HIGH by the ESP32-S3 to supply VDD to the PE4259 RF Switch chip. Powering it down (LOW) isolates the antenna and cuts leakage currents during deep sleep.
-    *   **DIO2** (Internal Routing) -> Pre-wired on the shield. Configured in software (`setDio2AsRfSwitch(true)`) to let the SX1262 toggle the antenna connection dynamically between RX and TX mode.
+| Signal Type | Pin Name | XIAO Pin (GPIO) | Direction / Description |
+| :--- | :--- | :--- | :--- |
+| **SPI Bus** | **SCK** | D8 (GPIO 7) | **Output (Master):** SPI Clock, driven actively by the ESP32 up to 16 MHz. |
+| **SPI Bus** | **MISO** | D9 (GPIO 8) | **Input (Master):** SPI Master In Slave Out, driven by the SX1262 when NSS is LOW. |
+| **SPI Bus** | **MOSI** | D10 (GPIO 9) | **Output (Master):** SPI Master Out Slave In, driven actively by the ESP32. |
+| **Control** | **NSS** | D3 (GPIO 4) | **Output:** Active-LOW SPI Chip Select, driven by the ESP32-S3 to select the SX1262. |
+| **Control** | **RST** | D2 (GPIO 3) | **Output:** Active-LOW hardware Reset. Shared with the audio amplifier mute circuit. |
+| **Control** | **BUSY** | D1 (GPIO 2) | **Input:** Busy indicator from the SX1262. ESP32 must wait for BUSY to go LOW before sending commands. |
+| **Control** | **DIO1** | D0 (GPIO 1) | **Input:** Multi-purpose interrupt (RX/TX done, timeout, etc.). Triggers wake-up from light sleep. |
+| **RF Switch** | **RF_SW** | D4 (GPIO 5) | **Output:** Enables VDD for the PE4259 RF switch when HIGH. Set LOW during sleep to minimize leakage. |
+| **RF Switch** | **DIO2** | Pre-wired (Internal) | Configured via firmware (`setDio2AsRfSwitch(true)`) to dynamically toggle between RX and TX modes. |
+| **UI Control** | **User Button** | GPIO 21 (Internal) | **Input:** Onboard Wio-SX1262 active-LOW button for manual triggers or mode cycling. |
+| **UI Control** | **Status LED** | GPIO 48 (Internal) | **Output:** Onboard Wio-SX1262 green LED for visual alerts or status checks. |
 
 ---
 
