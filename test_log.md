@@ -3,6 +3,47 @@ Forest Chirp.
 
 This file is for human edit only!
 
+## 2026-07-16, Power AMP current consumption
+Testing the current consumption of the power amp:
+* Measuring using the Uni-T UT17B in "µA" mode. 
+* Supplying the buck conveter with lab power supply, variable voltage (max 18.4 V).
+* No loads, no signal input conected to amp-module.
+* Default gain setting (32 dB?). No solder modifications done.
+* Mute-signal toggled on/off.
+* Note: AMP module is specified as 7 V minimum supply; it effecrively turns on at 6.5 V.
+
+| V+ | ON (mA) | MUTE (mA) |
+|----|----|------|
+|  5.0 V | 0.58 | 0.56 |
+|  6.0 V | 1.25 | 0.76 |
+|  6.5 V |  7.9 | 0.86 |
+|  7.0 V |  8.2 | 0.90 |
+|  8.0 V | 11.5 | 1.03 |
+| 10.0 V | 12.2 | 1.25 |
+| 12.0 V | 13.0 | 1.49 |
+| 14.0 V | 13.7 | 1.72 |
+| 18.4 V | 15.6 | 2.23 |
+
+## 2026-07-09, 5 V buck converter idle current
+Testing the idle current of the 5 V buck converter. 
+Measuring using the Uni-T UT17B in "µA" mode. 
+Supplying the buck conveter with lab power supply, variable voltage (max 18.4 V).
+No loads connected to buck converter output.
+
+| V+ (V) | i (mA) |
+|---|---|
+|  5.0 | 1.09  |
+|  6.0 | 0.246 |
+|  8.0 | 0.245 |
+| 10.0 | 0.257 |
+| 12.0 | 0.259 |
+| 15.0 | 0.273 |
+| 18.3 | 0.299 |
+
+
+
+
+
 ## 2026-07-09, XIAO-WIO pinout test
 Using multimeter connection test (resistance "are they connected?") to map XIAO-pins to WIO-pins:
 Left side, starting from USB connector:

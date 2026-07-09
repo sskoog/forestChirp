@@ -125,6 +125,4 @@ void updateLedsAndButtons() {
 
     // Read the External Button state (active-LOW)
     lastExtButtonState = digitalRead(EXT_BUTTON_PIN);
-}    
-
 }

@@ -371,21 +371,46 @@ void handleButton() {
       if (TIME_SYNC_MASTER) {
         TimeSyncLoRa::broadcastPlayTrigger(SYNC_PLAY_FILE, 1000); // Trigger in 1000 ms
       } else {
-        // Slave single-press cycles DSP mode
-        currentDspMode = (currentDspMode % 5) + 1;
-        Serial.printf("[Button] Slave cycled DSP Mode to: %d\n", currentDspMode);
+        Serial.println("[Button] Slave single-press: Playing random bird sound...");
+        if (mp3 && mp3->isRunning()) {
+          mp3->stop();
+        }
+        if (wavGen && wavGen->isRunning()) {
+          wavGen->stop();
+        }
+        unmuteAmplifier();
+        delay(15);
+        playRandomSound();
+        playStartTime = millis();
       }
 #elif (TIME_SYNC_MODE == 2)
       if (TIME_SYNC_MASTER) {
         TimeSyncEspNow::broadcastPlayTrigger(SYNC_PLAY_FILE, 1000); // Trigger in 1000 ms
       } else {
-        // Slave single-press cycles DSP mode
-        currentDspMode = (currentDspMode % 5) + 1;
-        Serial.printf("[Button] Slave cycled DSP Mode to: %d\n", currentDspMode);
+        Serial.println("[Button] Slave single-press: Playing random bird sound...");
+        if (mp3 && mp3->isRunning()) {
+          mp3->stop();
+        }
+        if (wavGen && wavGen->isRunning()) {
+          wavGen->stop();
+        }
+        unmuteAmplifier();
+        delay(15);
+        playRandomSound();
+        playStartTime = millis();
       }
 #else
-      Serial.println("[Button] Single-press detected! Playing test tone...");
-      playTestTone();
+      Serial.println("[Button] Single-press detected! Playing random bird sound...");
+      if (mp3 && mp3->isRunning()) {
+        mp3->stop();
+      }
+      if (wavGen && wavGen->isRunning()) {
+        wavGen->stop();
+      }
+      unmuteAmplifier();
+      delay(15);
+      playRandomSound();
+      playStartTime = millis();
 #endif
     } else if (buttonClickCount == 2) {
 #if (TIME_SYNC_MODE == 1 || TIME_SYNC_MODE == 2)
@@ -554,6 +579,7 @@ static bool playScheduled = false;
 static char scheduledPlayFile[64] = {0};
 
 void enterLightSleepIfNeeded() {
+  return;
 #if (DEBUG_NO_SLEEP == 1 || NODE_ID == 0)
   return;
 #endif

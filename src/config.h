@@ -5,6 +5,21 @@
 
 #define DEBUG_NO_SLEEP 1 // Set to 1 to disable deep sleep and enable active serial debugging
 
+// Wireless Synchronization Mode Switches
+// 0 = Normal/Local Playback Mode (independent offline playback)
+// 1 = LoRa Clock Synchronization Mode
+// 2 = ESP-NOW Clock Synchronization Mode
+#define TIME_SYNC_MODE  1  // Default to 1 (LoRa Clock Sync) for Config 2
+
+// Node ID Configuration (0 = Master, 1, 2, 3, 4 = Slaves)
+#define NODE_ID         2
+
+// Node Role for Synchronization (derived automatically from NODE_ID)
+#define TIME_SYNC_MASTER (NODE_ID == 0)
+
+// Onboard file to play during synchronized triggers (placed in LittleFS /data)
+#define SYNC_PLAY_FILE "/forest_sound.mp3"
+
 // ESP32-S3 Pin Definitions (Seeed Studio XIAO ESP32-S3 Pinout)
 // Note: Pins D8 (SCK/GPIO 7), D9 (MISO/GPIO 8), and D10 (MOSI/GPIO 9) are fully reserved for LoRa SPI.
 #define I2S_BCLK      D5  // GPIO 6 (Silkscreen D5)
@@ -16,14 +31,12 @@
 #define LED_PIN       48  // GPIO 48 - Onboard Wio-SX1262 Green LED (active HIGH)
 #define BATTERY_ADC_PIN D2  // Dedicated pin for TPA Mute / Vsense (same as AMP_SD_PIN)
 
-// Potentiometer Wiper Pins (Analog/ADC inputs)
 #define POT1_PIN         D1   // GPIO 2 (Silkscreen D1) - Unshared analog input
 #define POT2_PIN         D0   // GPIO 1 (Silkscreen D0) - Unshared analog input
 
 // External Peripherals (Push button with built-in status LED)
 #define EXT_BUTTON_PIN   D7   // GPIO 44 (Silkscreen D7) - External push button (active-LOW)
 #define EXT_LED_PIN      D6   // GPIO 43 (Silkscreen D6) - External status LED (active-HIGH)
-
 
 // Wio-SX1262 LoRa Shield Pin Assignments (B2B Connector Underside)
 #define LORA_DIO1     39   // GPIO 39
@@ -57,20 +70,5 @@
 #define BATTERY_R_UP    101000.0f   // 100k (R23) + 1k (R26) = 101k Ohm
 #define BATTERY_R_DOWN  22000.0f    // 22k Ohm external pull-down
 #define BATTERY_DIVIDER_RATIO ((BATTERY_R_UP + BATTERY_R_DOWN) / BATTERY_R_DOWN) // (101 + 22) / 22 = 5.5909 ratio
-
-// Wireless Synchronization Mode Switches
-// 0 = Normal/Local Playback Mode (independent offline playback)
-// 1 = LoRa Clock Synchronization Mode
-// 2 = ESP-NOW Clock Synchronization Mode
-#define TIME_SYNC_MODE  1  // Default to 1 (LoRa Clock Sync) for Config 2
-
-// Node ID Configuration (0 = Master, 1, 2, 3, 4 = Slaves)
-#define NODE_ID         0
-
-// Node Role for Synchronization (derived automatically from NODE_ID)
-#define TIME_SYNC_MASTER (NODE_ID == 0)
-
-// Onboard file to play during synchronized triggers (placed in LittleFS /data)
-#define SYNC_PLAY_FILE "/forest_sound.mp3"
 
 #endif // CONFIG_H
