@@ -38,19 +38,11 @@ namespace TimeSyncLoRa {
     static bool hasPendingPlay = false;
 
     inline void prepareSpiMiso() {
-#if (NODE_ID != 0)
-        pinMode(LORA_MISO, INPUT);
-        spiAttachMISO(SPI.bus(), LORA_MISO);
-#endif
+        // Obsolete: LORA_MISO pin sharing is disabled
     }
 
     inline void restoreSpiMiso() {
-#if (NODE_ID != 0)
-        if (!ampIsUnmuted) {
-            pinMode(LORA_MISO, OUTPUT);
-            digitalWrite(LORA_MISO, LOW);
-        }
-#endif
+        // Obsolete: LORA_MISO pin sharing is disabled
     }
 
     bool init(bool isMaster) {
@@ -274,12 +266,10 @@ namespace TimeSyncLoRa {
 
         restoreSpiMiso();
 
-#if (NODE_ID != 0)
-        // Also schedule locally on standard nodes (not the master)
+        // Also schedule locally
         strncpy(pendingPlayFile, filename, sizeof(pendingPlayFile) - 1);
         pendingPlayMasterTime = targetMasterTime;
         hasPendingPlay = true;
-#endif
 
         Serial.printf("[LoRa] Master broadcasted play trigger: %s at time: %u\n", filename, targetMasterTime);
     }

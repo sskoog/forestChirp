@@ -28,25 +28,53 @@ From WIO schematics (Wio-SX1262 for XIAOV1.0.kicad_sch):
 * Button: GPIO21 (active low, 10k pull-up)
 * D5, D6, D7 header pins: Not connected!?
 
-**30-pin B2B connector**
-XIAO reference: XIAO_ESP32S3_SCH_v1.1.pdf
-WIO reference: Wio-SX1262 for XIAOV1.0.kicad_sch
-* LORA_RST: 10 k pull-up to 3.3 V
-* LORA_SPI_NSS
-* LORA_BUSY
-* LORA_DIO1
-* LORA_RF_SW1
-* LORA_SPI_SCK
-* LORA_SPI_MISO
-* LORA_SPI_MOSI
-* GPIO47 - ?
-* GPIO48 - LED
-* GPIO21 - Button
-* GPIO14 - ?
-* GPIO15 - ?
-* GPIO16 - ?
-* GPIO17 - ?
-* GPIO18 - ?
+## 30-pin B2B connector
+* Left picture:  WIO reference: Wio-SX1262 for XIAOV1.0.kicad_sch
+* Right picture: XIAO reference: XIAO_ESP32S3_SCH_v1.1.pdf
+
+<img src="datasheets/WIO-B2B-schematics.png" height=300>
+<img src="datasheets/XIAO-B2B-schematics.png" height=300>
+
+Note: The pin numbering is completely different on XIAO vs WIO schematics! They seem to align graphically 1:1 though (left row, pins in order, etc).
+
+| WIO Pin | WIO Name | XIAO Name | XIAO header pin |
+| :---: | :--- | :--- | :--- |
+| 1 | Vin | Vin |  | 
+| 2 | GND | GND | GND |
+| 3 | GND | GND | GND |
+| 4 | N/C | D2 | D2 |
+| 5 | GND | GND | GND |
+| 6 | LORA_SPI_SCK | D8/SCK | D8 |
+| 7 | LORA_RST (10 k pull-up) | IO42/MTMS | Bottom SMD |
+| 8 | LORA_SPI_MISO | D9/MISO | D9 |
+| 9 | LORA_SPI_NSS | IO41/MTDI | Bottom SMD |
+| 10 | LORA_SPI_MOSI | D10/MOSI | D10 |
+| 11 | LORA_BUSY | IO40/MTDO | Bottom SMD |
+| 12 | N/C | IO10 |  |
+| 13 | LORA_DIO1 | IO39/MTDO | Bottom SMD |
+| 14 | N/C | IO11 |  |
+| 15 | LORA_RF_SW1 | IO38 |
+| 16 | N/C | IO12 |  |
+| 17 | GPIO47 (-) | IO38 |
+| 18 | N/C | IO13 |  |
+| 19 | GPIO48 (LED) | IO48 |
+| 20 | GPIO14 (-) | IO14 |
+| 21 | N/C | N/C |  |
+| 22 | GPIO15 (-) | IO15 |  |
+| 23 | 3V3 | VCC_3V3 |  |
+| 24 | GPIO16 (-) | IO16 |  |
+| 25 | 3V3 | VCC_3V3 |  |
+| 26 | GPIO17 (-) | IO17 |  |
+| 27 | GND | GND | GND |
+| 28 | GPIO18 (-) | IO18 |  |
+| 29 | GPIO21 (Button) | IO21/USER_LED | LED |
+| 30 | Vin | Vin |  |
+
+**Pin name explanations:**
+* Vbus = USB 5 V supply
+* Vbat = 3.7 V li-ion supply
+* Vin = (3.7 - 5 V), either Vbus or Vbat
+* VCC_3V3 = Regulated 3.3 V from onboard step-down converter (SGM6029).
 
 
 ## 2026-07-06, Node A, new voltage feedback calibration

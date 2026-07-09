@@ -20,14 +20,14 @@ void adcTimerTask(void *pvParameters);
 
 // Struct/buffer definitions so that main.cpp can access and pre-fill them
 struct AdcRingBuffer {
-  volatile uint16_t buffer[5] = {0};
+  volatile uint16_t buffer[11] = {0};
   volatile int head = 0;
   volatile int count = 0;
   
   void push(uint16_t val) {
     buffer[head] = val;
-    head = (head + 1) % 5;
-    if (count < 5) count++;
+    head = (head + 1) % 11;
+    if (count < 11) count++;
   }
   
   float getAverage() const {

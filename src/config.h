@@ -7,26 +7,23 @@
 
 // ESP32-S3 Pin Definitions (Seeed Studio XIAO ESP32-S3 Pinout)
 // Note: Pins D8 (SCK/GPIO 7), D9 (MISO/GPIO 8), and D10 (MOSI/GPIO 9) are fully reserved for LoRa SPI.
-#define I2S_BCLK      D5  // GPIO 6 (Silkscreen D5) - Moved to D5 to free D4 for LoRa RF_SW
-#define I2S_LRCK      D7  // GPIO 44 (Silkscreen D7) - Relocated to free D10 for LoRa
-#define I2S_DOUT      D6  // GPIO 43 (Silkscreen D6) - Relocated to free D9 for LoRa
-#define AMP_SD_PIN    D9  // GPIO 8 (Silkscreen D9) - Shared MISO / Mute / Vbat pin.
+#define I2S_BCLK      D5  // GPIO 6 (Silkscreen D5)
+#define I2S_DOUT      D4  // GPIO 5 (Silkscreen D4) - Moved off UART TX (D6) to avoid programming conflict
+#define I2S_LRCK      D3  // GPIO 4 (Silkscreen D3) - Moved off UART RX (D7) to avoid programming conflict
+#define AMP_SD_PIN    D2  // GPIO 3 (Silkscreen D2) - Dedicated pin for TPA Mute / Vsense (moved off shared MISO/D9)
 
-#define BUTTON_PIN    21  // GPIO 21 - Onboard Wio-SX1262 User Button (active LOW) to avoid D3 CS conflict
-#define LED_PIN       48  // GPIO 48 - Onboard Wio-SX1262 Green LED (active HIGH) to avoid D5 conflict
-#define BATTERY_ADC_PIN D9  // Triple-use pin (GPIO 8 / D9) acts as battery ADC input when unmuted
+#define BUTTON_PIN    21  // GPIO 21 - Onboard Wio-SX1262 User Button (active LOW)
+#define LED_PIN       48  // GPIO 48 - Onboard Wio-SX1262 Green LED (active HIGH)
+#define BATTERY_ADC_PIN D2  // Dedicated pin for TPA Mute / Vsense (same as AMP_SD_PIN)
 
 // Potentiometer Wiper Pins (Analog/ADC inputs)
-#if (NODE_ID == 0)
-    #define POT1_PIN     D5   // GPIO 6 (freed BCLK)
-    // #define POT2_PIN     D9   // Disabled: removed pin-sharing with LoRa MISO
-    #define VIRTUAL_3V3_PIN1 D7   // GPIO 44 (freed LRCK) - Virtual 3.3V power source 1
-    #define VIRTUAL_3V3_PIN2 D6   // GPIO 43 (freed DOUT) - Virtual 3.3V power source 2
-#else
-    // Disconnected when LoRa is active to avoid D0/D1 conflicts. Values controlled digitally.
-    //#define POT1_PIN     D1   // GPIO 2 (Silkscreen D1)
-    //#define POT2_PIN     D0   // GPIO 1 (Silkscreen D0)
-#endif
+#define POT1_PIN         D1   // GPIO 2 (Silkscreen D1) - Unshared analog input
+#define POT2_PIN         D0   // GPIO 1 (Silkscreen D0) - Unshared analog input
+
+// External Peripherals (Push button with built-in status LED)
+#define EXT_BUTTON_PIN   D7   // GPIO 44 (Silkscreen D7) - External push button (active-LOW)
+#define EXT_LED_PIN      D6   // GPIO 43 (Silkscreen D6) - External status LED (active-HIGH)
+
 
 // Wio-SX1262 LoRa Shield Pin Assignments (B2B Connector Underside)
 #define LORA_DIO1     39   // GPIO 39

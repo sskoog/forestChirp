@@ -21,7 +21,7 @@ AdcRingBuffer pot2Buffer;
 AdcRingBuffer vbatBuffer;
 
 int readPot1_raw() {
-  // Return pot1 raw ADC value (average of last five samples)
+  // Return pot1 raw ADC value (average of last 11 samples)
   // 12 bit resolution: Range 0 - 4095.
   return pot1Buffer.getAverage();
 }
@@ -35,7 +35,7 @@ uint16_t readPot1_uint16() {
 }
 
 int readPot2_raw() {
-  // Return pot1 raw ADC value (average of last five samples)
+  // Return pot1 raw ADC value (average of last 11 samples)
   return pot2Buffer.getAverage();
 }
 float readPot2_scaled() {
@@ -121,20 +121,12 @@ void adcTimerTask(void *pvParameters) {
   for (;;) {
     vTaskDelayUntil(&xLastWakeTime, xFrequency);
     
-    // 1. Sample ADC values and push to buffers (local offline mode OR Node 0 master)
     #if (TIME_SYNC_MODE == 0 || NODE_ID == 0)
-    #if (NODE_ID == 0)
-    // On NODE 0, we have disabled pin-sharing on D9 (LORA_MISO).
-    // pot1Buffer corresponds to POT2 (DSP mode), we push a dummy middle value.
-    pot1Buffer.push(2048); 
-    
-    // POT1_PIN is D5 (freed BCLK), completely unshared. Safe to read anytime.
+    // Potentiometer inputs are unshared, safe to read anytime
     analogSetPinAttenuation(POT1_PIN, ADC_11db);
-    pot2Buffer.push(analogRead(POT1_PIN));
-    #else
+    analogSetPinAttenuation(POT2_PIN, ADC_11db);
     pot1Buffer.push(analogRead(POT1_PIN));
     pot2Buffer.push(analogRead(POT2_PIN));
-    #endif
     #endif
     
     if (ampIsUnmuted) {

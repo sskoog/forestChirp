@@ -237,7 +237,7 @@ void playTestTone() {
     
     unmuteAmplifier();
     delay(15);
-    setXiaoLedMode(LED_MODE_ON);
+    setWioLedMode(LED_MODE_ON);
     
     Serial.println("[Playback] Starting continuous sine wave generator...");
     playStartTime = millis();
@@ -441,21 +441,17 @@ void checkOtaAndResetTriggers() {
 
   Serial.flush();
   
-#if (NODE_ID != 0)
   bool buttonState = (getWioButtonRawState() == LOW);
   
   if (wakeup_cause == ESP_SLEEP_WAKEUP_EXT0 || wakeup_cause == ESP_SLEEP_WAKEUP_EXT1 || buttonState) {
     Serial.println("[Button] Boot/Wakeup triggered by Button.");
-    setXiaoLedMode(LED_MODE_ON); // Turn green LED ON
+    setWioLedMode(LED_MODE_ON); // Turn green LED ON
     playRandomSound();
   } else {
     Serial.println("[System] Timer wakeup. Triggering playback...");
-    setXiaoLedMode(LED_MODE_ON); // Turn green LED ON
+    setWioLedMode(LED_MODE_ON); // Turn green LED ON
     playRandomSound();
   }
-#else
-  Serial.println("[System] NODE 0 running in master broadcast mode. Audio playback skipped.");
-#endif
 }
 
 void setup() {
@@ -480,9 +476,9 @@ void setup() {
 
   randomSeed(esp_random());
 
-  gpio_hold_dis(GPIO_NUM_8); // D9 / GPIO 8 (MISO / Mute / Vbat)
-  gpio_hold_dis(GPIO_NUM_3); // D2 / GPIO 3 (LoRa RST)
-  rtc_gpio_deinit(GPIO_NUM_4); // D3 / GPIO 4
+  gpio_hold_dis((gpio_num_t)AMP_SD_PIN); // D2 / GPIO 3 (Mute / Vsense)
+  gpio_hold_dis(GPIO_NUM_8);             // D9 / GPIO 8 (LoRa MISO)
+  rtc_gpio_deinit(GPIO_NUM_4);           // D3 / GPIO 4
 
   initLedsAndButtons();
   updateLedsAndButtons(); // Perform initial sample
@@ -506,9 +502,7 @@ void setup() {
     buttonPressTime = millis();
   }
 
-#if (NODE_ID != 0)
   unmuteAmplifier();
-#endif
 
   // Mount LittleFS filesystem
   initFileSystem();
@@ -516,39 +510,30 @@ void setup() {
   // Scan sounds in storage
   scanSoundFiles();
 
-#if (NODE_ID != 0)
   // Setup I2S Audio Pipeline
   audioLogger = &Serial;
   out = new FilteredAudioOutputI2S();
   out->SetVolumeGain(getTargetVolume_log());
   out->SetPinout(I2S_BCLK, I2S_LRCK, I2S_DOUT);
   mp3 = new AudioGeneratorMP3();
-#endif
 
   checkOtaAndResetTriggers();
   
-#if (NODE_ID == 0)
-  // Setup Virtual Power Rails for NODE 0 potentiometers
-  // NODE0 acting as Master and controller, not playing sound itself (freeing DAC-pins during development)
-  pinMode(VIRTUAL_3V3_PIN1, OUTPUT);
-  digitalWrite(VIRTUAL_3V3_PIN1, HIGH);
-  pinMode(VIRTUAL_3V3_PIN2, OUTPUT);
-  digitalWrite(VIRTUAL_3V3_PIN2, HIGH);
-#endif
+
   
   pinMode(POT1_PIN, INPUT);
-#if (NODE_ID != 0)
   pinMode(POT2_PIN, INPUT);
-#endif
   
   // Populate initial readings to fill the ring buffers immediately
-  for (int i = 0; i < 5; i++) {
-#if (NODE_ID == 0)
-    pot1Buffer.push(2048); // Dummy middle value
-    pot2Buffer.push(analogRead(POT1_PIN));
-#else
+  for (int i = 0; i < 11; i++) {
+#if (TIME_SYNC_MODE == 0 || NODE_ID == 0)
+    analogSetPinAttenuation(POT1_PIN, ADC_11db);
+    analogSetPinAttenuation(POT2_PIN, ADC_11db);
     pot1Buffer.push(analogRead(POT1_PIN));
     pot2Buffer.push(analogRead(POT2_PIN));
+#else
+    pot1Buffer.push(2048); // Dummy middle value
+    pot2Buffer.push(2048); // Dummy middle value
 #endif
     if (ampIsUnmuted) {
       analogSetPinAttenuation(BATTERY_ADC_PIN, ADC_11db);
@@ -557,7 +542,7 @@ void setup() {
     delay(2);
   }
   
-  // Start the low-priority 10 Hz background ADC task on Core 1
+  // Start the low-priority 25 Hz background ADC task on Core 1
   xTaskCreatePinnedToCore(adcTimerTask, "adcTask", 4096, NULL, 1, NULL, 1);
 }
 
@@ -578,10 +563,10 @@ void enterLightSleepIfNeeded() {
   if (!otaModeActive && !isAudioActive && !playScheduled) {
     Serial.flush();
     
-    // Lock D9 (GPIO 8) LOW to mute amplifier during sleep
+    // Lock AMP_SD_PIN LOW to mute amplifier during sleep
     pinMode(AMP_SD_PIN, OUTPUT);
     digitalWrite(AMP_SD_PIN, LOW);
-    gpio_hold_en(GPIO_NUM_8);
+    gpio_hold_en((gpio_num_t)AMP_SD_PIN);
     
     // Enable wakeup on LoRa DIO1 (GPIO 39) going HIGH
     gpio_wakeup_enable((gpio_num_t)LORA_DIO1, GPIO_INTR_HIGH_LEVEL);
@@ -592,8 +577,8 @@ void enterLightSleepIfNeeded() {
     
     esp_light_sleep_start();
     
-    // Release D9 hold immediately upon waking up
-    gpio_hold_dis(GPIO_NUM_8);
+    // Release AMP_SD_PIN hold immediately upon waking up
+    gpio_hold_dis((gpio_num_t)AMP_SD_PIN);
   }
 }
 #endif
@@ -643,12 +628,12 @@ void loop() {
       Serial.println("[Playback] Test tone finished (5 second limit reached).");
       wavGen->stop();
       muteAmplifier();
-      setXiaoLedMode(LED_MODE_OFF);
+      setWioLedMode(LED_MODE_OFF);
     } else if (!wavGen->loop()) {
       Serial.println("[Playback] Test tone finished.");
       wavGen->stop();
       muteAmplifier();
-      setXiaoLedMode(LED_MODE_OFF);
+      setWioLedMode(LED_MODE_OFF);
     }
     delay(1); // Yield to prevent USB CDC serial task starvation
   }
@@ -665,7 +650,7 @@ void loop() {
       }
       
       mp3->stop();
-      setXiaoLedMode(LED_MODE_OFF);
+      setWioLedMode(LED_MODE_OFF);
       float endTemp = readCPUTemperature();
       Serial.print("[Playback] Finished playing. Duration: ");
       Serial.print(millis() - playStartTime);
@@ -691,19 +676,19 @@ void loop() {
   }
 #endif
   if (TimeSyncLoRa::isSynced()) {
-    setWioLedMode(LED_MODE_BLINK_FAST);
+    setXiaoLedMode(LED_MODE_BLINK_FAST);
   } else {
-    setWioLedMode(LED_MODE_BLINK_SLOW);
+    setXiaoLedMode(LED_MODE_BLINK_SLOW);
   }
 #elif (TIME_SYNC_MODE == 2)
   TimeSyncEspNow::update();
   if (TimeSyncEspNow::isSynced()) {
-    setWioLedMode(LED_MODE_BLINK_FAST);
+    setXiaoLedMode(LED_MODE_BLINK_FAST);
   } else {
-    setWioLedMode(LED_MODE_BLINK_SLOW);
+    setXiaoLedMode(LED_MODE_BLINK_SLOW);
   }
 #else
-  setWioLedMode(LED_MODE_OFF);
+  setXiaoLedMode(LED_MODE_OFF);
 #endif
 
 #if (TIME_SYNC_MODE == 1 || TIME_SYNC_MODE == 2)
@@ -738,7 +723,7 @@ void loop() {
       
       unmuteAmplifier();
       delay(15);
-      setXiaoLedMode(LED_MODE_ON); // Turn green LED ON
+      setWioLedMode(LED_MODE_ON); // Turn green LED ON
       
       Serial.printf("[Sync] Triggering play of: %s\n", scheduledPlayFile);
       playSound(scheduledPlayFile);

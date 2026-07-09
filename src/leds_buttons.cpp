@@ -2,91 +2,129 @@
 #include "config.h"
 
 // Pin mappings:
-// WIO_LED (yellow, active-LOW) is on GPIO 21, shared with Wio button (active-LOW)
-// XIAO_LED (green, active-HIGH) is on GPIO 48, unshared
-#define WIO_LED_PIN   21  // Shared with Wio button (active-LOW)
-#define XIAO_LED_PIN  48  // Unshared Green LED (active-HIGH)
+// WIO_LED (green, active-HIGH) is on GPIO 48, unshared (primary status LED)
+// XIAO_LED (yellow, active-LOW) is on GPIO 21, shared with Wio button (active-LOW) (secondary status LED)
+#define WIO_LED_PIN   48  // Unshared Green LED (active-HIGH)
+#define XIAO_LED_PIN  21  // Shared with Wio button (active-LOW)
 #define BLINK_SLOW_PERIOD 1200  // (ms) full-period time for slow blink (e.g. 1000 ms = 1 Hz)
 #define BLINK_FAST_PERIOD 200
 
 static LedMode xiaoLedMode = LED_MODE_OFF;
 static LedMode wioLedMode = LED_MODE_OFF;
+static LedMode extLedMode = LED_MODE_OFF;
 
 static bool lastButtonState = HIGH;
+static bool lastExtButtonState = HIGH;
 
 void initLedsAndButtons() {
-    // Initialize WIO_LED (GPIO 21) as input pull-up (so it's off and ready for button reading)
-    pinMode(WIO_LED_PIN, INPUT_PULLUP);
+    // Initialize WIO_LED (GPIO 48, unshared) as output
+    pinMode(WIO_LED_PIN, OUTPUT);
+    digitalWrite(WIO_LED_PIN, LOW); // Off (active-HIGH)
+
+    // Initialize XIAO_LED (GPIO 21, shared with button) as input pull-up (so it's off and ready for button reading)
+    pinMode(XIAO_LED_PIN, INPUT_PULLUP);
     
-    // Initialize XIAO_LED (GPIO 48) as output
-    pinMode(XIAO_LED_PIN, OUTPUT);
-    digitalWrite(XIAO_LED_PIN, LOW); // Off (active-HIGH)
-    
+    // Initialize External status LED (GPIO 43, active-HIGH)
+    pinMode(EXT_LED_PIN, OUTPUT);
+    digitalWrite(EXT_LED_PIN, LOW); // Off (active-HIGH)
+
+    // Initialize External push button (GPIO 44, active-LOW)
+    pinMode(EXT_BUTTON_PIN, INPUT_PULLUP);
+
     lastButtonState = HIGH;
+    lastExtButtonState = HIGH;
 }
 
 void setXiaoLedMode(LedMode mode) {
-    xiaoLedMode = mode;
+    // Only WIO_LED (48) is unshared and can have permanently-on mode.
+    // If the user tries to set LED_MODE_ON for XIAO_LED (21, shared),
+    // treat it as slow blink or off to prevent blocking the button permanently.
+    if (mode == LED_MODE_ON) {
+        xiaoLedMode = LED_MODE_BLINK_SLOW;
+    } else {
+        xiaoLedMode = mode;
+    }
 }
 
 void setWioLedMode(LedMode mode) {
-    // Only XIAO_LED is unshared and can have permanently-on mode.
-    // If the user tries to set LED_MODE_ON for WIO_LED (shared),
-    // treat it as slow blink or off to prevent blocking the button permanently.
-    if (mode == LED_MODE_ON) {
-        wioLedMode = LED_MODE_BLINK_SLOW;
-    } else {
-        wioLedMode = mode;
-    }
+    wioLedMode = mode;
+}
+
+void setExternalLedMode(LedMode mode) {
+    extLedMode = mode;
 }
 
 bool getWioButtonRawState() {
     return lastButtonState;
 }
 
+bool getExternalButtonRawState() {
+    return lastExtButtonState;
+}
+
 void updateLedsAndButtons() {
     uint32_t now = millis();
     
-    // 1. Process WIO_LED (GPIO 21, shared with button, active-LOW)
+    // 1. Process WIO_LED (GPIO 48, unshared, active-HIGH)
     bool wioLedOn = false;
     
-    // This LED is NOT able to be permanently on due to share button logic 
-    if (wioLedMode == LED_MODE_BLINK_SLOW) {
+    if (wioLedMode == LED_MODE_ON) {
+        wioLedOn = true;
+    } else if (wioLedMode == LED_MODE_BLINK_SLOW) {
         wioLedOn = ((now % BLINK_SLOW_PERIOD) < (BLINK_SLOW_PERIOD / 2.0));
     } else if (wioLedMode == LED_MODE_BLINK_FAST) {
         wioLedOn = ((now % BLINK_FAST_PERIOD) < (BLINK_FAST_PERIOD / 2.0));
     }
 
-    // 2. Process XIAO_LED (GPIO 48, unshared, active-HIGH)
+    // 2. Process XIAO_LED (GPIO 21, shared with button, active-LOW)
     bool xiaoLedOn = false;
     
-    if (xiaoLedMode == LED_MODE_ON) {
-        xiaoLedOn = true;
-    } else if (xiaoLedMode == LED_MODE_BLINK_SLOW) {
+    if (xiaoLedMode == LED_MODE_BLINK_SLOW) {
         xiaoLedOn = ((now % BLINK_SLOW_PERIOD) < (BLINK_SLOW_PERIOD / 2.0));
     } else if (xiaoLedMode == LED_MODE_BLINK_FAST) {
         xiaoLedOn = ((now % BLINK_FAST_PERIOD) < (BLINK_FAST_PERIOD / 2.0));
     }
 
-    // Control the XIAO_LED (GPIO 48, unshared, active-HIGH)
-    if (xiaoLedOn) {
-        digitalWrite(XIAO_LED_PIN, HIGH); // Turn ON (active-HIGH)
-    } else {
-        digitalWrite(XIAO_LED_PIN, LOW);  // Turn OFF
+    // 3. Process External LED (GPIO 43, unshared, active-HIGH)
+    bool extLedOn = false;
+    
+    if (extLedMode == LED_MODE_ON) {
+        extLedOn = true;
+    } else if (extLedMode == LED_MODE_BLINK_SLOW) {
+        extLedOn = ((now % BLINK_SLOW_PERIOD) < (BLINK_SLOW_PERIOD / 2.0));
+    } else if (extLedMode == LED_MODE_BLINK_FAST) {
+        extLedOn = ((now % BLINK_FAST_PERIOD) < (BLINK_FAST_PERIOD / 2.0));
     }
 
-    // Control the WIO_LED (GPIO 21, shared with button, active-LOW)
+    // Control the WIO_LED (GPIO 48, unshared, active-HIGH)
     if (wioLedOn) {
-        // Turn WIO_LED ON (drive LOW)
-        pinMode(WIO_LED_PIN, OUTPUT);
-        digitalWrite(WIO_LED_PIN, LOW);
+        digitalWrite(WIO_LED_PIN, HIGH); // Turn ON (active-HIGH)
+    } else {
+        digitalWrite(WIO_LED_PIN, LOW);  // Turn OFF
+    }
+
+    // Control the External LED (GPIO 43, unshared, active-HIGH)
+    if (extLedOn) {
+        digitalWrite(EXT_LED_PIN, HIGH); // Turn ON (active-HIGH)
+    } else {
+        digitalWrite(EXT_LED_PIN, LOW);  // Turn OFF
+    }
+
+    // Control the XIAO_LED (GPIO 21, shared with button, active-LOW)
+    if (xiaoLedOn) {
+        // Turn XIAO_LED ON (drive LOW)
+        pinMode(XIAO_LED_PIN, OUTPUT);
+        digitalWrite(XIAO_LED_PIN, LOW);
         // Do NOT read the button in this phase (it would read LOW regardless of press)
     } else {
-        // Turn WIO_LED OFF (configure as INPUT_PULLUP)
-        pinMode(WIO_LED_PIN, INPUT_PULLUP);
+        // Turn XIAO_LED OFF (configure as INPUT_PULLUP)
+        pinMode(XIAO_LED_PIN, INPUT_PULLUP);
         // Read the button state (active-LOW)
-        lastButtonState = digitalRead(WIO_LED_PIN);
+        lastButtonState = digitalRead(XIAO_LED_PIN);
     }
-    
+
+    // Read the External Button state (active-LOW)
+    lastExtButtonState = digitalRead(EXT_BUTTON_PIN);
+}    
 
 }

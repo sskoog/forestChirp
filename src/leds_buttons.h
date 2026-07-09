@@ -13,7 +13,9 @@ enum LedMode {
 void initLedsAndButtons();
 void setXiaoLedMode(LedMode mode);
 void setWioLedMode(LedMode mode);
+void setExternalLedMode(LedMode mode);
 void updateLedsAndButtons();
 bool getWioButtonRawState();
+bool getExternalButtonRawState();
 
 #endif // LEDS_BUTTONS_H
