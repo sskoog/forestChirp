@@ -3,6 +3,52 @@ Forest Chirp.
 
 This file is for human edit only!
 
+## 2026-07-09, XIAO-WIO pinout test
+Using multimeter connection test (resistance "are they connected?") to map XIAO-pins to WIO-pins:
+Left side, starting from USB connector:
+* VUSB - VUSB - No (400 Ohm)
+* GND - GND - Yes
+* 3V3 - 3V3 - Yes
+* D10 - MOSI - Yes 
+* D9 - MISO - Yes
+* D8 - SCK - Yes
+* D7 - D7 - No!?
+
+Right side, starting from USB connector:
+* D0 - DIO1 - No
+* D1 - BUSY - No
+* D2 - RST -  No
+* D3 - NSS -  No
+* D4 - SW -  No
+* D5 - D5 -  No!?
+* D6 - D6 -  No!?
+
+From WIO schematics (Wio-SX1262 for XIAOV1.0.kicad_sch):
+* LED: GPIO48 (active high, 330 Ohm series resistor)
+* Button: GPIO21 (active low, 10k pull-up)
+* D5, D6, D7 header pins: Not connected!?
+
+**30-pin B2B connector**
+XIAO reference: XIAO_ESP32S3_SCH_v1.1.pdf
+WIO reference: Wio-SX1262 for XIAOV1.0.kicad_sch
+* LORA_RST: 10 k pull-up to 3.3 V
+* LORA_SPI_NSS
+* LORA_BUSY
+* LORA_DIO1
+* LORA_RF_SW1
+* LORA_SPI_SCK
+* LORA_SPI_MISO
+* LORA_SPI_MOSI
+* GPIO47 - ?
+* GPIO48 - LED
+* GPIO21 - Button
+* GPIO14 - ?
+* GPIO15 - ?
+* GPIO16 - ?
+* GPIO17 - ?
+* GPIO18 - ?
+
+
 ## 2026-07-06, Node A, new voltage feedback calibration
 Power AMP built-in 100 kOhm pull-up + 1 kOhm SD resistor, [to ESP32], extre pulldown of 22 kOhm on-board power-amp. Average of 3 ADC-readings in software. 
 
