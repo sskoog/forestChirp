@@ -10,8 +10,13 @@
 #define BLINK_FAST_PERIOD 200
 
 static LedMode xiaoLedMode = LED_MODE_OFF;
-static LedMode wioLedMode = LED_MODE_OFF;
+static LedMode wioLedMode = LED_MODE_ON;
 static LedMode extLedMode = LED_MODE_OFF;
+static uint32_t wioLedLoRaBlinkEndTime = 0;
+
+void triggerWioLoRaBlink() {
+    wioLedLoRaBlinkEndTime = millis() + 1000;
+}
 
 static bool lastButtonState = HIGH;
 static bool lastExtButtonState = HIGH;
@@ -68,11 +73,16 @@ void updateLedsAndButtons() {
     // 1. Process WIO_LED (GPIO 48, unshared, active-HIGH)
     bool wioLedOn = false;
     
-    if (wioLedMode == LED_MODE_ON) {
+    LedMode currentWioMode = wioLedMode;
+    if (now < wioLedLoRaBlinkEndTime) {
+        currentWioMode = LED_MODE_BLINK_SLOW;
+    }
+
+    if (currentWioMode == LED_MODE_ON) {
         wioLedOn = true;
-    } else if (wioLedMode == LED_MODE_BLINK_SLOW) {
+    } else if (currentWioMode == LED_MODE_BLINK_SLOW) {
         wioLedOn = ((now % BLINK_SLOW_PERIOD) < (BLINK_SLOW_PERIOD / 2.0));
-    } else if (wioLedMode == LED_MODE_BLINK_FAST) {
+    } else if (currentWioMode == LED_MODE_BLINK_FAST) {
         wioLedOn = ((now % BLINK_FAST_PERIOD) < (BLINK_FAST_PERIOD / 2.0));
     }
 

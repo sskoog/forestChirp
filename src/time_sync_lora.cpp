@@ -1,6 +1,7 @@
 #include "time_sync_lora.h"
 #include "config.h"
 #include "adc.h"
+#include "leds_buttons.h"
 #include <RadioLib.h>
 #include <esp_rom_gpio.h>
 #include <soc/gpio_sig_map.h>
@@ -130,6 +131,7 @@ namespace TimeSyncLoRa {
                 SyncPacket packet;
                 int state = radioModule.readData((uint8_t*)&packet, sizeof(SyncPacket));
                 if (state == RADIOLIB_ERR_NONE) {
+                    triggerWioLoRaBlink();
                     if (packet.type == PacketType::SYNC_REQUEST) {
                         uint32_t t1 = millis(); // Record receipt time
                         
@@ -187,6 +189,7 @@ namespace TimeSyncLoRa {
                 SyncPacket packet;
                 int state = radioModule.readData((uint8_t*)&packet, sizeof(SyncPacket));
                 if (state == RADIOLIB_ERR_NONE) {
+                    triggerWioLoRaBlink();
                     uint32_t t3 = millis(); // Record response receipt time
 
                     if (packet.type == PacketType::SYNC_RESPONSE && packet.seq == requestSequence) {

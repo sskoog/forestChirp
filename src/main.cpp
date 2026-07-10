@@ -792,20 +792,8 @@ void loop() {
     TimeSyncLoRa::sendNodeAData((uint8_t)debouncedState);
   }
 #endif
-  if (TimeSyncLoRa::isSynced()) {
-    setXiaoLedMode(LED_MODE_BLINK_FAST);
-  } else {
-    setXiaoLedMode(LED_MODE_BLINK_SLOW);
-  }
 #elif (TIME_SYNC_MODE == 2)
   TimeSyncEspNow::update();
-  if (TimeSyncEspNow::isSynced()) {
-    setXiaoLedMode(LED_MODE_BLINK_FAST);
-  } else {
-    setXiaoLedMode(LED_MODE_BLINK_SLOW);
-  }
-#else
-  setXiaoLedMode(LED_MODE_OFF);
 #endif
 
 #if (TIME_SYNC_MODE == 1 || TIME_SYNC_MODE == 2)
@@ -882,6 +870,14 @@ void loop() {
         );
       #endif
     }
+  }
+
+  // Update XIAO_LED based on audio playback state
+  bool isAudioActive = (mp3 && mp3->isRunning()) || (wavGen && wavGen->isRunning());
+  if (isAudioActive) {
+    setXiaoLedMode(LED_MODE_BLINK_FAST);
+  } else {
+    setXiaoLedMode(LED_MODE_OFF);
   }
 
 #if (TIME_SYNC_MODE == 1 || TIME_SYNC_MODE == 2)

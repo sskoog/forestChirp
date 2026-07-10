@@ -15,6 +15,7 @@ void setXiaoLedMode(LedMode mode);
 void setWioLedMode(LedMode mode);
 void setExternalLedMode(LedMode mode);
 void updateLedsAndButtons();
+void triggerWioLoRaBlink();
 bool getWioButtonRawState();
 bool getExternalButtonRawState();
 
