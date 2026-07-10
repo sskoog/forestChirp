@@ -38,6 +38,64 @@ namespace TimeSyncLoRa {
     static uint32_t pendingPlayMasterTime = 0;
     static bool hasPendingPlay = false;
 
+    // Forward declarations of SPI MISO helpers
+    inline void prepareSpiMiso();
+    inline void restoreSpiMiso();
+
+    static bool loraTxActive = false;
+
+    bool startNonBlockingTransmit(uint8_t* data, size_t len) {
+        if (loraTxActive) {
+            return false;
+        }
+        
+        SpiLock lock;
+        prepareSpiMiso();
+        
+        int state = radioModule.startTransmit(data, len);
+        if (state == RADIOLIB_ERR_NONE) {
+            loraTxActive = true;
+            return true;
+        } else {
+            restoreSpiMiso();
+            return false;
+        }
+    }
+
+    void checkTxTimeout() {
+        if (loraTxActive && digitalRead(LORA_DIO1) == HIGH) {
+            SpiLock lock;
+            prepareSpiMiso();
+            
+            radioModule.finishTransmit();
+            loraTxActive = false;
+            
+            // Put radio back in receive mode
+            if (isMasterNode) {
+                radioModule.startReceive();
+            } else {
+                radioModule.startReceiveDutyCycle(20, 500);
+            }
+            
+            restoreSpiMiso();
+        }
+    }
+
+    void waitForTxComplete() {
+        uint32_t start = millis();
+        while (loraTxActive && (millis() - start < 100)) {
+            if (digitalRead(LORA_DIO1) == HIGH) {
+                SpiLock lock;
+                prepareSpiMiso();
+                radioModule.finishTransmit();
+                loraTxActive = false;
+                restoreSpiMiso();
+                break;
+            }
+            delay(1);
+        }
+    }
+
     inline void prepareSpiMiso() {
         // Obsolete: LORA_MISO pin sharing is disabled
     }
@@ -121,6 +179,8 @@ namespace TimeSyncLoRa {
     }
 
     void update() {
+        checkTxTimeout();
+
         // Master Node Logic
         if (isMasterNode) {
             // Listen for incoming client sync requests
@@ -143,15 +203,14 @@ namespace TimeSyncLoRa {
                         response.t1 = t1;
                         response.t2 = millis();  // Record transmission start time
 
-                        // Transmit response (blocking, takes ~30ms at SF7/125k)
-                        radioModule.transmit((uint8_t*)&response, sizeof(SyncPacket));
-                        
-                        // Re-enter receive mode to listen for more requests
-                        radioModule.startReceive();
+                        // Transmit response asynchronously (non-blocking)
+                        startNonBlockingTransmit((uint8_t*)&response, sizeof(SyncPacket));
                     }
                 } else {
                     // Reset to receive on read error
-                    radioModule.startReceive();
+                    if (!loraTxActive) {
+                        radioModule.startReceive();
+                    }
                 }
 
                 restoreSpiMiso();
@@ -171,12 +230,10 @@ namespace TimeSyncLoRa {
                 request.seq = ++requestSequence;
                 request.t0 = now; // Client send time
 
-                // Send request packet
-                radioModule.transmit((uint8_t*)&request, sizeof(SyncPacket));
-                lastRequestTime = now;
-
-                // Re-enter receive mode (duty-cycled for slave)
-                radioModule.startReceiveDutyCycle(20, 500);
+                // Send request packet asynchronously (non-blocking)
+                if (startNonBlockingTransmit((uint8_t*)&request, sizeof(SyncPacket))) {
+                    lastRequestTime = now;
+                }
 
                 restoreSpiMiso();
             }
@@ -219,8 +276,10 @@ namespace TimeSyncLoRa {
                     }
                 }
                 
-                // Re-enter receive mode (duty-cycled for slave)
-                radioModule.startReceiveDutyCycle(20, 500);
+                if (!loraTxActive) {
+                    // Re-enter receive mode (duty-cycled for slave)
+                    radioModule.startReceiveDutyCycle(20, 500);
+                }
 
                 restoreSpiMiso();
             }
@@ -250,8 +309,8 @@ namespace TimeSyncLoRa {
     void broadcastPlayTrigger(const char* filename, uint32_t delayMs) {
         if (!isMasterNode) return;
 
-        SpiLock lock;
-        prepareSpiMiso();
+        // Wait for any active sensor broadcast to finish
+        waitForTxComplete();
 
         uint32_t targetMasterTime = getMasterTime() + delayMs;
 
@@ -261,13 +320,8 @@ namespace TimeSyncLoRa {
         trigger.playTime = targetMasterTime;
         strncpy(trigger.filename, filename, sizeof(trigger.filename) - 1);
 
-        // Broadcast to all nodes
-        radioModule.transmit((uint8_t*)&trigger, sizeof(SyncPacket));
-
-        // Re-enter receive mode
-        radioModule.startReceive();
-
-        restoreSpiMiso();
+        // Broadcast to all nodes asynchronously
+        startNonBlockingTransmit((uint8_t*)&trigger, sizeof(SyncPacket));
 
         // Also schedule locally
         strncpy(pendingPlayFile, filename, sizeof(pendingPlayFile) - 1);
@@ -324,7 +378,11 @@ namespace TimeSyncLoRa {
             
             // Print debug status showing NO_BOARD
             Serial.printf("[LoRa] NODE_A send - Seq: --- | Pot1: %u | Pot2: %u | Button: %d | MasterTime: %u | Status: NO_BOARD\n",
-                          readPot1_uint16(), readPot2_uint16(), buttonState, getMasterTime());
+                          readPot1_uint8(), 
+                          readPot2_uint8(), 
+                          buttonState, 
+                          getMasterTime()
+                        );
             return;
         }
 
@@ -338,7 +396,6 @@ namespace TimeSyncLoRa {
             }
         }
 
-        SpiLock lock;
         // MASTER NODE: Retrieve values from button, pot1, pot2 and send as LORA package.
         static uint32_t seqNum = 0;
         
@@ -347,25 +404,23 @@ namespace TimeSyncLoRa {
         packet.seq = seqNum++;
         packet.timestamp = getMasterTime();
         // Read from the existing scaled pot helper functions
-        packet.pot1 = readPot1_uint16(); // POT_DSP_PIN (D9 / Pot 2)
-        packet.pot2 = readPot2_uint16(); // POT_VOL_PIN (D5 / Pot 1)
+        packet.pot1 = readPot1_uint8(); // POT_DSP_PIN (D9 / Pot 2)
+        packet.pot2 = readPot2_uint8(); // POT_VOL_PIN (D5 / Pot 1)
         packet.buttonState = buttonState;
 
-        prepareSpiMiso();
-
-        // Send over LoRa
-        int state = radioModule.transmit((uint8_t*)&packet, sizeof(NodeADataPacket));
-        lastTxState = state; // Save state for next check
-
-        // Re-enter receive mode
-        radioModule.startReceive();
-
-        restoreSpiMiso();
+        // Send over LoRa asynchronously
+        bool success = startNonBlockingTransmit((uint8_t*)&packet, sizeof(NodeADataPacket));
+        lastTxState = success ? RADIOLIB_ERR_NONE : RADIOLIB_ERR_TX_TIMEOUT; // Non-blocking simulation
 
         // Print debug status
         Serial.printf("[LoRa] NODE_A send - Seq: %u | Pot1: %u | Pot2: %u | Button: %d | MasterTime: %u | Status: %s\n",
-                      packet.seq, packet.pot1, packet.pot2, buttonState, packet.timestamp,
-                      state == RADIOLIB_ERR_NONE ? "OK" : ("FAIL (" + String(state) + ")").c_str());
+                      packet.seq, 
+                      packet.pot1, 
+                      packet.pot2, 
+                      buttonState, 
+                      packet.timestamp,
+                      success ? "ASYNC_QUEUED" : "BUSY_SKIPPED"
+                    );
     }
 
 } // namespace TimeSyncLoRa
