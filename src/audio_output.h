@@ -36,6 +36,15 @@ public:
         }
         volumeGain = gain;
     }
+
+    void WriteSilence(int durationMs) {
+        if (!i2sOn) return;
+        int bits = currentBitsPerSample;
+        int frames = (currentSampleRate * durationMs) / 1000;
+        for (int i = 0; i < frames; i++) {
+            writeI2SSample(0, 0, bits);
+        }
+    }
     
     virtual bool SetRate(int hz) override {
         currentSampleRate = hz;

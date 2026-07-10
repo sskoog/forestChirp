@@ -86,4 +86,8 @@
 #define BATTERY_R_DOWN  22000.0f    // 22k Ohm external pull-down
 #define BATTERY_DIVIDER_RATIO ((BATTERY_R_UP + BATTERY_R_DOWN) / BATTERY_R_DOWN) // (101 + 22) / 22 = 5.5909 ratio
 
+// Global Function Prototypes
+void muteAmplifier();
+void unmuteAmplifier();
+
 #endif // CONFIG_H

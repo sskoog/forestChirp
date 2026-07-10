@@ -61,6 +61,7 @@ void playSound(const String& targetFile, uint8_t volume) {
   Serial.println(targetFile);
   
   if (mp3 && mp3->isRunning()) {
+    muteAmplifier();
     mp3->stop();
   }
   
@@ -77,6 +78,15 @@ void playSound(const String& targetFile, uint8_t volume) {
   
   // Decouple flash reads from high-frequency I2S interrupts using 4KB buffer
   buff = new AudioFileSourceBuffer(fileSource, 4096);
+  
+  // 50ms silence pre-roll to stabilize the DAC + 40ms to stabilize the amplifier
+  if (out) {
+    Serial.println("[Playback] Streaming 90ms silence for DAC & AMP stabilization...");
+    out->WriteSilence(90);
+    delay(50);
+    unmuteAmplifier();
+    delay(40);
+  }
   
   if (mp3->begin(buff, out)) {
     Serial.println("[Playback] MP3 decoder started.");
