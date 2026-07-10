@@ -586,6 +586,9 @@ void setup() {
   gpio_hold_dis(GPIO_NUM_8);             // D9 / GPIO 8 (LoRa MISO)
   rtc_gpio_deinit(GPIO_NUM_4);           // D3 / GPIO 4
 
+  // Amplifier should be muted as default
+  muteAmplifier();
+
   initLedsAndButtons();
   updateLedsAndButtons(); // Perform initial sample
 
@@ -607,8 +610,6 @@ void setup() {
   if (buttonLastState == LOW) {
     buttonPressTime = millis();
   }
-
-  unmuteAmplifier();
 
   // Mount LittleFS filesystem
   initFileSystem();
@@ -778,7 +779,7 @@ void loop() {
       
       lastPlaybackTime = millis();
     }
-    delay(1); // Yield to prevent USB CDC serial task starvation
+    delay(1); // Yield to RTOS to prevent USB CDC serial task starvation
   }
 
 #if (TIME_SYNC_MODE == 1)
