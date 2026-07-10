@@ -49,6 +49,7 @@ namespace TimeSyncLoRa {
 
     static bool loraTxActive = false;
     static int lastTxState = RADIOLIB_ERR_NONE;
+    static uint32_t loraTxStartTime = 0;
 
     bool startNonBlockingTransmit(uint8_t* data, size_t len) {
         if (loraTxActive) {
@@ -67,6 +68,7 @@ namespace TimeSyncLoRa {
         state = radioModule.startTransmit(data, len);
         if (state == RADIOLIB_ERR_NONE) {
             loraTxActive = true;
+            loraTxStartTime = millis();
             return true;
         } else {
             restoreSpiMiso();
@@ -92,6 +94,22 @@ namespace TimeSyncLoRa {
                 }
                 
                 restoreSpiMiso();
+            } else if (millis() - loraTxStartTime > 180) {
+                // Timeout Guard: If transmission takes longer than 180ms, force clear it
+                SpiLock lock;
+                prepareSpiMiso();
+                
+                lastTxState = RADIOLIB_ERR_TX_TIMEOUT;
+                radioModule.finishTransmit();
+                loraTxActive = false;
+                
+                if (isMasterNode) {
+                    radioModule.startReceive();
+                } else {
+                    radioModule.startReceiveDutyCycle(LORA_RX_MS, LORA_SLEEP_MS);
+                }
+                
+                restoreSpiMiso();
             }
         }
     }
@@ -109,6 +127,14 @@ namespace TimeSyncLoRa {
                 break;
             }
             delay(1);
+        }
+        // Force clear if we hit the limit
+        if (loraTxActive) {
+            SpiLock lock;
+            prepareSpiMiso();
+            radioModule.finishTransmit();
+            loraTxActive = false;
+            restoreSpiMiso();
         }
     }
 
@@ -361,6 +387,10 @@ namespace TimeSyncLoRa {
     }
 
     bool checkHardwareConnection() {
+        if (loraTxActive) {
+            return true;
+        }
+
         SpiLock lock;
         prepareSpiMiso();
 
@@ -392,6 +422,20 @@ namespace TimeSyncLoRa {
     }
 
     void sendNodeAData(uint8_t buttonState) {
+        static uint32_t seqNum = 0;
+
+        if (loraTxActive) {
+            // Print debug status showing BUSY_SKIPPED without touching SPI
+            Serial.printf("[LoRa] NODE_A send - Seq: %u | Pot1: %u | Pot2: %u | Button: %d | MasterTime: %u | Status: BUSY_SKIPPED\n",
+                          seqNum++, 
+                          readPot1_uint8(), 
+                          readPot2_uint8(), 
+                          buttonState, 
+                          getMasterTime()
+                        );
+            return;
+        }
+
         // 1. Verify if the LoRa hardware is physically present
         bool hardwareOk = checkHardwareConnection();
         
@@ -424,8 +468,6 @@ namespace TimeSyncLoRa {
         }
 
         // MASTER NODE: Retrieve values from button, pot1, pot2 and send as LORA package.
-        static uint32_t seqNum = 0;
-        
         NodeADataPacket packet;
         packet.type = PacketType::NODE_A_DATA;
         packet.seq = seqNum++;
