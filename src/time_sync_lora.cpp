@@ -69,18 +69,21 @@ namespace TimeSyncLoRa {
     }
 
     void checkTxTimeout() {
-        if (loraTxActive && digitalRead(LORA_DIO1) == HIGH) {
+        if (loraTxActive) {
             SpiLock lock;
             prepareSpiMiso();
             
-            lastTxState = radioModule.finishTransmit();
-            loraTxActive = false;
-            
-            // Put radio back in receive mode
-            if (isMasterNode) {
-                radioModule.startReceive();
-            } else {
-                radioModule.startReceiveDutyCycle(LORA_RX_MS, LORA_SLEEP_MS);
+            uint16_t irq = radioModule.getIrqStatus();
+            if (irq & (RADIOLIB_SX126X_IRQ_TX_DONE | RADIOLIB_SX126X_IRQ_TIMEOUT)) {
+                lastTxState = radioModule.finishTransmit();
+                loraTxActive = false;
+                
+                // Put radio back in receive mode
+                if (isMasterNode) {
+                    radioModule.startReceive();
+                } else {
+                    radioModule.startReceiveDutyCycle(LORA_RX_MS, LORA_SLEEP_MS);
+                }
             }
             
             restoreSpiMiso();
@@ -90,14 +93,16 @@ namespace TimeSyncLoRa {
     void waitForTxComplete() {
         uint32_t start = millis();
         while (loraTxActive && (millis() - start < 100)) {
-            if (digitalRead(LORA_DIO1) == HIGH) {
-                SpiLock lock;
-                prepareSpiMiso();
+            SpiLock lock;
+            prepareSpiMiso();
+            uint16_t irq = radioModule.getIrqStatus();
+            if (irq & (RADIOLIB_SX126X_IRQ_TX_DONE | RADIOLIB_SX126X_IRQ_TIMEOUT)) {
                 radioModule.finishTransmit();
                 loraTxActive = false;
                 restoreSpiMiso();
                 break;
             }
+            restoreSpiMiso();
             delay(1);
         }
     }
