@@ -31,8 +31,8 @@
 #define LED_PIN       48  // GPIO 48 - Onboard Wio-SX1262 Green LED (active HIGH)
 #define BATTERY_ADC_PIN D2  // Dedicated pin for TPA Mute / Vsense (same as AMP_SD_PIN)
 
-#define POT1_PIN         D1   // GPIO 2 (Silkscreen D1) - Unshared analog input
-#define POT2_PIN         D0   // GPIO 1 (Silkscreen D0) - Unshared analog input
+#define POT1_PIN         D0   // GPIO 1 (Silkscreen D0) - Unshared analog input
+#define POT2_PIN         D1   // GPIO 2 (Silkscreen D1) - Unshared analog input
 
 // External Peripherals (Push button with built-in status LED)
 #define EXT_BUTTON_PIN   D7   // GPIO 44 (Silkscreen D7) - External push button (active-LOW)

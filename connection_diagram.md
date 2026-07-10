@@ -28,8 +28,8 @@ By using Dupont wires directly to the XIAO headers, we have optimized the pin as
 
 | Pin / Pad | ESP32-S3 GPIO | Pin Type | Function / Role | Signal Level / Status | Connected to Module / Pin |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **D0** | GPIO 1 | Edge Pin | Potentiometer 2 | Analog input | Connected to Potentiometer 2 wiper (volume control). |
-| **D1** | GPIO 2 | Edge Pin | Potentiometer 1 | Analog input | Connected to Potentiometer 1 wiper (frequency control). |
+| **D0** | GPIO 1 | Edge Pin | Potentiometer 1 | Analog input | Connected to Potentiometer 1 wiper (frequency control). |
+| **D1** | GPIO 2 | Edge Pin | Potentiometer 2 | Analog input | Connected to Potentiometer 2 wiper (volume control). |
 | **D2** | GPIO 3 | Edge Pin + B2B | Amp Mute / Vsense | Dual-Function: Digital Output (Mute) & Analog Input (Vsense) | Connects to TPA311x **MUTE/SD** via 1k Ohm series resistor. |
 | **D3** | GPIO 4 | Edge Pin | I2S LRCK | AC clock (I2S Word Select) | PCM5102A DAC **LCK** (I2S Word Select). Moved off D7 to avoid UART RX conflict. |
 | **D4** | GPIO 5 | Edge Pin | I2S DIN | High-frequency AC data stream (I2S Data) | PCM5102A DAC **DIN** (I2S Data). Moved off D6 to avoid UART TX conflict. |
@@ -138,11 +138,11 @@ Two optional potentiometers can be connected to control parameters like frequenc
 *   **Potentiometer 1 (Frequency)**:
     *   **VCC** -> Connect to the **3V3** header pin of the XIAO.
     *   **GND** -> Connect to the **GND** header pin of the XIAO.
-    *   **Wiper** -> Connect to **D1** of the XIAO.
+    *   **Wiper** -> Connect to **D0** of the XIAO.
 *   **Potentiometer 2 (Volume)**:
     *   **VCC** -> Connect to the **3V3** header pin of the XIAO.
     *   **GND** -> Connect to the **GND** header pin of the XIAO.
-    *   **Wiper** -> Connect to **D0** of the XIAO.
+    *   **Wiper** -> Connect to **D1** of the XIAO.
 
 ### D. External Push Button & Built-in Status LED
 An external push button with a built-in status LED is connected to control the system and display activity:
