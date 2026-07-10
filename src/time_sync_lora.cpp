@@ -58,7 +58,13 @@ namespace TimeSyncLoRa {
         SpiLock lock;
         prepareSpiMiso();
         
-        int state = radioModule.startTransmit(data, len);
+        int state = radioModule.standby();
+        if (state != RADIOLIB_ERR_NONE) {
+            restoreSpiMiso();
+            return false;
+        }
+        
+        state = radioModule.startTransmit(data, len);
         if (state == RADIOLIB_ERR_NONE) {
             loraTxActive = true;
             return true;
@@ -70,11 +76,11 @@ namespace TimeSyncLoRa {
 
     void checkTxTimeout() {
         if (loraTxActive) {
-            SpiLock lock;
-            prepareSpiMiso();
-            
-            uint16_t irq = radioModule.getIrqStatus();
-            if (irq & (RADIOLIB_SX126X_IRQ_TX_DONE | RADIOLIB_SX126X_IRQ_TIMEOUT)) {
+            // Simple non-blocking check on physical DIO1 line (doesn't touch SPI during active TX)
+            if (digitalRead(LORA_DIO1) == HIGH) {
+                SpiLock lock;
+                prepareSpiMiso();
+                
                 lastTxState = radioModule.finishTransmit();
                 loraTxActive = false;
                 
@@ -84,25 +90,24 @@ namespace TimeSyncLoRa {
                 } else {
                     radioModule.startReceiveDutyCycle(LORA_RX_MS, LORA_SLEEP_MS);
                 }
+                
+                restoreSpiMiso();
             }
-            
-            restoreSpiMiso();
         }
     }
 
     void waitForTxComplete() {
         uint32_t start = millis();
-        while (loraTxActive && (millis() - start < 100)) {
-            SpiLock lock;
-            prepareSpiMiso();
-            uint16_t irq = radioModule.getIrqStatus();
-            if (irq & (RADIOLIB_SX126X_IRQ_TX_DONE | RADIOLIB_SX126X_IRQ_TIMEOUT)) {
+        // Wait up to 150ms for active transmission to complete (via digitalRead)
+        while (loraTxActive && (millis() - start < 150)) {
+            if (digitalRead(LORA_DIO1) == HIGH) {
+                SpiLock lock;
+                prepareSpiMiso();
                 radioModule.finishTransmit();
                 loraTxActive = false;
                 restoreSpiMiso();
                 break;
             }
-            restoreSpiMiso();
             delay(1);
         }
     }
@@ -116,8 +121,21 @@ namespace TimeSyncLoRa {
     }
 
     bool init(bool isMaster) {
-        // 1. Hardware reset sequence (active-low reset)
+        // Reclaim JTAG pins (GPIO 39-42) to behave as normal GPIOs
+        esp_rom_gpio_pad_select_gpio(LORA_DIO1);
+        esp_rom_gpio_pad_select_gpio(LORA_BUSY);
+        esp_rom_gpio_pad_select_gpio(LORA_NSS);
+        esp_rom_gpio_pad_select_gpio(LORA_RST);
+
+        // Explicitly set pin modes for reclaimed GPIOs to enable input buffers and output drivers
+        pinMode(LORA_DIO1, INPUT);
+        pinMode(LORA_BUSY, INPUT);
+        pinMode(LORA_NSS, OUTPUT);
+        digitalWrite(LORA_NSS, HIGH);
         pinMode(LORA_RST, OUTPUT);
+        digitalWrite(LORA_RST, HIGH);
+
+        // 1. Hardware reset sequence (active-low reset)
         digitalWrite(LORA_RST, LOW);
         delay(10); // Hold reset LOW for 10ms
         digitalWrite(LORA_RST, HIGH);
