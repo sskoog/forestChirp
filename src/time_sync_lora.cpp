@@ -42,7 +42,13 @@ namespace TimeSyncLoRa {
     inline void prepareSpiMiso();
     inline void restoreSpiMiso();
 
+    // Duty cycle configuration constants for sleep overlap
+    static const uint16_t LORA_PREAMBLE_SYMBOLS = 98; // ~100 ms preamble at SF7/125kHz
+    static const uint32_t LORA_SLEEP_MS = 80;         // Sleep time (ms)
+    static const uint32_t LORA_RX_MS = 20;            // Receive/listen time (ms)
+
     static bool loraTxActive = false;
+    static int lastTxState = RADIOLIB_ERR_NONE;
 
     bool startNonBlockingTransmit(uint8_t* data, size_t len) {
         if (loraTxActive) {
@@ -67,14 +73,14 @@ namespace TimeSyncLoRa {
             SpiLock lock;
             prepareSpiMiso();
             
-            radioModule.finishTransmit();
+            lastTxState = radioModule.finishTransmit();
             loraTxActive = false;
             
             // Put radio back in receive mode
             if (isMasterNode) {
                 radioModule.startReceive();
             } else {
-                radioModule.startReceiveDutyCycle(20, 500);
+                radioModule.startReceiveDutyCycle(LORA_RX_MS, LORA_SLEEP_MS);
             }
             
             restoreSpiMiso();
@@ -149,8 +155,8 @@ namespace TimeSyncLoRa {
             return false;
         }
 
-        // Configure a 520 symbols preamble to ensure receiver overlap during the 500ms sleep window
-        state = radioModule.setPreambleLength(520);
+        // Configure a 100 ms preamble to ensure receiver overlap during the sleep window
+        state = radioModule.setPreambleLength(LORA_PREAMBLE_SYMBOLS);
         if (state != RADIOLIB_ERR_NONE) {
             Serial.printf("[LoRa] setPreambleLength failed, code: %d\n", state);
             return false;
@@ -167,7 +173,7 @@ namespace TimeSyncLoRa {
         if (isMasterNode) {
             state = radioModule.startReceive();
         } else {
-            state = radioModule.startReceiveDutyCycle(20, 500);
+            state = radioModule.startReceiveDutyCycle(LORA_RX_MS, LORA_SLEEP_MS);
         }
         if (state != RADIOLIB_ERR_NONE) {
             Serial.printf("[LoRa] startReceive/DutyCycle failed, code: %d\n", state);
@@ -278,7 +284,7 @@ namespace TimeSyncLoRa {
                 
                 if (!loraTxActive) {
                     // Re-enter receive mode (duty-cycled for slave)
-                    radioModule.startReceiveDutyCycle(20, 500);
+                    radioModule.startReceiveDutyCycle(LORA_RX_MS, LORA_SLEEP_MS);
                 }
 
                 restoreSpiMiso();
@@ -363,8 +369,6 @@ namespace TimeSyncLoRa {
     }
 
     void sendNodeAData(uint8_t buttonState) {
-        static int lastTxState = RADIOLIB_ERR_NONE;
-
         // 1. Verify if the LoRa hardware is physically present
         bool hardwareOk = checkHardwareConnection();
         
@@ -410,7 +414,9 @@ namespace TimeSyncLoRa {
 
         // Send over LoRa asynchronously
         bool success = startNonBlockingTransmit((uint8_t*)&packet, sizeof(NodeADataPacket));
-        lastTxState = success ? RADIOLIB_ERR_NONE : RADIOLIB_ERR_TX_TIMEOUT; // Non-blocking simulation
+        if (!success && !loraTxActive) {
+            lastTxState = RADIOLIB_ERR_TX_TIMEOUT;
+        }
 
         // Print debug status
         Serial.printf("[LoRa] NODE_A send - Seq: %u | Pot1: %u | Pot2: %u | Button: %d | MasterTime: %u | Status: %s\n",
