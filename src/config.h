@@ -69,7 +69,6 @@
 #define PLAY_INTERVAL   15000   // (ms) Sleep interval between playbacks (15 seconds in ms)
 #define OTA_TIMEOUT     900000  // (ms) OTA mode inactive timeout (15 minutes in ms)
 #define AUDIO_PRE_GRACETIME_MS   50    // (ms) Grace time for DAC to stabilize under active clocks
-#define AUDIO_AMP_STABILIZE_MS   40    // (ms) Grace time for amplifier to settle after unmuting
 #define AUDIO_POST_GRACETIME_MS  100   // (ms) Trailing silence period before muting & stopping playback
 
 // Logarithmic Volume Bounds

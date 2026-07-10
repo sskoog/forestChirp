@@ -81,12 +81,11 @@ void playSound(const String& targetFile, uint8_t volume) {
   
   // Pre-roll silence sequence to stabilize DAC and AMP cleanly
   if (out) {
-    int silenceDuration = AUDIO_PRE_GRACETIME_MS + AUDIO_AMP_STABILIZE_MS;
-    Serial.printf("[Playback] Streaming %dms silence for DAC & AMP stabilization...\n", silenceDuration);
-    out->WriteSilence(silenceDuration);
-    delay(AUDIO_PRE_GRACETIME_MS);
+    Serial.printf("[Playback] Streaming %dms silence for DAC & AMP stabilization...\n", AUDIO_PRE_GRACETIME_MS);
+    out->WriteSilence(AUDIO_PRE_GRACETIME_MS);
+    delay(AUDIO_PRE_GRACETIME_MS / 2);
     unmuteAmplifier();
-    delay(AUDIO_AMP_STABILIZE_MS);
+    delay(AUDIO_PRE_GRACETIME_MS / 2);
   }
   
   if (mp3->begin(buff, out)) {
