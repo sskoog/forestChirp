@@ -145,6 +145,46 @@ Instead of keeping the SX1262 receiver on continuously (which draws ~4.5 mA), th
 
 ---
 
+### 3.3 Measured System Energy Budget & Battery Lifetime (12.0 V Input)
+
+To ensure the forest installation can run autonomously for at least a week, the system's power consumption has been measured and modeled using the 12.0 V battery input rail.
+
+#### Battery Energy Capacity
+*   **Battery Pack:** 3S Li-ion battery pack (Nominal: 11.1 V | Capacity benchmark: 3000 mAh / 3.0 Ah).
+*   **Total Available Energy:** 11.1 V * 3.0 Ah = 33.3 Wh (or 33,300 mWh).
+
+#### Standby Power Consumption Breakdown
+*   **Downstream System Rails (3.3V):**
+    *   ESP32-S3 (Light Sleep): 2.0 mA * 3.3 V = 6.60 mW
+    *   LoRa SX1262 (4% Rx Duty Cycle): 0.17 mA * 3.3 V = 0.56 mW
+    *   DAC PCM5102A (Standby): 0.10 mA * 3.3 V = 0.33 mW
+    *   *Subtotal Downstream Power:* 7.49 mW
+*   **Upstream Rails (12.0 V Input):**
+    *   Downstream power converted to 12V (assuming 80% efficiency): 7.49 mW / 0.80 = 9.36 mW
+    *   5V Buck Converter Quiescent Loss (measured): 0.259 mA * 12.0 V = 3.11 mW
+    *   TPA3118 Amplifier Mute Current (measured): 1.49 mA * 12.0 V = 17.88 mW
+*   **Total Production Standby Power:** 9.36 mW + 3.11 mW + 17.88 mW = **30.35 mW** (Equivalent battery current: ~2.53 mA)
+*   **Total Debug Standby Power (No Sleep, MCU Awake, Amp Muted):** 9.50 mA * 12.0 V = **114.00 mW**
+
+#### Audio Playback Power
+*   **Active Playback Power (measured at 12V):** 60.00 mA * 12.0 V = **720.00 mW** (includes buck converter loss, active ESP32 core decoding MP3, active DAC, and active TPA3118 amplifier driving the speaker).
+
+#### Battery Lifespan Projections
+
+*   **Scenario 1: Continuous Standby (No Playback)**
+    *   *Production Sleep Mode (30.35 mW):* 33,300 mWh / 30.35 mW = 1097.2 hours = **45.7 days**
+    *   *Active Debug Mode (114.00 mW):* 33,300 mWh / 114.00 mW = 292.1 hours = **12.2 days**
+*   **Scenario 2: Normal Playback Load (5-second audio clip once every 5 minutes)**
+    *   *Duty Cycle:* 5s / 300s = 1.67% active playback, 98.33% standby.
+    *   *Average Power:* (720.00 mW * 0.0167) + (30.35 mW * 0.9833) = 12.02 mW + 29.84 mW = **41.86 mW**
+    *   *Battery Lifespan:* 33,300 mWh / 41.86 mW = 795.5 hours = **33.1 days** (over 4.5 weeks)
+*   **Scenario 3: High Playback Load (5-second audio clip once every 15 seconds)**
+    *   *Duty Cycle:* 5s / 20s = 25.0% active playback, 75.0% standby.
+    *   *Average Power:* (720.00 mW * 0.25) + (30.35 mW * 0.75) = 180.00 mW + 22.76 mW = **202.76 mW**
+    *   *Battery Lifespan:* 33,300 mWh / 202.76 mW = 164.2 hours = **6.8 days**
+
+---
+
 ## 4. LoRa Packet Design
 
 To keep airtime to a minimum (reducing collision probability and power consumption), packets use a compact binary format. The maximum packet size is limited to 16 bytes.
