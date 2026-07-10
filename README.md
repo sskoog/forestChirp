@@ -16,16 +16,35 @@ This project is primarily focused on designing the **hardware** required to faci
 
 *More details on the software implementation will be added as the project progresses.*
 
-## Hardware Components
+# Hardware Components
 To build the 5 audio nodes, the following hardware components have been selected:
 
-### Microcontroller and Communication
-- **[ESP32-S3 with LoRa 868 MHz](https://www.aliexpress.com/item/1005008094638318.html):** Serves as the main brain for processing audio and controlling logic, with LoRa providing long-range wireless communication to sync nodes.
+## Microcontroller and Communication
+**[ESP32-S3 with LoRa 868 MHz](https://www.aliexpress.com/item/1005008094638318.html):** Serves as the main brain for processing audio and controlling logic, with LoRa providing long-range wireless communication to sync nodes.
+- XIAO / WIO-S3
+  - ESP32S3 32-bit, dual-core, Xtensa 
+processor running at up to 240MHz
+  - 8 MB flash (non-volatile memory)
+  - 16 MB PSRAM (volatile memory)
+  - Thumb-sized Compact Design: 21 x 18mm
+  - 2.4GHz Wi-Fi and BLE 5.0 dual wireless communication
+  - Native USB serial port emulator
+  - User-LED (GPIO21)
+  - User button ("boot" = GPIO0)
+  - Reset button
+- WIO-SX1262 LoRa Module
+  - Semtech SX1262
+  - Supports 862-930 MHz
+  - TXOP = 22dBm@862-930MHz
+  - Sensitivity = -136.73 dBm for SF12 with 125KHz BW, included line loss
+  - SPI Interface through B2B connector with XIAO/WIO-S3
+  - On-board button (GPIO21)
+  - On-board user-LED (GPIO48)
 
-### Audio Storage
+## Audio Storage
 - **Internal Flash Memory:** Instead of an external SD card, the project utilizes the ESP32-S3's internal 8 MB flash memory. Allocating ~4.8 MB to a LittleFS partition provides enough space for 13 to 20 minutes of continuous mono MP3 audio (at 32-48 kbps), which is more than sufficient for hundreds of short bird chirps and melodies. This design choice reduces component count, simplifies wiring, and significantly lowers power consumption.
 
-### Audio Processing and Amplification
+## Audio Processing and Amplification
 - **[PCM5102A I2S Audio DAC Module](https://www.aliexpress.com/item/1005012309127592.html):** Converts the digital audio signal from the ESP32 to a high-quality analog signal.
 - **[TPA3118 Mono Audio Amplifier Module](https://www.aliexpress.com/item/1005006733031132.html):** Amplifies the analog audio to drive the speaker.
 
@@ -34,7 +53,7 @@ Selected Speakers:
 - **[Visaton FR 8 WP-4 Audio Driver](https://www.soundimports.eu/en/visaton-fr-8-wp-4.html):** Weather-resistant, 4 Ohm, full-range 8 cm driver. (Purchased: 2)
 - **[Visaton 5070 polyester speaker damping](https://www.soundimports.eu/en/visaton-5070.html):** (Purchased: 1)
 
-#### Hardware modifications
+### Hardware modifications
 - (optional) Audio power amp: De-solder SMD-resistor R27 to change gain from 32 dB to 20 dB. This will lower noise floor and increase audio dynamic range.
 - (optional) Autio power amp: Solder a 22 kOhm resistor from pin header MUTE (+) to GND. Now the MUTE signal becomes dual-purpose voltage measurement, since it is voltage-divided by the internal 100 kOhm + 1 kOhm pul-up resitors to 12 V. When power amp is active (not pulled to ground), read it with a 3.3 V-compatible ADC input pin (any ESP32 analog input).
 - DAC: Hard-solder XSMT to HIGH (3.3. V), and FLT, DEMP, FMT and SCK to LOW.
