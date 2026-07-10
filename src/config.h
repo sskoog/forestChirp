@@ -1,9 +1,24 @@
 #ifndef CONFIG_H
 #define CONFIG_H
 
+// Mapping node names to physical location (for documentation)
+// Nodes are named "NODE_A", "NODE_B", "NODE_C", "NODE_D", "NODE_E"
+// Mapping of function, and what COM-port on SS-S9 to expect them:
+// NODE_A = Master  = COM10
+// NODE_B = Slave 1 = COM11 
+// NODE_C = Slave 2 = COM12
+// NODE_D = Slave 3 = COM13
+// NODE_E = Slave 4 = COM14
+#define NODE_A          0
+#define NODE_B          1
+#define NODE_C          2
+#define NODE_D          3
+#define NODE_E          4
+
 #include <Arduino.h>
 
-#define DEBUG_NO_SLEEP 1 // Set to 1 to disable deep sleep and enable active serial debugging
+// Set to 1 to disable deep sleep and enable active serial debugging
+#define DEBUG_NO_SLEEP 1 
 
 // Wireless Synchronization Mode Switches
 // 0 = Normal/Local Playback Mode (independent offline playback)
@@ -11,11 +26,11 @@
 // 2 = ESP-NOW Clock Synchronization Mode
 #define TIME_SYNC_MODE  1  // Default to 1 (LoRa Clock Sync) for Config 2
 
-// Node ID Configuration (0 = Master, 1, 2, 3, 4 = Slaves)
-#define NODE_ID         2
+// Node ID Configuration (NODE_A to NODE_E)
+#define NODE_ID         NODE_C
 
 // Node Role for Synchronization (derived automatically from NODE_ID)
-#define TIME_SYNC_MASTER (NODE_ID == 0)
+#define TIME_SYNC_MASTER (NODE_ID == NODE_A)
 
 // Onboard file to play during synchronized triggers (placed in LittleFS /data)
 #define SYNC_PLAY_FILE "/forest_sound.mp3"

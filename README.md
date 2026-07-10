@@ -38,7 +38,7 @@ Selected Speakers:
 - (optional) Audio power amp: De-solder SMD-resistor R27 to change gain from 32 dB to 20 dB. This will lower noise floor and increase audio dynamic range.
 - (optional) Autio power amp: Solder a 22 kOhm resistor from pin header MUTE (+) to GND. Now the MUTE signal becomes dual-purpose voltage measurement, since it is voltage-divided by the internal 100 kOhm + 1 kOhm pul-up resitors to 12 V. When power amp is active (not pulled to ground), read it with a 3.3 V-compatible ADC input pin (any ESP32 analog input).
 - DAC: Hard-solder XSMT to HIGH (3.3. V), and FLT, DEMP, FMT and SCK to LOW.
-- ...   
+- (optional) potentiometers for debugging and/or hardware audio gain and "DSP-mode": 10k linear or rotary potentiometers with additional 10kOhm resistors connected to either end (3.3V & GND).  
 
 
 ### Power Source
@@ -57,7 +57,6 @@ The enclosure is constructed from various 75 mm plastic pipes to create a flexib
 
 ### Misc electronics
 - 1 x Push button (with built-in status LED) ([Amazon Link](https://www.amazon.se/dp/B0F29624H6?ref=ppx_yo2ov_dt_b_fed_asin_title)). 12 mm diameter, active-LOW push-button with active-HIGH status LED.
-- Resistor: 1 x $22\text{ k}\Omega$ (external pull-down resistor connected to the amplifier's MUTE/SD header for dual-use shutdown control and battery telemetry).
 
 ## Hardware Architecture
 
@@ -142,14 +141,18 @@ flowchart TD
 
 ---
 
-## Current Status & Audio Distortion Notes
+## Development challenges and notes
 
-We are actively investigating a persistent, volume-correlated audio distortion that occurs across all DSP configurations (including pure integer-only downscaling) on the ESP32-S3. 
+* **Hands-Free Flashing:** The project is configured with `upload_flags = --no-stub` in `platformio.ini` to bypass conflicts between the esptool RAM helper stub and the DAC connections on GPIO 43/44, enabling 100% hands-free automatic flashing.
+* **Decoupled Pin Design (B2B Underside Pins):** Stacking the XIAO ESP32-S3 on the Wio-SX1262 LoRa expansion board via the underside Board-to-Board (B2B) connector routes the radio's control lines directly to the underside GPIOs (GPIO 41 for NSS, GPIO 39 for DIO1, GPIO 42 for NRST, and GPIO 40 for BUSY). This decouples the radio from the side edge pins, leaving pins **D0, D1, D2, D3, and D4 completely free** for other functions on every node. It was initially believed that the pins on the WIO-board were 1:1 mapped to the XIAO-pins, which is not true at all. See "test_log.md" for correct pinout according to datasheets and schematics.
 
-### What we know so far:
-1. **Amplifier is Clean:** Head-to-head testing using headphones connected directly to the DAC's 3.5 mm output jack confirms the distortion is present at the DAC's line out, ruling out the TPA3118 amplifier. 
+### Persistent audio distortion
+It occurs across all DSP configurations (regardless of audio post-processing, filters, digital gain).
+
+**Debugging of distortion problem:**
+1. **Amplifier is Clean:** Head-to-head testing using headphones connected directly to the DAC's on-board 3.5 mm output jack confirms the distortion is present at the DAC's line out, ruling out the TPA3118 amplifier as the source of the distortion. 
 2. **Not a Hardware Defect:** Swapping the DAC module for an identical unit results in the exact same distortion.
 3. **I2S Pin Configuration:** Clocks and data are currently routed to digital-only pins **D6 (DIN)** and **D7 (LRCK)**, running in 3-wire PLL mode to completely free and reserve pins D8/D9/D10 for LoRa SPI.
-4. **VNEG Sag:** The negative charge pump rail on the DAC (Pin 5) sags from -3.3 V during silence to -2.2 V during playback (under a light >1M Ohm load). This indicates the DAC's output stage is converting high-frequency noise or clock jitter into the analog domain.
-5. **Hands-Free Flashing:** The project is configured with `upload_flags = --no-stub` in `platformio.ini` to bypass conflicts between the esptool RAM helper stub and the DAC connections on GPIO 43/44, enabling 100% hands-free automatic flashing.
-6. **Decoupled Pin Design (B2B Underside Pins):** Stacking the XIAO ESP32-S3 on the Wio-SX1262 LoRa expansion board via the underside Board-to-Board (B2B) connector routes the radio's control lines directly to the underside GPIOs (GPIO 41 for NSS, GPIO 39 for DIO1, GPIO 42 for NRST, and GPIO 40 for BUSY). This decouples the radio from the side edge pins, leaving pins **D0, D1, D2, D3, and D4 completely free** on every node for external sensors or custom expansions.
+4. **4-wire mode:** Connecting the DAC SCK to ESP32 did not alleviate the distortion: The DAC PLL seem to work.
+5. **DAC VNEG Sag:** The negative charge pump rail on the DAC (Pin 5) sags from -3.3 V during silence to -2.2 V during playback (under a light >1M Ohm load). This might introduce DC offset and distortion. 
+6. **I2C clocking**: The ESPAudio library has built-in support to package and clock the audio data through I2S. When bypassing this function, and manually packing and sending the data through Espressif's I2S-functions, the distortion disappeared. This was found when testing to change the DAC word-length from 16 bits to 24 or 32 bits (which is not inherently supported by ESP-audio library?).
