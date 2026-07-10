@@ -79,13 +79,14 @@ void playSound(const String& targetFile, uint8_t volume) {
   // Decouple flash reads from high-frequency I2S interrupts using 4KB buffer
   buff = new AudioFileSourceBuffer(fileSource, 4096);
   
-  // 50ms silence pre-roll to stabilize the DAC + 40ms to stabilize the amplifier
+  // Pre-roll silence sequence to stabilize DAC and AMP cleanly
   if (out) {
-    Serial.println("[Playback] Streaming 90ms silence for DAC & AMP stabilization...");
-    out->WriteSilence(90);
-    delay(50);
+    int silenceDuration = AUDIO_PRE_GRACETIME_MS + AUDIO_AMP_STABILIZE_MS;
+    Serial.printf("[Playback] Streaming %dms silence for DAC & AMP stabilization...\n", silenceDuration);
+    out->WriteSilence(silenceDuration);
+    delay(AUDIO_PRE_GRACETIME_MS);
     unmuteAmplifier();
-    delay(40);
+    delay(AUDIO_AMP_STABILIZE_MS);
   }
   
   if (mp3->begin(buff, out)) {

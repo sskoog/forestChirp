@@ -757,16 +757,16 @@ void loop() {
 
   if (mp3 && mp3->isRunning()) {
     if (!mp3->loop()) {
-      Serial.println("[Playback] Decoder finished. Appending 100ms silence...");
+      Serial.printf("[Playback] Decoder finished. Appending %dms silence...\n", AUDIO_POST_GRACETIME_MS);
       
       // Append another silent I2S stream of ca 100 ms
-      out->WriteSilence(100);
+      out->WriteSilence(AUDIO_POST_GRACETIME_MS);
       
       // Pull the AMP MUTE signal low
       muteAmplifier();
       
       // Let the silent stream run out, and let the I2S data come to a natural end
-      delay(100);
+      delay(AUDIO_POST_GRACETIME_MS);
       
       mp3->stop();
       setWioLedMode(LED_MODE_OFF);
