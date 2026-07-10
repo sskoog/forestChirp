@@ -9,12 +9,14 @@
 extern volatile int loraSpiActiveCount;
 
 // External variables defined in main.cpp
-extern volatile bool ampIsUnmuted;
+extern volatile bool ampIsMuted;
 extern FilteredAudioOutputI2S *out;
 extern float getTargetVolume_log();
 extern void setTargetVolume_log(float vol);
 extern volatile float toneFrequency;
 extern volatile int currentDspMode;
+extern bool pot1Connected;
+extern bool pot2Connected;
 
 AdcRingBuffer pot1Buffer;
 AdcRingBuffer pot2Buffer;
@@ -121,22 +123,28 @@ void adcTimerTask(void *pvParameters) {
   for (;;) {
     vTaskDelayUntil(&xLastWakeTime, xFrequency);
     
-    #if (TIME_SYNC_MODE == 0 || NODE_ID == 0)
+    #if (TIME_SYNC_MODE == 0 || NODE_ID == NODE_A)
     // Potentiometer inputs are unshared, safe to read anytime
-    analogSetPinAttenuation(POT1_PIN, ADC_11db);
-    analogSetPinAttenuation(POT2_PIN, ADC_11db);
-    pot1Buffer.push(analogRead(POT1_PIN));
-    pot2Buffer.push(analogRead(POT2_PIN));
+    if (pot1Connected) {
+      analogSetPinAttenuation(POT1_PIN, ADC_11db);
+      pot1Buffer.push(analogRead(POT1_PIN));
+    }
+    if (pot2Connected) {
+      analogSetPinAttenuation(POT2_PIN, ADC_11db);
+      pot2Buffer.push(analogRead(POT2_PIN));
+    }
     #endif
     
-    if (ampIsUnmuted) {
+    if (!ampIsMuted) {
       analogSetPinAttenuation(BATTERY_ADC_PIN, ADC_11db);
       vbatBuffer.push(analogRead(BATTERY_ADC_PIN));
     }
     
     // 2. Call getPotFrequency() and getPotVolume() to update smoothed variables
     #if (TIME_SYNC_MODE == 0)
-    setTargetVolume_log(getPotVolume());
+    if (pot2Connected) {
+      setTargetVolume_log(getPotVolume());
+    }
     #endif
     
     if (out) {
@@ -146,17 +154,21 @@ void adcTimerTask(void *pvParameters) {
     #if (TIME_SYNC_MODE == 0)
     if (0) {  
       // Use pot1 to set frequency
-      toneFrequency = getPotFrequency();
+      if (pot1Connected) {
+        toneFrequency = getPotFrequency();
+      }
     } else {
       // Use pot 1 to set DSP-mode  
       toneFrequency = 444.0f;
-      // Calculate DSP mode based on Pot1
-      float pot1_scaled = readPot1_scaled();
-      const int N_MODES = 5;
-      int mode = (int)(pot1_scaled * N_MODES) + 1;
-      if (mode < 1) mode = 1;
-      if (mode > N_MODES) mode = N_MODES;
-      currentDspMode = mode;
+      if (pot1Connected) {
+        // Calculate DSP mode based on Pot1
+        float pot1_scaled = readPot1_scaled();
+        const int N_MODES = 5;
+        int mode = (int)(pot1_scaled * N_MODES) + 1;
+        if (mode < 1) mode = 1;
+        if (mode > N_MODES) mode = N_MODES;
+        currentDspMode = mode;
+      }
     }
     #else
     toneFrequency = 444.0f;

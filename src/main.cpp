@@ -11,6 +11,7 @@
 #include <driver/temp_sensor.h>
 #include <driver/i2s.h>
 #include <WebServer.h>
+#include <driver/gpio.h> // For gpio_hold_en/dis
 
 // Modular Project Headers
 #include "config.h"
@@ -29,7 +30,11 @@
 // Target tone parameters (controlled via pots)
 volatile float toneFrequency = 444.0f;  // # A1
 volatile float targetVolume = VOLUME_DEFAULT;
-volatile bool ampIsUnmuted = false;
+volatile bool ampIsMuted = true;
+
+// Potentiometer connection flags (auto-detected at boot)
+bool pot1Connected = false;
+bool pot2Connected = false;
 
 // Getter and Setter functions for volume management
 float getTargetVolume_log() {
@@ -71,12 +76,12 @@ void setTargetVolume_pct(int pct) {
 void muteAmplifier() {
     pinMode(AMP_SD_PIN, OUTPUT);
     digitalWrite(AMP_SD_PIN, LOW);
-    ampIsUnmuted = false;
+    ampIsMuted = true;
 }
 
 void unmuteAmplifier() {
     pinMode(AMP_SD_PIN, INPUT);
-    ampIsUnmuted = true;
+    ampIsMuted = false;
 }
 
 // Endless Sine Source for playing 5-second test tones
@@ -445,7 +450,7 @@ void handleButton() {
 
 void checkOtaAndResetTriggers() {
   esp_sleep_wakeup_cause_t wakeup_cause = esp_sleep_get_wakeup_cause();
-  delay(500);
+  delay(10); // Let power supply and USB virtual serial port on host PC initialize
   
   Serial.println("\n--- [DIAGNOSTIC BOOT REPORT] ---");
   Serial.print("Wakeup Cause: ");
@@ -479,8 +484,84 @@ void checkOtaAndResetTriggers() {
   }
 }
 
+void detect_potentiometers() {
+  // 1. Configure D6 (EXT_LED_PIN) and D7 (EXT_BUTTON_PIN) as outputs and drive them LOW
+  // to act as grounds for button/LED if D0/D1 are used as virtual grounds.
+  pinMode(EXT_LED_PIN, OUTPUT);
+  digitalWrite(EXT_LED_PIN, LOW);
+  pinMode(EXT_BUTTON_PIN, OUTPUT);
+  digitalWrite(EXT_BUTTON_PIN, LOW);
+  
+  // 2. Configure POT1_PIN (D0) and POT2_PIN (D1) as inputs with no pull-up
+  pinMode(POT1_PIN, INPUT);
+  pinMode(POT2_PIN, INPUT);
+  delay(10); // Settle voltages
+  
+  // Read first pass (no pull-up)
+  int r1_pot1 = analogRead(POT1_PIN);
+  int r1_pot2 = analogRead(POT2_PIN);
+  
+  // 3. Enable internal pull-ups
+  pinMode(POT1_PIN, INPUT_PULLUP);
+  pinMode(POT2_PIN, INPUT_PULLUP);
+  delay(2); // Wait for value to stabilize
+  
+  // Read second pass (with pull-up)
+  int r2_pot1 = analogRead(POT1_PIN);
+  int r2_pot2 = analogRead(POT2_PIN);
+  
+  // 4. Determine connection status for POT1 (D0)
+  // Pot is connected if it is not grounded (both readings < 500) and not floating (r1 < 300 && r2 > 3800)
+  if (r1_pot1 < 500 && r2_pot1 < 500) {
+    pot1Connected = false;
+  } else if (r1_pot1 < 300 && r2_pot1 > 3800) {
+    pot1Connected = false;
+  } else {
+    pot1Connected = true;
+  }
+  
+  // 5. Determine connection status for POT2 (D1)
+  if (r1_pot2 < 500 && r2_pot2 < 500) {
+    pot2Connected = false;
+  } else if (r1_pot2 < 300 && r2_pot2 > 3800) {
+    pot2Connected = false;
+  } else {
+    pot2Connected = true;
+  }
+  
+  Serial.printf("[Detect] POT1 (D0): R1=%d, R2=%d -> %s\n", r1_pot1, r2_pot1, pot1Connected ? "CONNECTED" : "NOT DETECTED");
+  Serial.printf("[Detect] POT2 (D1): R1=%d, R2=%d -> %s\n", r1_pot2, r2_pot2, pot2Connected ? "CONNECTED" : "NOT DETECTED");
+  
+  // 6. Finalize pin modes and hold state for low-power sleep
+  if (pot1Connected) {
+    pinMode(POT1_PIN, INPUT);
+    gpio_hold_dis((gpio_num_t)POT1_PIN);
+  } else {
+    pinMode(POT1_PIN, OUTPUT);
+    digitalWrite(POT1_PIN, LOW);
+    gpio_hold_en((gpio_num_t)POT1_PIN);
+  }
+  
+  if (pot2Connected) {
+    pinMode(POT2_PIN, INPUT);
+    gpio_hold_dis((gpio_num_t)POT2_PIN);
+  } else {
+    pinMode(POT2_PIN, OUTPUT);
+    digitalWrite(POT2_PIN, LOW);
+    gpio_hold_en((gpio_num_t)POT2_PIN);
+  }
+  
+  // 7. Restore D6 and D7 to default states
+  pinMode(EXT_BUTTON_PIN, INPUT_PULLUP);
+  pinMode(EXT_LED_PIN, OUTPUT);
+  digitalWrite(EXT_LED_PIN, LOW);
+}
+
 void setup() {
   Serial.begin(115200);
+  delay(10);
+  
+  detect_potentiometers();
   
   Serial.println("\n=========================================");
   Serial.println("forestChirp Node - Active Power-Managed Firmware");
@@ -546,25 +627,34 @@ void setup() {
   
 
   
-  pinMode(POT1_PIN, INPUT);
-  pinMode(POT2_PIN, INPUT);
-  
   // Populate initial readings to fill the ring buffers immediately
   for (int i = 0; i < 11; i++) {
-#if (TIME_SYNC_MODE == 0 || NODE_ID == 0)
-    analogSetPinAttenuation(POT1_PIN, ADC_11db);
-    analogSetPinAttenuation(POT2_PIN, ADC_11db);
-    pot1Buffer.push(analogRead(POT1_PIN));
-    pot2Buffer.push(analogRead(POT2_PIN));
+#if (TIME_SYNC_MODE == 0 || NODE_ID == NODE_A)
+    if (pot1Connected) {
+      analogSetPinAttenuation(POT1_PIN, ADC_11db);
+      delay(1);
+      pot1Buffer.push(analogRead(POT1_PIN));
+    } else {
+      pot1Buffer.push(2048);
+    }
+    
+    if (pot2Connected) {
+      analogSetPinAttenuation(POT2_PIN, ADC_11db);
+      delay(1);
+      pot2Buffer.push(analogRead(POT2_PIN));
+    } else {
+      pot2Buffer.push(2048);
+    }
 #else
     pot1Buffer.push(2048); // Dummy middle value
     pot2Buffer.push(2048); // Dummy middle value
 #endif
-    if (ampIsUnmuted) {
+    if (!ampIsMuted) {
       analogSetPinAttenuation(BATTERY_ADC_PIN, ADC_11db);
+      delay(1);
       vbatBuffer.push(analogRead(BATTERY_ADC_PIN));
     }
-    delay(2);
+    delay(1);
   }
   
   // Start the low-priority 25 Hz background ADC task on Core 1
@@ -580,7 +670,7 @@ static char scheduledPlayFile[64] = {0};
 
 void enterLightSleepIfNeeded() {
   return;
-#if (DEBUG_NO_SLEEP == 1 || NODE_ID == 0)
+#if (DEBUG_NO_SLEEP == 1 || NODE_ID == NODE_A)
   return;
 #endif
 
@@ -693,12 +783,12 @@ void loop() {
 
 #if (TIME_SYNC_MODE == 1)
   TimeSyncLoRa::update();
-#if (NODE_ID == 0)
-  // NODE 0: Broadcast potentiometer and button data 5 times per second (200 ms)
-  static unsigned long lastNode0Broadcast = 0;
-  if (millis() - lastNode0Broadcast >= 200) {
-    lastNode0Broadcast = millis();
-    TimeSyncLoRa::sendNode0Data((uint8_t)debouncedState);
+#if (NODE_ID == NODE_A)
+  // NODE_A: Broadcast potentiometer and button data 5 times per second (200 ms)
+  static unsigned long lastNodeABroadcast = 0;
+  if (millis() - lastNodeABroadcast >= 200) {
+    lastNodeABroadcast = millis();
+    TimeSyncLoRa::sendNodeAData((uint8_t)debouncedState);
   }
 #endif
   if (TimeSyncLoRa::isSynced()) {
@@ -766,10 +856,10 @@ void loop() {
 #if (TIME_SYNC_MODE == 1)
     loraOk = TimeSyncLoRa::checkHardwareConnection();
 #endif
-    if (NODE_ID != 0) {
+    if (NODE_ID != NODE_A) {
       Serial.printf("[System] Mode: %d | AMP: %s | Gain: %.3f | Bat: %.1f V | CPU: %.0f C | LORA: %s\n",
                     currentDspMode, 
-                    ampIsUnmuted ? "ON" : "OFF", 
+                    !ampIsMuted ? "ON" : "OFF", 
                     getTargetVolume_log(), 
                     readVbat(), 
                     curTemp,
@@ -780,7 +870,7 @@ void loop() {
 #endif
       );
     } else {
-      // MASTER NODE0
+      // MASTER NODE_A
       #if 0
         // Disable main loop print, since LORA send will print the same info
         Serial.printf("[System] MASTER: POT1: %.3f | POT2: %.3f | Button: %d | CPU: %.0f C\n",

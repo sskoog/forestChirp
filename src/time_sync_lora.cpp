@@ -12,7 +12,7 @@ struct SpiLock {
     ~SpiLock() { loraSpiActiveCount--; }
 };
 
-extern volatile bool ampIsUnmuted;
+extern volatile bool ampIsMuted;
 
 namespace TimeSyncLoRa {
 
@@ -305,7 +305,7 @@ namespace TimeSyncLoRa {
         return false;
     }
 
-    void sendNode0Data(uint8_t buttonState) {
+    void sendNodeAData(uint8_t buttonState) {
         static int lastTxState = RADIOLIB_ERR_NONE;
 
         // 1. Verify if the LoRa hardware is physically present
@@ -320,7 +320,7 @@ namespace TimeSyncLoRa {
             lastTxState = RADIOLIB_ERR_NONE; // Clear to prevent useless init attempts if board is missing
             
             // Print debug status showing NO_BOARD
-            Serial.printf("[LoRa] NODE0 send - Seq: --- | Pot1: %u | Pot2: %u | Button: %d | MasterTime: %u | Status: NO_BOARD\n",
+            Serial.printf("[LoRa] NODE_A send - Seq: --- | Pot1: %u | Pot2: %u | Button: %d | MasterTime: %u | Status: NO_BOARD\n",
                           readPot1_uint16(), readPot2_uint16(), buttonState, getMasterTime());
             return;
         }
@@ -339,8 +339,8 @@ namespace TimeSyncLoRa {
         // MASTER NODE: Retrieve values from button, pot1, pot2 and send as LORA package.
         static uint32_t seqNum = 0;
         
-        Node0DataPacket packet;
-        packet.type = PacketType::NODE0_DATA;
+        NodeADataPacket packet;
+        packet.type = PacketType::NODE_A_DATA;
         packet.seq = seqNum++;
         packet.timestamp = getMasterTime();
         // Read from the existing scaled pot helper functions
@@ -351,7 +351,7 @@ namespace TimeSyncLoRa {
         prepareSpiMiso();
 
         // Send over LoRa
-        int state = radioModule.transmit((uint8_t*)&packet, sizeof(Node0DataPacket));
+        int state = radioModule.transmit((uint8_t*)&packet, sizeof(NodeADataPacket));
         lastTxState = state; // Save state for next check
 
         // Re-enter receive mode
@@ -360,7 +360,7 @@ namespace TimeSyncLoRa {
         restoreSpiMiso();
 
         // Print debug status
-        Serial.printf("[LoRa] NODE0 send - Seq: %u | Pot1: %u | Pot2: %u | Button: %d | MasterTime: %u | Status: %s\n",
+        Serial.printf("[LoRa] NODE_A send - Seq: %u | Pot1: %u | Pot2: %u | Button: %d | MasterTime: %u | Status: %s\n",
                       packet.seq, packet.pot1, packet.pot2, buttonState, packet.timestamp,
                       state == RADIOLIB_ERR_NONE ? "OK" : ("FAIL (" + String(state) + ")").c_str());
     }
