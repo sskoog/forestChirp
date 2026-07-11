@@ -83,7 +83,8 @@ namespace TimeSyncLoRa {
     void checkTxTimeout() {
         if (loraTxActive) {
             // Simple non-blocking check on physical DIO1 line (doesn't touch SPI during active TX)
-            if (digitalRead(LORA_DIO1) == HIGH) {
+            // Ignore DIO1 for the first 15 ms of transmission to prevent race conditions with stale pins
+            if ((millis() - loraTxStartTime > 15) && (digitalRead(LORA_DIO1) == HIGH)) {
                 SpiLock lock;
                 prepareSpiMiso();
                 
@@ -128,7 +129,8 @@ namespace TimeSyncLoRa {
         uint32_t start = millis();
         // Wait up to block limit for active transmission to complete (via digitalRead)
         while (loraTxActive && (millis() - start < LORA_TX_BLOCK_MAX_MS)) {
-            if (digitalRead(LORA_DIO1) == HIGH) {
+            // Ignore DIO1 for the first 15 ms of transmission to prevent race conditions with stale pins
+            if ((millis() - loraTxStartTime > 15) && (digitalRead(LORA_DIO1) == HIGH)) {
                 SpiLock lock;
                 prepareSpiMiso();
                 radioModule.finishTransmit();
@@ -323,23 +325,27 @@ namespace TimeSyncLoRa {
                     triggerWioLoRaBlink();
                     uint32_t t3 = millis(); // Record response receipt time
 
-                    if (packet.type == PacketType::SYNC_RESPONSE && packet.seq == requestSequence) {
-                        // NTP clock offset calculation
-                        int32_t rtt = (int32_t)(t3 - packet.t0) - (int32_t)(packet.t2 - packet.t1);
-                        int32_t latency = rtt / 2;
-                        
-                        // The master time at t3 was: packet.t2 + latency
-                        int32_t currentOffset = (int32_t)(packet.t2 + latency) - (int32_t)t3;
+                    if (packet.type == PacketType::SYNC_RESPONSE) {
+                        if (packet.seq == requestSequence) {
+                            // NTP clock offset calculation
+                            int32_t rtt = (int32_t)(t3 - packet.t0) - (int32_t)(packet.t2 - packet.t1);
+                            int32_t latency = rtt / 2;
+                            
+                            // The master time at t3 was: packet.t2 + latency
+                            int32_t currentOffset = (int32_t)(packet.t2 + latency) - (int32_t)t3;
 
-                        if (!synchronized) {
-                            clockOffset = currentOffset;
-                            synchronized = true;
+                            if (!synchronized) {
+                                clockOffset = currentOffset;
+                                synchronized = true;
+                            } else {
+                                // Exponential moving average filter to smooth offset measurements
+                                clockOffset = (int32_t)(0.8f * clockOffset + 0.2f * currentOffset);
+                            }
+                            lastSyncTime = t3;
+                            Serial.printf("[LoRa] Received Master sync response | Seq: %u | RTT: %d ms | Clock Offset: %d ms\n", packet.seq, rtt, clockOffset);
                         } else {
-                            // Exponential moving average filter to smooth offset measurements
-                            clockOffset = (int32_t)(0.8f * clockOffset + 0.2f * currentOffset);
+                            Serial.printf("[LoRa] Warning: Received Master sync response with stale Seq: %u (expected: %u)\n", packet.seq, requestSequence);
                         }
-                        lastSyncTime = t3;
-                        Serial.printf("[LoRa] Received Master sync response | Seq: %u | RTT: %d ms | Clock Offset: %d ms\n", packet.seq, rtt, clockOffset);
                     } 
                     else if (packet.type == PacketType::PLAY_TRIGGER) {
                         // Playback trigger received from master
@@ -369,6 +375,8 @@ namespace TimeSyncLoRa {
                         }
                         Serial.printf("[LoRa] Received Master Pot1 volume update: %d (Gain: %.3f)\n", dataPacket->pot1, gain);
                     }
+                } else {
+                    Serial.printf("[LoRa] Slave readData failed, code: %d\n", state);
                 }
                 
                 if (!loraTxActive) {
