@@ -816,9 +816,10 @@ void loop() {
   }
 #endif
 
-  static unsigned long lastDebugPrint = 0;
-  if (millis() - lastDebugPrint > 1000) {
-    lastDebugPrint = millis();
+  static unsigned long lastDebugPrintSecond = 0;
+  unsigned long currentMasterSecond = TimeSyncLoRa::getMasterTime() / 1000;
+  if (currentMasterSecond != lastDebugPrintSecond) {
+    lastDebugPrintSecond = currentMasterSecond;
     float curTemp = readCPUTemperature();
     bool loraOk = false;
 #if (TIME_SYNC_MODE == 1)
@@ -841,11 +842,10 @@ void loop() {
                     readVbat(), 
                     curTemp,
 #if (TIME_SYNC_MODE == 1)
-                    loraOk ? "OK" : "NOK",
+                    loraOk ? "OK" : "NOK"
 #else
-                    "N/A",
+                    "N/A"
 #endif
-                    tsyncStr
       );
     } else {
       // MASTER NODE_A

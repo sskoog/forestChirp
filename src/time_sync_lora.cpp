@@ -38,6 +38,14 @@ namespace TimeSyncLoRa {
     static bool slaveWaitingForResponse = false;
     static bool loraInitialized = false;
 
+    static volatile uint32_t lastDio1RisingTime = 0;
+    static volatile bool dio1RisingFlag = false;
+
+    void IRAM_ATTR loraDio1Interrupt() {
+        lastDio1RisingTime = millis();
+        dio1RisingFlag = true;
+    }
+
     // Trigger state variables
     static char pendingPlayFile[32] = {0};
     static uint32_t pendingPlayMasterTime = 0;
@@ -75,6 +83,7 @@ namespace TimeSyncLoRa {
         if (state == RADIOLIB_ERR_NONE) {
             loraTxActive = true;
             loraTxStartTime = millis();
+            dio1RisingFlag = false; // Clear interrupt flag before transmission
             return true;
         } else {
             restoreSpiMiso();
@@ -84,14 +93,15 @@ namespace TimeSyncLoRa {
 
     void checkTxTimeout() {
         if (loraTxActive) {
-            // Simple non-blocking check on physical DIO1 line (doesn't touch SPI during active TX)
+            // Simple non-blocking check on interrupt flag
             // Ignore DIO1 for the first 15 ms of transmission to prevent race conditions with stale pins
-            if ((millis() - loraTxStartTime > 15) && (digitalRead(LORA_DIO1) == HIGH)) {
+            if ((millis() - loraTxStartTime > 15) && dio1RisingFlag) {
                 SpiLock lock;
                 prepareSpiMiso();
                 
                 lastTxState = radioModule.finishTransmit();
                 loraTxActive = false;
+                dio1RisingFlag = false; // Clear interrupt flag from TX complete
                 
                 // Put radio back in receive mode
                 if (isMasterNode) {
@@ -122,6 +132,7 @@ namespace TimeSyncLoRa {
                 lastTxState = RADIOLIB_ERR_TX_TIMEOUT;
                 radioModule.finishTransmit();
                 loraTxActive = false;
+                dio1RisingFlag = false; // Clear interrupt flag
                 
                 if (isMasterNode) {
                     radioModule.startReceive();
@@ -205,6 +216,7 @@ namespace TimeSyncLoRa {
 
         // 3. Explicitly initialize SPI with our custom pins first so register check works
         SPI.begin(LORA_SCK, LORA_MISO, LORA_MOSI, LORA_NSS);
+        attachInterrupt(digitalPinToInterrupt(LORA_DIO1), loraDio1Interrupt, RISING);
 
         // Safe check hardware connection first (take <1ms and non-blocking)
         if (!checkHardwareConnection()) {
@@ -270,8 +282,11 @@ namespace TimeSyncLoRa {
 
         // Master Node Logic
         if (isMasterNode) {
-            // Listen for incoming client sync requests
-            if (digitalRead(LORA_DIO1) == HIGH) {
+            // Listen for incoming client sync requests using interrupt flag
+            if (dio1RisingFlag) {
+                dio1RisingFlag = false; // Clear interrupt flag
+                uint32_t t1 = lastDio1RisingTime; // Exact hardware receipt time
+                
                 SpiLock lock;
                 prepareSpiMiso();
 
@@ -280,8 +295,6 @@ namespace TimeSyncLoRa {
                 if (state == RADIOLIB_ERR_NONE) {
                     triggerWioLoRaBlink();
                     if (packet.type == PacketType::SYNC_REQUEST) {
-                        uint32_t t1 = millis(); // Record receipt time
-                        
                         // Prepare the response packet
                         SyncPacket response;
                         response.type = PacketType::SYNC_RESPONSE;
@@ -290,7 +303,8 @@ namespace TimeSyncLoRa {
                         response.t1 = t1;
                         response.t2 = millis();  // Record transmission start time
 
-                        // Transmit response asynchronously (non-blocking)
+                        // Clear flag before starting transmission to ignore TX complete interrupt
+                        dio1RisingFlag = false;
                         if (startNonBlockingTransmit((uint8_t*)&response, sizeof(SyncPacket))) {
                             Serial.printf("[LoRa] Received Slave sync request | Seq: %u | t0: %u. Sent response.\n", packet.seq, packet.t0);
                         }
@@ -346,8 +360,11 @@ namespace TimeSyncLoRa {
                 Serial.println("[LoRa] Slave sync response timeout. Resuming duty-cycle sleep.");
             }
 
-            // 3. Poll for the incoming response or playback triggers
-            if (digitalRead(LORA_DIO1) == HIGH) {
+            // 3. Poll for the incoming response or playback triggers using interrupt flag
+            if (dio1RisingFlag) {
+                dio1RisingFlag = false; // Clear interrupt flag
+                uint32_t t3 = lastDio1RisingTime; // Exact hardware receipt time
+
                 SpiLock lock;
                 prepareSpiMiso();
 
@@ -355,7 +372,6 @@ namespace TimeSyncLoRa {
                 int state = radioModule.readData((uint8_t*)&packet, sizeof(SyncPacket));
                 if (state == RADIOLIB_ERR_NONE) {
                     triggerWioLoRaBlink();
-                    uint32_t t3 = millis(); // Record response receipt time
 
                     if (packet.type == PacketType::SYNC_RESPONSE) {
                         if (packet.seq == requestSequence) {
@@ -374,7 +390,7 @@ namespace TimeSyncLoRa {
                                 clockOffset = (int32_t)(0.8f * clockOffset + 0.2f * currentOffset);
                             }
                             lastSyncTime = t3;
-                            Serial.printf("[LoRa] Received Master sync response | Seq: %u | RTT: %d ms | Clock Offset: %d ms\n", packet.seq, rtt, clockOffset);
+                            Serial.printf("[LoRa] Received Master sync response | Seq: %u | RTT: %d ms | Clock Offset: %d ms | t0: %u, t1: %u, t2: %u, t3: %u\n", packet.seq, rtt, clockOffset, packet.t0, packet.t1, packet.t2, t3);
                         } else {
                             Serial.printf("[LoRa] Warning: Received Master sync response with stale Seq: %u (expected: %u)\n", packet.seq, requestSequence);
                         }
