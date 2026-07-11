@@ -828,7 +828,7 @@ void loop() {
 #endif
 
   static unsigned long lastDebugPrint = 0;
-  if (millis() - lastDebugPrint > 500) {
+  if (millis() - lastDebugPrint > 1000) {
     lastDebugPrint = millis();
     float curTemp = readCPUTemperature();
     bool loraOk = false;
@@ -850,15 +850,16 @@ void loop() {
       );
     } else {
       // MASTER NODE_A
-      #if 0
-        // Disable main loop print, since LORA send will print the same info
-        Serial.printf("[System] MASTER: POT1: %.3f | POT2: %.3f | Button: %d | CPU: %.0f C\n",
-                      readPot2_scaled(), // Pot 1 (Volume, wiper on D5)
-                      readPot1_scaled(), // Pot 2 (DSP, wiper on D9)
-                      debouncedState,
-                      curTemp
-        );
-      #endif
+      Serial.printf("[System] MASTER: POT1: %.3f | POT2: %.3f | Button: %d | CPU: %.0f C | AMP: %s | Gain: %.3f | Bat: %.1f V\n",
+                    readPot2_scaled(), // Pot 1 (Volume, wiper on D5)
+                    readPot1_scaled(), // Pot 2 (DSP, wiper on D9)
+                    debouncedState,
+                    curTemp,
+                    !ampIsMuted ? "ON" : "OFF",
+                    getTargetVolume_log(),
+                    readVbat()
+      );
+      
     }
   }
 
