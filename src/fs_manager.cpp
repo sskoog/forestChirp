@@ -79,19 +79,22 @@ void playSound(const String& targetFile, uint8_t volume) {
   // Decouple flash reads from high-frequency I2S interrupts using 4KB buffer
   buff = new AudioFileSourceBuffer(fileSource, 4096);
   
-  // Pre-roll silence sequence to stabilize DAC and AMP cleanly
+  // 1. Initialize the MP3 decoder first while the amplifier is still MUTED.
+  // This parses the file headers and configures the I2S sample rate clocks silently.
+  if (mp3->begin(buff, out)) {
+    Serial.println("[Playback] MP3 decoder started.");
+  } else {
+    Serial.println("[Playback] Error: Failed to start MP3 decoder!");
+    return;
+  }
+  
+  // 2. Stream silence at the stable, newly configured sample rate
   if (out) {
     Serial.printf("[Playback] Streaming %dms silence for DAC & AMP stabilization...\n", AUDIO_PRE_GRACETIME_MS);
     out->WriteSilence(AUDIO_PRE_GRACETIME_MS);
     delay(AUDIO_PRE_GRACETIME_MS / 2);
     unmuteAmplifier();
     delay(AUDIO_PRE_GRACETIME_MS / 2);
-  }
-  
-  if (mp3->begin(buff, out)) {
-    Serial.println("[Playback] MP3 decoder started.");
-  } else {
-    Serial.println("[Playback] Error: Failed to start MP3 decoder!");
   }
 }
 

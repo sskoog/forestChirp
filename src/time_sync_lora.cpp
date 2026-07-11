@@ -36,6 +36,7 @@ namespace TimeSyncLoRa {
     static uint32_t lastRequestTime = 0;
     static uint32_t requestSequence = 0;
     static bool slaveWaitingForResponse = false;
+    static bool loraInitialized = false;
 
     // Trigger state variables
     static char pendingPlayFile[32] = {0};
@@ -260,6 +261,7 @@ namespace TimeSyncLoRa {
 
         Serial.printf("[LoRa] Initialized successfully. Role: %s | Freq: %.1f MHz | BW: %.1f kHz | SF: %d | CR: %d | Sync: 0x%02X | Power: %d dBm | Preamble: %d syms\n",
                       isMaster ? "MASTER" : "SLAVE", LORA_FREQUENCY, LORA_BANDWIDTH, LORA_SF, LORA_CR, LORA_SYNC_WORD, LORA_POWER, LORA_PREAMBLE_SYMBOLS);
+        loraInitialized = true;
         return true;
     }
 
@@ -481,6 +483,9 @@ namespace TimeSyncLoRa {
     }
 
     bool checkHardwareConnection() {
+        if (loraInitialized) {
+            return true;
+        }
         if (loraTxActive) {
             return true;
         }
