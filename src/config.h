@@ -1,5 +1,6 @@
 #ifndef CONFIG_H
 #define CONFIG_H
+#include <Arduino.h>
 
 // Mapping node names to physical location (for documentation)
 // Nodes are named "NODE_A", "NODE_B", "NODE_C", "NODE_D", "NODE_E"
@@ -15,7 +16,8 @@
 #define NODE_D          3
 #define NODE_E          4
 
-#include <Arduino.h>
+// SELECT what node to compile for
+#define NODE_ID         NODE_D
 
 // Set to 1 to disable deep sleep and enable active serial debugging
 #define DEBUG_NO_SLEEP 1 
@@ -38,8 +40,6 @@
 #define LORA_TX_TIMEOUT_MS    300     // Timeout guard in ms to detect missed DIO1 transitions
 #define LORA_TX_BLOCK_MAX_MS  250     // Maximum blocking wait time for critical broadcasts (must be > ToA of ~129ms)
 
-// Node ID Configuration (NODE_A to NODE_E)
-#define NODE_ID         NODE_A
 
 // Node Role for Synchronization (derived automatically from NODE_ID)
 #define TIME_SYNC_MASTER (NODE_ID == NODE_A)

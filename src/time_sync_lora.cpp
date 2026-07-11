@@ -2,6 +2,7 @@
 #include "config.h"
 #include "adc.h"
 #include "leds_buttons.h"
+#include "audio_output.h"
 #include <RadioLib.h>
 #include <esp_rom_gpio.h>
 #include <soc/gpio_sig_map.h>
@@ -14,6 +15,8 @@ struct SpiLock {
 };
 
 extern volatile bool ampIsMuted;
+extern FilteredAudioOutputI2S *out;
+extern void setTargetVolume_log(float vol);
 
 namespace TimeSyncLoRa {
 
@@ -330,6 +333,26 @@ namespace TimeSyncLoRa {
                         hasPendingPlay = true;
                         Serial.printf("[LoRa] Play trigger received: %s at master time: %u\n", 
                                       pendingPlayFile, pendingPlayMasterTime);
+                    }
+                    else if (packet.type == PacketType::NODE_A_DATA) {
+                        NodeADataPacket* dataPacket = (NodeADataPacket*)&packet;
+                        
+                        // Scale volume from dataPacket->pot1 logarithmically
+                        float y = (float)dataPacket->pot1 / 255.0f;
+                        float gain = 0.0f;
+                        const float mute_threshold = 0.05f;
+                        if (y >= mute_threshold) {
+                            float z = (y - mute_threshold) / (1.0f - mute_threshold);
+                            z = constrain(z, 0.0f, 1.0f);
+                            gain = VOLUME_LOG_MIN * powf(VOLUME_LOG_MAX / VOLUME_LOG_MIN, z);
+                            gain = constrain(gain, VOLUME_LOG_MIN, VOLUME_LOG_MAX);
+                        }
+                        
+                        setTargetVolume_log(gain);
+                        if (out) {
+                            out->SetVolumeGain(gain);
+                        }
+                        Serial.printf("[LoRa] Received Master Pot1 volume update: %d (Gain: %.3f)\n", dataPacket->pot1, gain);
                     }
                 }
                 
