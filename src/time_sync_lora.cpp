@@ -42,10 +42,6 @@ namespace TimeSyncLoRa {
     inline void prepareSpiMiso();
     inline void restoreSpiMiso();
 
-    // Duty cycle configuration constants for sleep overlap
-    static const uint32_t LORA_SLEEP_MS = 80;         // Sleep time (ms)
-    static const uint32_t LORA_RX_MS = 20;            // Receive/listen time (ms)
-
     // Calculate preamble symbols dynamically at compile time to satisfy the overlap guarantee:
     // Ts_micro = (2^SF) * 1000 / BW_kHz
     // Preamble_symbols = ceil((Sleep_ms + Rx_ms) * 1000 / Ts_micro)
@@ -432,7 +428,7 @@ namespace TimeSyncLoRa {
 
         if (loraTxActive) {
             // Print debug status showing BUSY_SKIPPED without touching SPI
-            Serial.printf("[LoRa] NODE_A send - Seq: %u | Pot1: %u | Pot2: %u | Button: %d | MasterTime: %u | Status: BUSY_SKIPPED\n",
+            Serial.printf("[LoRa] NODE_A send | Seq: %u | Pot1: %u | Pot2: %u | Button: %d | MasterTime: %u | Status: BUSY_SKIPPED\n",
                           seqNum++, 
                           readPot1_uint8(), 
                           readPot2_uint8(), 
@@ -454,7 +450,7 @@ namespace TimeSyncLoRa {
             lastTxState = RADIOLIB_ERR_NONE; // Clear to prevent useless init attempts if board is missing
             
             // Print debug status showing NO_BOARD
-            Serial.printf("[LoRa] NODE_A send - Seq: --- | Pot1: %u | Pot2: %u | Button: %d | MasterTime: %u | Status: NO_BOARD\n",
+            Serial.printf("[LoRa] NODE_A send | Seq: --- | Pot1: %u | Pot2: %u | Button: %d | MasterTime: %u | Status: NO_BOARD\n",
                           readPot1_uint8(), 
                           readPot2_uint8(), 
                           buttonState, 
@@ -490,7 +486,7 @@ namespace TimeSyncLoRa {
         }
 
         // Print debug status
-        Serial.printf("[LoRa] NODE_A send - Seq: %u | Pot1: %u | Pot2: %u | Button: %d | MasterTime: %u | Status: %s\n",
+        Serial.printf("[LoRa] NODE_A send | Seq: %u | Pot1: %u | Pot2: %u | Button: %d | MasterTime: %u | Status: %s\n",
                       packet.seq, 
                       packet.pot1, 
                       packet.pot2, 
