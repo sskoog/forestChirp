@@ -244,3 +244,43 @@ Sent by Slaves to the Master (optional, for debugging/telemetry).
 +-------------+------------------+------------------+
 Total Size: 6 Bytes
 ```
+
+---
+
+## 5. LoRa Duty Cycle & Parameter Configurations
+
+This section outlines the software settings that govern the range, latency, and power consumption of the LoRa (SX1262) transceiver operating in the sub-GHz band (862 - 930 MHz).
+
+### Physical Parametric Trade-offs
+
+*   **Frequency Allocation (862 - 930 MHz):** 
+    *   European EU868 allocations (typically centered around 868.1, 868.3, or 868.5 MHz) enforce a strict 1% duty cycle limit (e.g., transmitting at most 36 seconds per hour). 
+    *   Sub-GHz waves (wavelength approx. 32 to 35 cm) easily bend around tree trunks and penetrate foliage, minimizing water-absorption losses compared to 2.4 GHz.
+*   **Spreading Factor (SF):** Determines the code gain. Higher Spreading Factors (SF10 - SF12) increase receiver sensitivity and range but double the packet's Time-on-Air (ToA) with each step, increasing latency and transmitter battery drain. Lower Spreading Factors (SF5 - SF7) reduce latency and save transmitter power but require a cleaner signal path.
+*   **Bandwidth (BW):** Narrower bandwidth (125 kHz) limits background thermal noise, maximizing receiver sensitivity and range (+3 dB over 250 kHz). Wider bandwidth (500 kHz) decreases symbol duration, minimizing latency at the expense of range.
+
+### Receiver Duty Cycle Design
+
+To operate on battery for weeks, the nodes utilize a receiver duty cycle (Rx Duty Cycle). The receiver sleeps for `LORA_SLEEP_MS`, then wakes up briefly to listen for `LORA_RX_MS`. 
+
+To guarantee that the receiver catches a packet, the transmitter must send a preamble long enough to bridge the receiver's sleep window:
+`Preamble Duration = Preamble Symbols * Symbol Duration` where `Symbol Duration = (2^SF) / Bandwidth`
+`Required: Preamble Duration >= Sleep Window + Rx Window`
+
+### Scenario Configuration Matrix
+
+| Parameter | Scenario A: "Low Power"<br>(Target Latency: ~1 sec) | Scenario B: "Low Latency"<br>(Target Latency: ~100 ms) | Scenario C: "Ultra-Low Latency"<br>(Target Latency: ~10 ms) |
+| :--- | :--- | :--- | :--- |
+| **Spreading Factor (SF)** | **SF9** (Medium-high range) | **SF7** (Balanced / Default) | **SF5** (Ultra-fast) |
+| **Bandwidth (BW)** | **125 kHz** (Max sensitivity) | **125 kHz** (Balanced) | **500 kHz** (Max speed) |
+| **Symbol Duration** | 4.096 ms | 1.024 ms | 0.064 ms |
+| **LORA_SLEEP_MS** | **980 ms** | **80 ms** | **8 ms** |
+| **LORA_RX_MS** | **20 ms** | **20 ms** | **2 ms** |
+| **Rx Duty Cycle Ratio** | 2.0% active | 20.0% active | 20.0% active |
+| **Preamble Symbols** | **245 symbols** (approx. 1003 ms) | **98 symbols** (approx. 100.3 ms) | **157 symbols** (approx. 10.05 ms) |
+| **Time-on-Air (ToA)** | approx. 1.25 seconds | approx. 125 ms | approx. 12 ms |
+| **Receiver Sensitivity** | **-131.5 dBm** (Excellent range) | **-126.5 dBm** (Very good range) | **-112.0 dBm** (Short range / line-of-sight) |
+| **MCU Sleep State** | **Deep Sleep** (wakes 1x per sec) | **Light Sleep** (wakes 10x per sec) | **No Sleep** (high transition overhead) |
+| **Standby Power (at 12V)** | **~1.75 mA** (including amp mute) | **~2.53 mA** (including amp mute) | **~9.50 mA** (MCU stays awake) |
+| **Estimated Forest Range** | **400 - 800 meters** | **250 - 450 meters** | **50 - 100 meters** |
+
