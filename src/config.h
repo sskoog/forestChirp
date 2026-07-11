@@ -28,11 +28,15 @@
 
 // LoRa RF Settings (Sweden Deployment / Coexistence Config)
 #define LORA_FREQUENCY        868.0   // Center carrier frequency in MHz (EU868 band)
-#define LORA_BANDWIDTH        125.0   // Channel bandwidth in kHz (125.0, 250.0, 500.0)
+#define LORA_BANDWIDTH        125.0   // Channel bandwidth in kHz (125, 250, 500)
 #define LORA_SF               7       // Spreading Factor (5 to 12)
 #define LORA_CR               5       // Coding Rate (5 = CR 4/5, 6 = CR 4/6, 7 = CR 4/7, 8 = CR 4/8)
 #define LORA_SYNC_WORD        0x42    // Custom private sync word (0x42) to isolate from LoRaWAN/Meshtastic
 #define LORA_POWER            10      // Output TX power in dBm (-9 to 22)
+#define LORA_SLEEP_MS         80      // Sleep time (ms) in duty cycle
+#define LORA_RX_MS            20      // Receive/listen time (ms) in duty cycle
+#define LORA_TX_TIMEOUT_MS    300     // Timeout guard in ms to detect missed DIO1 transitions
+#define LORA_TX_BLOCK_MAX_MS  250     // Maximum blocking wait time for critical broadcasts (must be > ToA of ~129ms)
 
 // Node ID Configuration (NODE_A to NODE_E)
 #define NODE_ID         NODE_A

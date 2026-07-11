@@ -95,8 +95,8 @@ namespace TimeSyncLoRa {
                 }
                 
                 restoreSpiMiso();
-            } else if (millis() - loraTxStartTime > 180) {
-                // Timeout Guard: If transmission takes longer than 180ms, force clear it
+            } else if (millis() - loraTxStartTime > LORA_TX_TIMEOUT_MS) {
+                // Timeout Guard: If transmission takes longer than timeout limit, force clear it
                 SpiLock lock;
                 prepareSpiMiso();
                 
@@ -117,8 +117,8 @@ namespace TimeSyncLoRa {
 
     void waitForTxComplete() {
         uint32_t start = millis();
-        // Wait up to 150ms for active transmission to complete (via digitalRead)
-        while (loraTxActive && (millis() - start < 150)) {
+        // Wait up to block limit for active transmission to complete (via digitalRead)
+        while (loraTxActive && (millis() - start < LORA_TX_BLOCK_MAX_MS)) {
             if (digitalRead(LORA_DIO1) == HIGH) {
                 SpiLock lock;
                 prepareSpiMiso();
