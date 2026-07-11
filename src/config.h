@@ -75,7 +75,7 @@
 #define LORA_MISO     D9   // GPIO 8 (Pin 5 of J2)
 #define LORA_MOSI     D10  // GPIO 9 (Pin 4 of J2)
 
-// Configuration Parameters
+// I2S audio and DAC configuration
 #define HIGH_PASS_FREQ  200.0f  // Configurable digital high-pass filter cutoff in Hz (set to 150 Hz)
 #define I2S_BIT_DEPTH   16      // Default I2S bit depth (16, 24, or 32 bits)
 #define PLAY_INTERVAL   15000   // (ms) Sleep interval between playbacks (15 seconds in ms)
@@ -85,7 +85,7 @@
 
 // Logarithmic Volume Bounds
 #define VOLUME_LOG_MIN         0.01f  // Minimum audible volume gain limit
-#define VOLUME_LOG_MAX         0.5f   // Maximum output volume gain limit
+#define VOLUME_LOG_MAX         1.0f   // Maximum output volume gain limit
 #define VOLUME_DEFAULT         0.2f   // Default output volume gain 
 
 // Button Debounce & Timing Configs

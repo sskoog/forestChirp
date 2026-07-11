@@ -35,9 +35,14 @@ uint16_t readPot1_uint16() {
   // Return pot1 as uint16_t in range 0 .. 65535
   return pot1Buffer.getAverage() * 16;
 }
+uint8_t readPot1_uint8() {
+  // Return pot1 as uint8_t in range 0 .. 255
+  // Scale from 14 bits to 8 bits
+  return (uint8_t)constrain(pot1Buffer.getAverage() / 16, 0, 255);
+}
 
 int readPot2_raw() {
-  // Return pot1 raw ADC value (average of last 11 samples)
+  // Return pot2 raw ADC value (average of last 11 samples)
   return pot2Buffer.getAverage();
 }
 float readPot2_scaled() {
@@ -47,6 +52,11 @@ float readPot2_scaled() {
 uint16_t readPot2_uint16() {
   // Return pot2 as uint16_t in range 0 .. 65535
   return pot2Buffer.getAverage() * 16;
+}
+uint8_t readPot2_uint8() {
+  // Return pot2 as uint8_t in range 0 .. 255
+  // Scale from 14 bits to 8 bits
+  return (uint8_t)constrain(pot2Buffer.getAverage() / 16, 0, 255);
 }
 
 float getPotFrequency() {
@@ -61,8 +71,8 @@ float getPotFrequency() {
 }
 
 float getPotVolume() {
-  // Read and constrain raw pot value (0-4095)
-  float raw = constrain((float)readPot2_raw(), 0.0f, 4095.0f);
+  // Read and constrain raw pot value (0-4095) for POT1 (wiper on D0)
+  float raw = constrain((float)readPot1_raw(), 0.0f, 4095.0f);
   
   // Scale to 0-1 range
   float y = raw / 4095.0f;
@@ -77,12 +87,10 @@ float getPotVolume() {
   float z = (y - mute_threshold) / (1.0f - mute_threshold);
   z = constrain(z, 0.0f, 1.0f);
   
-  // Logarithmic volume scaling from 0.01 (min audible) to 0.5 (max output limit)
-  const float vol_min = 0.01f;
-  const float vol_max = 0.5f;
-  float y_out = vol_min * powf(vol_max / vol_min, z);
+  // Logarithmic volume scaling from VOLUME_LOG_MIN to VOLUME_LOG_MAX
+  float y_out = VOLUME_LOG_MIN * powf(VOLUME_LOG_MAX / VOLUME_LOG_MIN, z);
   
-  return constrain(y_out, vol_min, vol_max);
+  return constrain(y_out, VOLUME_LOG_MIN, VOLUME_LOG_MAX);
 }
 
 float readVbat() {
@@ -141,8 +149,8 @@ void adcTimerTask(void *pvParameters) {
     }
     
     // 2. Call getPotFrequency() and getPotVolume() to update smoothed variables
-    #if (TIME_SYNC_MODE == 0)
-    if (pot2Connected) {
+    #if (TIME_SYNC_MODE == 0 || NODE_ID == NODE_A)
+    if (pot1Connected) {
       setTargetVolume_log(getPotVolume());
     }
     #endif
