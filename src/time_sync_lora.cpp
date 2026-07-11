@@ -43,7 +43,7 @@ namespace TimeSyncLoRa {
     inline void restoreSpiMiso();
 
     // Duty cycle configuration constants for sleep overlap
-    static const uint16_t LORA_PREAMBLE_SYMBOLS = 98; // ~100 ms preamble at SF7/125kHz
+    static const uint16_t LORA_PREAMBLE_SYMBOLS = 196; // ~100 ms preamble at SF7/250kHz
     static const uint32_t LORA_SLEEP_MS = 80;         // Sleep time (ms)
     static const uint32_t LORA_RX_MS = 20;            // Receive/listen time (ms)
 
@@ -195,10 +195,10 @@ namespace TimeSyncLoRa {
             digitalWrite(LORA_RF_SW, HIGH);
         }
 
-        // 2. Initialize the radio hardware using standard US915 frequency
+        // 2. Initialize the radio hardware using EU868 frequency centered at 868.0 MHz
         // We set the TCXO reference voltage to 1.6V as required by the Wio shield.
         radioModule.setTCXO(1.6);
-        int state = radioModule.begin(915.0, 125.0, 7, 5, 0x12, 10, 8);
+        int state = radioModule.begin(868.0, 250.0, 7, 5, 0x12, 10, 8);
         if (state != RADIOLIB_ERR_NONE) {
             Serial.printf("[LoRa] Init failed, code: %d\n", state);
             return false;
