@@ -35,6 +35,7 @@ namespace TimeSyncLoRa {
     static uint32_t lastSyncTime = 0;
     static uint32_t lastRequestTime = 0;
     static uint32_t requestSequence = 0;
+    static bool slaveWaitingForResponse = false;
 
     // Trigger state variables
     static char pendingPlayFile[32] = {0};
@@ -95,12 +96,22 @@ namespace TimeSyncLoRa {
                 if (isMasterNode) {
                     radioModule.startReceive();
                 } else {
-                    radioModule.startReceiveDutyCycle(LORA_RX_MS * 1000, LORA_SLEEP_MS * 1000);
+                    if (slaveWaitingForResponse) {
+                        radioModule.startReceive();
+                    } else {
+                        radioModule.startReceiveDutyCycle(LORA_RX_MS * 1000, LORA_SLEEP_MS * 1000);
+                    }
                 }
                 
                 restoreSpiMiso();
-                if (!isMasterNode) {
-                    Serial.printf("[LoRa] Slave sync request transmit complete (code: %d).\n", lastTxState);
+                if (isMasterNode) {
+                    if (lastTxState != RADIOLIB_ERR_NONE) {
+                        Serial.printf("[LoRa] Master response transmit failed, code: %d\n", lastTxState);
+                    } else {
+                        Serial.println("[LoRa] Master response transmit complete.");
+                    }
+                } else {
+                    Serial.printf("[LoRa] Slave sync request transmit complete (code: %d). Temporary continuous RX enabled.\n", lastTxState);
                 }
             } else if (millis() - loraTxStartTime > LORA_TX_TIMEOUT_MS) {
                 // Timeout Guard: If transmission takes longer than timeout limit, force clear it
@@ -114,11 +125,17 @@ namespace TimeSyncLoRa {
                 if (isMasterNode) {
                     radioModule.startReceive();
                 } else {
-                    radioModule.startReceiveDutyCycle(LORA_RX_MS * 1000, LORA_SLEEP_MS * 1000);
+                    if (slaveWaitingForResponse) {
+                        radioModule.startReceive();
+                    } else {
+                        radioModule.startReceiveDutyCycle(LORA_RX_MS * 1000, LORA_SLEEP_MS * 1000);
+                    }
                 }
                 
                 restoreSpiMiso();
-                if (!isMasterNode) {
+                if (isMasterNode) {
+                    Serial.println("[LoRa] Master transmit TIMEOUT! Guard triggered.");
+                } else {
                     Serial.println("[LoRa] Slave sync request transmit TIMEOUT! Guard triggered.");
                 }
             }
@@ -295,8 +312,8 @@ namespace TimeSyncLoRa {
         else {
             uint32_t now = millis();
 
-            // 1. Periodically send a synchronization request (every 2.731 seconds to avoid harmonics alignment)
-            if (now - lastRequestTime > 2731) {
+            // 1. Periodically send a synchronization request (every 10 seconds to reduce traffic)
+            if (now - lastRequestTime > 10000) {
                 SpiLock lock;
                 prepareSpiMiso();
 
@@ -308,13 +325,26 @@ namespace TimeSyncLoRa {
                 // Send request packet asynchronously (non-blocking)
                 if (startNonBlockingTransmit((uint8_t*)&request, sizeof(SyncPacket))) {
                     lastRequestTime = now;
+                    slaveWaitingForResponse = true;
                     Serial.printf("[LoRa] Slave sync request sent | Seq: %u | t0: %u | Status: IDLE --> ASYNC_QUEUED\n", request.seq, request.t0);
                 }
 
                 restoreSpiMiso();
             }
 
-            // 2. Poll for the incoming response or playback triggers
+            // 2. Timeout for waiting for sync response (500 ms)
+            if (slaveWaitingForResponse && (now - lastRequestTime > 500)) {
+                SpiLock lock;
+                prepareSpiMiso();
+                
+                slaveWaitingForResponse = false;
+                radioModule.startReceiveDutyCycle(LORA_RX_MS * 1000, LORA_SLEEP_MS * 1000);
+                
+                restoreSpiMiso();
+                Serial.println("[LoRa] Slave sync response timeout. Resuming duty-cycle sleep.");
+            }
+
+            // 3. Poll for the incoming response or playback triggers
             if (digitalRead(LORA_DIO1) == HIGH) {
                 SpiLock lock;
                 prepareSpiMiso();
@@ -345,6 +375,12 @@ namespace TimeSyncLoRa {
                             Serial.printf("[LoRa] Received Master sync response | Seq: %u | RTT: %d ms | Clock Offset: %d ms\n", packet.seq, rtt, clockOffset);
                         } else {
                             Serial.printf("[LoRa] Warning: Received Master sync response with stale Seq: %u (expected: %u)\n", packet.seq, requestSequence);
+                        }
+
+                        // We received the response, stop waiting and resume duty cycle
+                        if (slaveWaitingForResponse) {
+                            slaveWaitingForResponse = false;
+                            radioModule.startReceiveDutyCycle(LORA_RX_MS * 1000, LORA_SLEEP_MS * 1000);
                         }
                     } 
                     else if (packet.type == PacketType::PLAY_TRIGGER) {
@@ -380,8 +416,12 @@ namespace TimeSyncLoRa {
                 }
                 
                 if (!loraTxActive) {
-                    // Re-enter receive mode (duty-cycled for slave)
-                    radioModule.startReceiveDutyCycle(LORA_RX_MS * 1000, LORA_SLEEP_MS * 1000);
+                    // Re-enter receive mode (continuous if waiting for response, duty-cycled otherwise)
+                    if (slaveWaitingForResponse) {
+                        radioModule.startReceive();
+                    } else {
+                        radioModule.startReceiveDutyCycle(LORA_RX_MS * 1000, LORA_SLEEP_MS * 1000);
+                    }
                 }
 
                 restoreSpiMiso();
