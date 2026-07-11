@@ -259,6 +259,22 @@ This section outlines the software settings that govern the range, latency, and 
 *   **Spreading Factor (SF):** Determines the code gain. Higher Spreading Factors (SF10 - SF12) increase receiver sensitivity and range but double the packet's Time-on-Air (ToA) with each step, increasing latency and transmitter battery drain. Lower Spreading Factors (SF5 - SF7) reduce latency and save transmitter power but require a cleaner signal path.
 *   **Bandwidth (BW):** Narrower bandwidth (125 kHz) limits background thermal noise, maximizing receiver sensitivity and range (+3 dB over 250 kHz). Wider bandwidth (500 kHz) decreases symbol duration, minimizing latency at the expense of range.
 
+### Spreading Factor & Bandwidth Reference Table
+
+*   **Symbol Duration Formula:** `Ts = (2^SF) / Bandwidth` (in milliseconds)
+*   **Coding Gain Reference:** Expressed as the minimum Signal-to-Noise Ratio (SNR) required for the receiver to lock onto the signal. A lower (more negative) SNR limit represents higher coding gain (greater ability to decode signals buried in background noise).
+
+| Spreading Factor (SF) | Min. SNR Limit (Coding Gain) | Symbol Duration at 125 kHz BW | Symbol Duration at 250 kHz BW | Symbol Duration at 500 kHz BW | Relative Range Performance |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **SF5** | -2.5 dB | 0.256 ms | 0.128 ms | 0.064 ms | Very Short (Line-of-sight only) |
+| **SF6** | -5.0 dB | 0.512 ms | 0.256 ms | 0.128 ms | Short (Near line-of-sight) |
+| **SF7** | -7.5 dB (Baseline) | 1.024 ms | 0.512 ms | 0.256 ms | Medium (Good for short forest runs) |
+| **SF8** | -10.0 dB (+2.5 dB) | 2.048 ms | 1.024 ms | 0.512 ms | Medium-Long |
+| **SF9** | -12.5 dB (+5.0 dB) | 4.096 ms | 2.048 ms | 1.024 ms | Long (Optimal for foliage) |
+| **SF10** | -15.0 dB (+7.5 dB) | 8.192 ms | 4.096 ms | 2.048 ms | Very Long |
+| **SF11** | -17.5 dB (+10.0 dB)| 16.384 ms | 8.192 ms | 4.096 ms | Extreme |
+| **SF12** | -20.0 dB (+12.5 dB)| 32.768 ms | 16.384 ms | 8.192 ms | Maximum (High airtime / high latency) |
+
 ### Receiver Duty Cycle Design
 
 To operate on battery for weeks, the nodes utilize a receiver duty cycle (Rx Duty Cycle). The receiver sleeps for `LORA_SLEEP_MS`, then wakes up briefly to listen for `LORA_RX_MS`. 
