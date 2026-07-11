@@ -462,11 +462,11 @@ void checkOtaAndResetTriggers() {
   if (wakeup_cause == ESP_SLEEP_WAKEUP_EXT0 || wakeup_cause == ESP_SLEEP_WAKEUP_EXT1 || buttonState) {
     Serial.println("[Button] Boot/Wakeup triggered by Button.");
     setWioLedMode(LED_MODE_ON); // Turn green LED ON
-    playRandomSound();
+    playSound("/initialized.mp3");
   } else {
     Serial.println("[System] Timer wakeup. Triggering playback...");
     setWioLedMode(LED_MODE_ON); // Turn green LED ON
-    playRandomSound();
+    playSound("/initialized.mp3");
   }
 }
 
@@ -844,7 +844,7 @@ void loop() {
           sprintf(tsyncStr, "%us", tsyncMs / 1000);
       }
       Serial.printf("[System] %lu | Mode: %d | AMP: %s | Gain: %.3f | Bat: %.1f V | CPU: %.0f C | LORA: %s | TSYNC: %s\n",
-                    millis(),
+                    TimeSyncLoRa::getMasterTime(),
                     currentDspMode, 
                     !ampIsMuted ? "ON" : "OFF", 
                     getTargetVolume_log(), 
@@ -860,7 +860,7 @@ void loop() {
     } else {
       // MASTER NODE_A
       Serial.printf("[System] %lu | MASTER: POT1: %.3f | POT2: %.3f | Button: %d | CPU: %.0f C | AMP: %s | Gain: %.3f | Bat: %.1f V\n",
-                    millis(),
+                    TimeSyncLoRa::getMasterTime(),
                     readPot2_scaled(), // Pot 1 (Volume, wiper on D5)
                     readPot1_scaled(), // Pot 2 (DSP, wiper on D9)
                     debouncedState,
