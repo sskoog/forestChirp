@@ -446,7 +446,8 @@ void handleButton() {
 
 void checkOtaAndResetTriggers() {
   esp_sleep_wakeup_cause_t wakeup_cause = esp_sleep_get_wakeup_cause();
-  delay(10); // Let power supply and USB virtual serial port on host PC initialize
+  esp_reset_reason_t reset_reason = esp_reset_reason();
+  delay(500); // Give USB CDC serial monitor extra time to connect and display boot logs
   
   Serial.println("\n--- [DIAGNOSTIC BOOT REPORT] ---");
   Serial.print("Wakeup Cause: ");
@@ -461,6 +462,21 @@ void checkOtaAndResetTriggers() {
     case ESP_SLEEP_WAKEUP_GPIO: Serial.println("GPIO"); break;
     case ESP_SLEEP_WAKEUP_UART: Serial.println("UART"); break;
     default: Serial.println(wakeup_cause); break;
+  }
+  
+  Serial.print("Reset Reason: ");
+  switch (reset_reason) {
+    case ESP_RST_POWERON:   Serial.println("POWERON (Normal Power-on)"); break;
+    case ESP_RST_EXT:       Serial.println("EXT (External Pin Reset / Reset Button)"); break;
+    case ESP_RST_SW:        Serial.println("SW (Software Reset / esp_restart)"); break;
+    case ESP_RST_PANIC:     Serial.println("PANIC (Software Crash)"); break;
+    case ESP_RST_INT_WDT:   Serial.println("INT_WDT (Interrupt Watchdog)"); break;
+    case ESP_RST_TASK_WDT:  Serial.println("TASK_WDT (Task Watchdog)"); break;
+    case ESP_RST_WDT:       Serial.println("WDT (Other Watchdog)"); break;
+    case ESP_RST_DEEPSLEEP: Serial.println("DEEPSLEEP"); break;
+    case ESP_RST_BROWNOUT:  Serial.println("BROWNOUT (Voltage Sag / Brownout Detector)"); break;
+    case ESP_RST_SDIO:      Serial.println("SDIO"); break;
+    default:                Serial.println(reset_reason); break;
   }
   
   printPinStatus();
@@ -720,25 +736,15 @@ void handleSerialCommands() {
       buttonClickCount = 1;
       lastClickTime = millis();
       clickTimerActive = true;
-      Serial.println("[Serial] Simulating Master single-press button click...");
+      Serial.println("\n[Serial] Simulating Master single-press button click...\n");
     }
     else if (cmd.startsWith("m")) {
       int mode = cmd.substring(1).toInt();
       if (mode >= 1 && mode <= 5) {
         currentDspMode = mode;
-        Serial.printf("[Serial] DSP Mode updated to: %d\n", currentDspMode);
+        Serial.printf("\n[Serial] DSP Mode updated to: %d\n\n", currentDspMode);
       } else {
         Serial.println("[Serial] Error: DSP Mode must be 1 to 5");
-      }
-    }
-
-    else if (cmd.startsWith("h")) {
-      int ms = cmd.substring(1).toInt();
-      if (ms >= 0 && ms <= 2000) {
-        audioPostGraceTimeMs = ms;
-        Serial.printf("[Serial] Post-Play Grace Time updated to: %d ms\n", audioPostGraceTimeMs);
-      } else {
-        Serial.println("[Serial] Error: Grace time must be between 0 and 2000 ms");
       }
     }
     else if (cmd.startsWith("c")) {
@@ -749,20 +755,20 @@ void handleSerialCommands() {
         if (node_idx >= 0 && node_idx < 5) {
           targetNodeConfigs[node_idx].dqs_degrees = (int16_t)dqs;
           targetNodeConfigs[node_idx].dfs_freq_mH = (int16_t)dfs;
-          Serial.printf("[Serial] Node %d configuration updated: DQS=%d deg, DFS=%d mH\n", 
+          Serial.printf("\n[Serial] Node %d configuration updated: DQS=%d deg, DFS=%d mHz\n\n", 
                         node_idx, dqs, dfs);
           // If we updated the local node configuration, apply it immediately
           if (node_idx == NODE_ID) {
             activeDqsDegrees = (int16_t)dqs;
             activeDfsFreqMh = (int16_t)dfs;
-            Serial.printf("[Serial] Master local spatial config applied: DQS=%d deg, DFS=%d mH\n", 
+            Serial.printf("[Serial] Master local spatial config applied: DQS=%d deg, DFS=%d mHz\n\n", 
                           activeDqsDegrees, activeDfsFreqMh);
           }
         } else {
-          Serial.println("[Serial] Error: Node ID must be 0 to 4 (A to E)");
+          Serial.println("\n[Serial] Error: Node ID must be 0 to 4 (A to E)\n");
         }
       } else {
-        Serial.println("[Serial] Error: Invalid format. Use 'c <node_id> <dqs_degrees> <dfs_freq_mH>'");
+        Serial.println("\n[Serial] Error: Invalid format. Use 'c <node_id> <dqs_degrees> <dfs_freq_mHz>'\n");
       }
     }
   }

@@ -122,6 +122,7 @@ void playSound(const String& targetFile, uint8_t volume) {
   unmuteAmplifier();
   
   stateTransitionTime = millis();
+  playStartTime = millis();
   currentPlaybackState = PLAYSTATE_DECODING;
 }
 
