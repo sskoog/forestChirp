@@ -16,6 +16,20 @@ This project is primarily focused on designing the **hardware** required to faci
 
 *More details on the software implementation will be added as the project progresses.*
 
+## Regional factors
+Installing the hardware in the county of Skåne or Småland, Sweden, EU, implies a few things:
+- LORA frequencies must adhere to EU868 (Europe, 863–870 MHz): Typically centered around 
+  - 868.1 MHz
+  - 868.3 MHz
+  - 868.5 MHz
+- EU regulations enforce a strict 1% duty cycle limit on most channels (e.g., transmitting at most 36 seconds per hour). 
+- The forest is expected to be a mixed pine forest, combining coniferous pines with other tree types, such as spruce, fir, and broadleaf deciduous trees (birch, oak, or beechand leaf).
+- Weather-wise, expect 15-30°C, occasional rain. The forest floor is covered with moss. Trees will provid protection from direct rain, wind, and sun.
+- There will be other LORA-nodes on the premises. Example modules/projects used (found on Borderland Discord):
+  - TrackerD-LS -- LoRaWAN Asset Tracker https://www.dragino.com/products/tracker/item/316-trackerd-ls.html
+  - T-Echo Lite https://lilygo.cc/en-us/products/t-echo-lite
+  - bl-doet-tracker-fw repo: https://github.com/lexszero/bl-doet-tracker-fw/tree/dev/tracker
+
 # Hardware Components
 To build the 5 audio nodes, the following hardware components have been selected:
 

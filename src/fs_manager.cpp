@@ -6,14 +6,23 @@
 #include <AudioFileSourceBuffer.h>
 #include <AudioGeneratorMP3.h>
 
+#include "leds_buttons.h"
+#include "adc.h"
+
 // External pipeline pointers defined in main.cpp
 extern AudioGeneratorMP3 *mp3;
 extern FilteredAudioOutputI2S *out;
+extern uint32_t playStartTime;
+extern unsigned long lastPlaybackTime;
 
 AudioFileSourceLittleFS *fileSource = nullptr;
 AudioFileSourceBuffer *buff = nullptr;
 
 std::vector<String> mp3Files;
+String currentPlayingFile = "";
+
+volatile PlaybackState currentPlaybackState = PLAYSTATE_IDLE;
+unsigned long stateTransitionTime = 0;
 
 void initFileSystem() {
   Serial.print("[LittleFS] Mounting... ");
@@ -42,12 +51,27 @@ void scanSoundFiles() {
         if (name.startsWith("/")) {
           name = name.substring(1);
         }
-        mp3Files.push_back(name);
-        Serial.print("  [File] ");
-        Serial.print(name);
-        Serial.print(" - ");
-        Serial.print( file.size()/1024 );
-        Serial.println(" kb");
+        
+        // Exclude system sounds from random selection catalog
+        if (name == "initialized.mp3" ||
+            name == "battery_high.mp3" ||
+            name == "battery_medium.mp3" ||
+            name == "battery_low.mp3" ||
+            name == "lora_sync_ok.mp3" ||
+            name == "radio_failed.mp3") {
+          Serial.print("  [System File] ");
+          Serial.print(name);
+          Serial.print(" - ");
+          Serial.print( file.size()/1024 );
+          Serial.println(" kb");
+        } else {
+          mp3Files.push_back(name);
+          Serial.print("  [File] ");
+          Serial.print(name);
+          Serial.print(" - ");
+          Serial.print( file.size()/1024 );
+          Serial.println(" kb");
+        }
       }
     }
     file = root.openNextFile();
@@ -59,10 +83,14 @@ void scanSoundFiles() {
 void playSound(const String& targetFile, uint8_t volume) {
   Serial.print("[Playback] Starting: /");
   Serial.println(targetFile);
+  currentPlayingFile = targetFile;
   
-  if (mp3 && mp3->isRunning()) {
+  if (currentPlaybackState != PLAYSTATE_IDLE) {
     muteAmplifier();
-    mp3->stop();
+    if (mp3 && mp3->isRunning()) {
+      mp3->stop();
+    }
+    currentPlaybackState = PLAYSTATE_IDLE;
   }
   
   cleanupAudioSources();
@@ -73,31 +101,28 @@ void playSound(const String& targetFile, uint8_t volume) {
     Serial.println("[Playback] File opened successfully.");
   } else {
     Serial.println("[Playback] Error: File failed to open!");
+    currentPlayingFile = "";
     return;
   }
   
   // Decouple flash reads from high-frequency I2S interrupts using 4KB buffer
   buff = new AudioFileSourceBuffer(fileSource, 4096);
   
-  // 1. Initialize the MP3 decoder first while the amplifier is still MUTED.
-  // This parses the file headers and configures the I2S sample rate clocks silently.
+  // 1. Start the MP3 decoder (DAC starts outputting clocks)
   if (mp3->begin(buff, out)) {
     Serial.println("[Playback] MP3 decoder started.");
   } else {
     Serial.println("[Playback] Error: Failed to start MP3 decoder!");
+    cleanupAudioSources();
+    currentPlayingFile = "";
     return;
   }
   
-  // 2. Stream silence at the stable, newly configured sample rate
-  if (out) {
-    Serial.printf("[Playback] Streaming %dms silence for DAC & AMP stabilization...\n", AUDIO_PRE_GRACETIME_MS);
-    // Max 50 ms can be witten to DMA buffers? Writing more will block until buffers are ready!?
-    out->WriteSilence(AUDIO_PRE_GRACETIME_MS / 2); 
-    delay(AUDIO_PRE_GRACETIME_MS / 2);
-    unmuteAmplifier();
-    out->WriteSilence(AUDIO_PRE_GRACETIME_MS / 2);
-    delay(AUDIO_PRE_GRACETIME_MS / 2);
-  }
+  // 2. Immediately unmute the amplifier (no pre-grace delay)
+  unmuteAmplifier();
+  
+  stateTransitionTime = millis();
+  currentPlaybackState = PLAYSTATE_DECODING;
 }
 
 void playRandomSound() {
@@ -117,5 +142,68 @@ void cleanupAudioSources() {
   if (fileSource) {
     delete fileSource;
     fileSource = nullptr;
+  }
+}
+
+void handleAudioState() {
+  // Main function for managing the audio state machine.
+  
+  unsigned long now = millis();
+  
+  switch (currentPlaybackState) {
+    case PLAYSTATE_DECODING:
+      // Normal decoding of mp3 and streaming of I2S samples.
+      if (mp3 && mp3->isRunning()) {
+        if ( !mp3->loop() ) {
+          // End of MP3 reached, stream post-silence and mute.
+          Serial.printf("[Playback] Decoder finished. Appending %d ms silence...\n", AUDIO_POST_GRACETIME_MS);
+          if (out) {
+            // Write silence only if output stream still exists. 
+            // This prevents writing to memory not assigned for playback (crash)
+            out->WriteSilence(AUDIO_POST_GRACETIME_MS);
+          }
+          stateTransitionTime = now;
+          currentPlaybackState = PLAYSTATE_AMP_MUTE;
+        }
+        yield(); // Yield to RTOS to prevent USB CDC serial task starvation
+      } else {
+        // The decoder was stopped from outside this state machine. Reset state.
+        currentPlaybackState = PLAYSTATE_AMP_MUTE;
+        currentPlayingFile = "";
+      }
+      break;
+      
+    case PLAYSTATE_AMP_MUTE:
+      // Transition gracefully from end of mp3-file to muted state, preventing pops and clicks.
+      if (now - stateTransitionTime >= AUDIO_POST_GRACETIME_MS) {
+        muteAmplifier();
+        mp3->stop();
+        setWioLedMode(LED_MODE_OFF);
+        Serial.printf("[Playback] Finished playing. Duration: %lu ms\n", 
+                      millis() - playStartTime);
+                      
+        bool wasInitSound = currentPlayingFile.endsWith("initialized.mp3");
+        currentPlayingFile = ""; // Clear active file
+        currentPlaybackState = PLAYSTATE_IDLE;
+        lastPlaybackTime = millis();
+        
+        if ( wasInitSound ) {
+          float voltage = readVbat();
+          String batFile = "/battery_medium.mp3";
+          if (voltage >= BATTERY_HIGH_SOC_VOLTAGE) {
+            batFile = "/battery_high.mp3";
+          } else if (voltage < BATTERY_LOW_SOC_VOLTAGE) {
+            batFile = "/battery_low.mp3";
+          }
+          Serial.printf("[System] Battery voltage after init: %.3f V. Playing: %s\n", voltage, batFile.c_str());
+          playSound(batFile);
+          playStartTime = millis();
+        }
+      }
+      break;
+      
+    case PLAYSTATE_IDLE:
+    default:
+      break;
   }
 }

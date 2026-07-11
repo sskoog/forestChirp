@@ -10,6 +10,8 @@ float readPot1_scaled();
 float readPot2_scaled();
 uint16_t readPot1_uint16();
 uint16_t readPot2_uint16();
+uint8_t readPot1_uint8();
+uint8_t readPot2_uint8();
 float getPotFrequency();
 float getPotVolume();
 float readVbat();

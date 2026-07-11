@@ -23,10 +23,13 @@
 #include "time_sync_lora.h"
 #endif
 
+extern String currentPlayingFile;
+
 // Target tone parameters (controlled via pots)
 volatile float toneFrequency = 444.0f;  // # A1
 volatile float targetVolume = VOLUME_DEFAULT;
 volatile bool ampIsMuted = true;
+volatile int audioPostGraceTimeMs = 40;
 
 // Potentiometer connection flags (auto-detected at boot)
 bool pot1Connected = false;
@@ -372,7 +375,7 @@ void handleButton() {
         if (!mp3Files.empty()) {
           int idx = random(0, mp3Files.size());
           String target = "/" + mp3Files[idx];
-          TimeSyncLoRa::broadcastPlayTrigger(target.c_str(), 1000); // Trigger in 1000 ms
+          TimeSyncLoRa::broadcastPlayTrigger(target.c_str(), LORA_PLAYBACK_DELAY_MS);
         } else {
           Serial.println("[Button] Master single-press: No MP3 files in LittleFS to broadcast!");
         }
@@ -612,8 +615,6 @@ void setup() {
 
   checkOtaAndResetTriggers();
   
-
-  
   // Populate initial readings to fill the ring buffers immediately
   for (int i = 0; i < 11; i++) {
 #if (TIME_SYNC_MODE == 0 || NODE_ID == NODE_A)
@@ -703,6 +704,12 @@ void handleSerialCommands() {
       }
       Serial.printf("[Serial] Volume updated to: %d%% (Gain: %.3f)\n", pct, getTargetVolume_log());
     } 
+    else if (cmd.startsWith("p")) {
+      buttonClickCount = 1;
+      lastClickTime = millis();
+      clickTimerActive = true;
+      Serial.println("[Serial] Simulating Master single-press button click...");
+    }
     else if (cmd.startsWith("m")) {
       int mode = cmd.substring(1).toInt();
       if (mode >= 1 && mode <= 5) {
@@ -712,10 +719,22 @@ void handleSerialCommands() {
         Serial.println("[Serial] Error: DSP Mode must be 1 to 5");
       }
     }
+
+    else if (cmd.startsWith("h")) {
+      int ms = cmd.substring(1).toInt();
+      if (ms >= 0 && ms <= 2000) {
+        audioPostGraceTimeMs = ms;
+        Serial.printf("[Serial] Post-Play Grace Time updated to: %d ms\n", audioPostGraceTimeMs);
+      } else {
+        Serial.println("[Serial] Error: Grace time must be between 0 and 2000 ms");
+      }
+    }
   }
 }
 
+
 void loop() {
+  // MAIN LOOP
   updateLedsAndButtons();
   handleSerialCommands();
   if (otaModeActive) {
@@ -738,32 +757,11 @@ void loop() {
       muteAmplifier();
       setWioLedMode(LED_MODE_OFF);
     }
-    delay(1); // Yield to prevent USB CDC serial task starvation
+    yield(); // Yield to prevent USB CDC serial task starvation
   }
 
-  if (mp3 && mp3->isRunning()) {
-    if (!mp3->loop()) {
-      Serial.printf("[Playback] Decoder finished. Appending %dms silence...\n", AUDIO_POST_GRACETIME_MS);
-      
-      // Append silent I2S stream. Max ~46 ms or this write will block the CPU until DMA buffers are ready!
-      out->WriteSilence(AUDIO_POST_GRACETIME_MS);
-      
-      // Pull the AMP MUTE signal low
-      muteAmplifier();
-      
-      // Let the silent stream run out, and let the I2S data come to a natural end
-      delay(AUDIO_POST_GRACETIME_MS);
-      
-      mp3->stop();
-      setWioLedMode(LED_MODE_OFF);
-      Serial.printf("[Playback] Finished playing. Duration: %d ms\n", 
-        millis() - playStartTime);
-
-      
-      lastPlaybackTime = millis();
-    }
-    delay(1); // Yield to RTOS to prevent USB CDC serial task starvation
-  }
+  // Poll non-blocking audio playback state machine transitions
+  handleAudioState();
 
 #if (TIME_SYNC_MODE == 1)
   TimeSyncLoRa::update();
@@ -805,8 +803,8 @@ void loop() {
       if (wavGen && wavGen->isRunning()) {
         wavGen->stop();
       }
-      
-      unmuteAmplifier();
+      // DO NOT UNMUTE AMPLIFIER HERE! 
+      // It's dealt with intelligently in playSound()!
       setWioLedMode(LED_MODE_ON); // Turn green LED ON
       
       Serial.printf("[Sync] Triggering play of: %s\n", scheduledPlayFile);

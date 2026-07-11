@@ -16,8 +16,11 @@
 #define NODE_D          3
 #define NODE_E          4
 
-// SELECT what node to compile for
-#define NODE_ID         NODE_D
+// SELECT what node to compile for 
+// (default fallback if not defined by build flags)
+#ifndef NODE_ID
+#define NODE_ID         NODE_A
+#endif
 
 // Set to 1 to disable deep sleep and enable active serial debugging
 #define DEBUG_NO_SLEEP 1 
@@ -44,8 +47,15 @@
 // Node Role for Synchronization (derived automatically from NODE_ID)
 #define TIME_SYNC_MASTER (NODE_ID == NODE_A)
 
+// Battery SOC Thresholds for 3S Li-ion Pack (open-circuit voltage)
+#define BATTERY_HIGH_SOC_VOLTAGE 11.70f // >= 70% SOC (3.90V per cell)
+#define BATTERY_LOW_SOC_VOLTAGE  11.10f // < 25% SOC (3.70V per cell)
+
 // Onboard file to play during synchronized triggers (placed in LittleFS /data)
 #define SYNC_PLAY_FILE "/forest_sound.mp3"
+
+// Synchronized playback scheduling delay from Master button trigger (in ms)
+#define LORA_PLAYBACK_DELAY_MS 300  // Safe margin covering Time-on-Air (~130ms) + buffer setup time
 
 // ESP32-S3 Pin Definitions (Seeed Studio XIAO ESP32-S3 Pinout)
 // Note: Pins D8 (SCK/GPIO 7), D9 (MISO/GPIO 8), and D10 (MOSI/GPIO 9) are fully reserved for LoRa SPI.
@@ -80,8 +90,8 @@
 #define I2S_BIT_DEPTH   16      // Default I2S bit depth (16, 24, or 32 bits)
 #define PLAY_INTERVAL   15000   // (ms) Sleep interval between playbacks (15 seconds in ms)
 #define OTA_TIMEOUT     900000  // (ms) OTA mode inactive timeout (15 minutes in ms)
-#define AUDIO_PRE_GRACETIME_MS   40    // (ms) Grace time for DAC to stabilize under active clocks
-#define AUDIO_POST_GRACETIME_MS  40   // (ms) Trailing silence period before muting & stopping playback
+extern volatile int audioPostGraceTimeMs;
+#define AUDIO_POST_GRACETIME_MS  audioPostGraceTimeMs   // (ms) Trailing silence period before muting & stopping playback
 
 // Logarithmic Volume Bounds
 #define VOLUME_LOG_MIN         0.01f  // Minimum audible volume gain limit

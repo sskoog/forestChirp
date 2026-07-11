@@ -3,6 +3,7 @@
 #include "adc.h"
 #include "leds_buttons.h"
 #include "audio_output.h"
+#include "fs_manager.h"
 #include <RadioLib.h>
 #include <esp_rom_gpio.h>
 #include <soc/gpio_sig_map.h>
@@ -37,14 +38,6 @@ namespace TimeSyncLoRa {
     static uint32_t requestSequence = 0;
     static bool slaveWaitingForResponse = false;
     static bool loraInitialized = false;
-
-    static volatile uint32_t lastDio1RisingTime = 0;
-    static volatile bool dio1RisingFlag = false;
-
-    void IRAM_ATTR loraDio1Interrupt() {
-        lastDio1RisingTime = millis();
-        dio1RisingFlag = true;
-    }
 
     // Trigger state variables
     static char pendingPlayFile[32] = {0};
@@ -83,7 +76,6 @@ namespace TimeSyncLoRa {
         if (state == RADIOLIB_ERR_NONE) {
             loraTxActive = true;
             loraTxStartTime = millis();
-            dio1RisingFlag = false; // Clear interrupt flag before transmission
             return true;
         } else {
             restoreSpiMiso();
@@ -93,15 +85,14 @@ namespace TimeSyncLoRa {
 
     void checkTxTimeout() {
         if (loraTxActive) {
-            // Simple non-blocking check on interrupt flag
+            // Simple non-blocking check on physical DIO1 line (doesn't touch SPI during active TX)
             // Ignore DIO1 for the first 15 ms of transmission to prevent race conditions with stale pins
-            if ((millis() - loraTxStartTime > 15) && dio1RisingFlag) {
+            if ((millis() - loraTxStartTime > 15) && (digitalRead(LORA_DIO1) == HIGH)) {
                 SpiLock lock;
                 prepareSpiMiso();
                 
                 lastTxState = radioModule.finishTransmit();
                 loraTxActive = false;
-                dio1RisingFlag = false; // Clear interrupt flag from TX complete
                 
                 // Put radio back in receive mode
                 if (isMasterNode) {
@@ -132,7 +123,6 @@ namespace TimeSyncLoRa {
                 lastTxState = RADIOLIB_ERR_TX_TIMEOUT;
                 radioModule.finishTransmit();
                 loraTxActive = false;
-                dio1RisingFlag = false; // Clear interrupt flag
                 
                 if (isMasterNode) {
                     radioModule.startReceive();
@@ -216,7 +206,6 @@ namespace TimeSyncLoRa {
 
         // 3. Explicitly initialize SPI with our custom pins first so register check works
         SPI.begin(LORA_SCK, LORA_MISO, LORA_MOSI, LORA_NSS);
-        attachInterrupt(digitalPinToInterrupt(LORA_DIO1), loraDio1Interrupt, RISING);
 
         // Safe check hardware connection first (take <1ms and non-blocking)
         if (!checkHardwareConnection()) {
@@ -282,10 +271,9 @@ namespace TimeSyncLoRa {
 
         // Master Node Logic
         if (isMasterNode) {
-            // Listen for incoming client sync requests using interrupt flag
-            if (dio1RisingFlag) {
-                dio1RisingFlag = false; // Clear interrupt flag
-                uint32_t t1 = lastDio1RisingTime; // Exact hardware receipt time
+            // Listen for incoming client sync requests
+            if (digitalRead(LORA_DIO1) == HIGH) {
+                uint32_t t1 = millis(); // Record receipt time
                 
                 SpiLock lock;
                 prepareSpiMiso();
@@ -303,8 +291,6 @@ namespace TimeSyncLoRa {
                         response.t1 = t1;
                         response.t2 = millis();  // Record transmission start time
 
-                        // Clear flag before starting transmission to ignore TX complete interrupt
-                        dio1RisingFlag = false;
                         if (startNonBlockingTransmit((uint8_t*)&response, sizeof(SyncPacket))) {
                             Serial.printf("[LoRa] Received Slave sync request | Seq: %u | t0: %u. Sent response.\n", packet.seq, packet.t0);
                         }
@@ -360,10 +346,9 @@ namespace TimeSyncLoRa {
                 Serial.println("[LoRa] Slave sync response timeout. Resuming duty-cycle sleep.");
             }
 
-            // 3. Poll for the incoming response or playback triggers using interrupt flag
-            if (dio1RisingFlag) {
-                dio1RisingFlag = false; // Clear interrupt flag
-                uint32_t t3 = lastDio1RisingTime; // Exact hardware receipt time
+            // 3. Poll for the incoming response or playback triggers
+            if (digitalRead(LORA_DIO1) == HIGH) {
+                uint32_t t3 = millis(); // Record response receipt time
 
                 SpiLock lock;
                 prepareSpiMiso();
@@ -385,6 +370,7 @@ namespace TimeSyncLoRa {
                             if (!synchronized) {
                                 clockOffset = currentOffset;
                                 synchronized = true;
+                                playSound("/lora_sync_ok.mp3");
                             } else {
                                 // Exponential moving average filter to smooth offset measurements
                                 clockOffset = (int32_t)(0.8f * clockOffset + 0.2f * currentOffset);
@@ -480,11 +466,12 @@ namespace TimeSyncLoRa {
         waitForTxComplete();
 
         uint32_t targetMasterTime = getMasterTime() + delayMs;
+        uint8_t pot2_delay = readPot2_uint8();
 
         SyncPacket trigger;
         trigger.type = PacketType::PLAY_TRIGGER;
         trigger.seq = 0;
-        trigger.playTime = targetMasterTime;
+        trigger.playTime = targetMasterTime + pot2_delay;
         strncpy(trigger.filename, filename, sizeof(trigger.filename) - 1);
 
         // Broadcast to all nodes asynchronously
@@ -495,7 +482,8 @@ namespace TimeSyncLoRa {
         pendingPlayMasterTime = targetMasterTime;
         hasPendingPlay = true;
 
-        Serial.printf("[LoRa] Master broadcasted play trigger: %s at time: %u\n", filename, targetMasterTime);
+        Serial.printf("[LoRa] Master broadcasted play trigger: %s at time: %u (Slave: %u, Delay: %u ms)\n", 
+                      filename, targetMasterTime, trigger.playTime, pot2_delay);
     }
 
     bool checkHardwareConnection() {
@@ -520,6 +508,10 @@ namespace TimeSyncLoRa {
 
     bool checkPlayTrigger(char* filenameOut, uint32_t& triggerTimeOut) {
         if (hasPendingPlay) {
+            if (!isSynced()) {
+                hasPendingPlay = false;
+                return false;
+            }
             strncpy(filenameOut, pendingPlayFile, 31);
             filenameOut[31] = '\0';
             

@@ -15,7 +15,7 @@ public:
     FilteredAudioOutputI2S() : AudioOutputI2S(0, EXTERNAL_I2S, 16, APLL_ENABLE) {
         SetLsbJustified(false); // Match FMT -> GND (Philips standard I2S)
         currentSampleRate = 44100; // Fallback default
-        volumeGain = 0.1f; // Default gain
+        volumeGain = VOLUME_DEFAULT; // Default gain
         x0_prev_int = 0;
         y1_prev_int = 0;
         currentBitsPerSample = I2S_BIT_DEPTH;
@@ -156,7 +156,7 @@ public:
 private:
     int currentSampleRate;
     float alpha_200hz = 0.0f;
-    float volumeGain = 0.1f;
+    float volumeGain = VOLUME_DEFAULT;
     
     // Previous sample variables (history) for floating-point high-pass
     float x0_prev = 0.0f;

@@ -101,14 +101,12 @@ float readVbat() {
   float pinVoltage = (avgRaw * 0.84876f) / 1000.0f;
   float voltage = pinVoltage * 5.663030f + 0.402918f; // Calibrated regression fit
   
-  if (voltage >= 11.70f) {
+  if (voltage >= BATTERY_HIGH_SOC_VOLTAGE) {
     socRegion = "HIGH";
-  } else if (voltage >= 11.10f) {
+  } else if (voltage >= BATTERY_LOW_SOC_VOLTAGE) {
     socRegion = "MEDIUM";
-  } else if (voltage >= 9.00f) {
-    socRegion = "LOW";
   } else {
-    socRegion = "CRITICAL";
+    socRegion = "LOW";
   }
   // Print out value?
   // Serial.printf("[Battery] %.3f V | SOC: %s\n", voltage, socRegion);

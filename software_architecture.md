@@ -259,6 +259,74 @@ This section outlines the software settings that govern the range, latency, and 
 *   **Spreading Factor (SF):** Determines the code gain. Higher Spreading Factors (SF10 - SF12) increase receiver sensitivity and range but double the packet's Time-on-Air (ToA) with each step, increasing latency and transmitter battery drain. Lower Spreading Factors (SF5 - SF7) reduce latency and save transmitter power but require a cleaner signal path.
 *   **Bandwidth (BW):** Narrower bandwidth (125 kHz) limits background thermal noise, maximizing receiver sensitivity and range (+3 dB over 250 kHz). Wider bandwidth (500 kHz) decreases symbol duration, minimizing latency at the expense of range.
 
+### LORA radio packet parameters
+The LoRa frequency and modulation band are configured through 'radioModule.begin()'.
+
+Example of LORA-settings and its parameters:
+
+```python
+int state = radioModule.begin(868.0, 250.0, 7, 5, 0x12, 10, 8);
+```
+
+**What the Arguments Represent:**
+* **Frequency (Ex: 868.0):** The center carrier frequency in MHz. We can set this to any value between 862.0 and 930.0 (in steps of 1 Hz in the hardware). Note: EU868 = 863–870 MHz.
+* **Bandwidth (Ex: 250.0):** The channel bandwidth in kHz. Available options for SX1262:
+  * 7.81 kHz (Narrowest)
+  * 10.42 kHz
+  * 15.63 kHz
+  * 20.83 kHz
+  * 31.25 kHz
+  * 41.67 kHz
+  * 62.50 kHz
+  * 125.0 kHz (Standard)
+  * 250.0 kHz
+  * 500.0 kHz (Widest)
+* **Spreading Factor (Ex: 7):** Chirps per Symbol: Doubles with each SF-level. Symbol Duration doubles with each step. Receiver Sensitivity (Range) improves by approximately 2.5 dB to 3 dB per step. Available options:
+  * SF5 (Lowest Spreading Factor - Ultra-fast, shortest range). 32 chirps/symbol
+  * SF6. 64 chirps/symbol
+  * SF7 (Default / Balanced). 128 chirps/symbol
+  * SF8. 256 chirps/symbol
+  * SF9 (Recommended for dense foliage at long distances). 512 chirps/symbol
+  * SF10. 1024 chirps/symbol
+  * SF11. 2048 chirps/symbol
+  * SF12 (Highest Spreading Factor - Slowest, longest range). 4096 chirps/symbol
+* **Coding Rate (Ex: 5):** Coding Rate (CR) determines the amount of Forward Error Correction (FEC) applied to the packet's payload. Coding Rate = 4 / (4 + N) where N represents the number of parity bits added to every 4 bits of user data. Available options:
+  * 5: 1 bit (default). Airtime overhead: 25%
+  * 6: 2 bits. Airtime overhead: 50%
+  * 7: 3 bits. Airtime overhead: 75%
+  * 8: 4 bits. Airtime overhead: 100%
+* **Sync Word (Ex: 0x12):** The physical layer synchronization signature byte. Examples:
+  * 0x34: Public Sync Word (LoRaWAN networks like TrackerD-LS)
+  * 0x2B: Meshtastic networks (like T-Echo Lite)
+  * 0x12: Our private Sync Word (forestChirp network)
+* **Output Power (Ex: 10):** Transmit power in dBm, ranging from -2 dBm to 22 dBm. Available options:
+  * -9 dBm = ~0.13 mW. Chip current consumption ~20-30 mA (~100 mW @ 3.3 V)
+  *  0 dBm = 1.0 mW. 
+  * 10 dBm = 10 mW (Selected). Ca 45 mA chip draw (~150 mW @ 3.3 V)
+  * 14 dBm = 25 mW (Max EU868 limit)
+  * 17 dBm = 50 mW
+  * 22 dBm = 158 mW (Max). 118 mA chip draw (~118 mW @ 3.3. V)
+* **Current Preamble Symbols (Ex: 8):** Physical layer preamble symbols to use. Range 8 - 65 535 symbols, default 8. Needed for radio sync and AGC locking. Correlate this with sleep windows in receivers, depending on bandwidth and spread factor. 
+
+### LORA PHY packet layout
+The physical layer (OSI level 1) LORA packet is variable in length depending on the configuration, and has this structure:
+* **Phy_Preamble:** 8 - 65 535 symbols, default 8 symbols. 
+* **Explicit Header:** (Optional) Default 1 byte telling how long the payload is. Can be disabled by using 'implicit header mode'.
+* **User Payload:** 0 - 255 bytes, limited by SX1262 FIFO-buffer. Contains the actual data, in any format we want.
+* **CRC:** 2 bytes. Cyclic redundancy check for error detection. Automatically calculated/checked at transmitter/receiver. Can be disabled to save data, but high risk of message corruption.
+
+### LORA data packet parameters
+The data link layer (OSI level 2) represent the 'User Payload' in the LORA PHY packet. The SX1262 does not care about data packet, so all functions need to be evaluated in ESP32 software. Data packet can be designed in any way the user wants. For our project, it is designed like this:
+* **Data_Preamble:** 1 byte. Unique 'network' address.
+* **Sender_ID:** 1 byte. Who's sending? Unique node ID.
+* **Packet type:** 1 byte. What kind of data is being sent? E.g. 'time sync', 'trigger', etc.
+* **SequenceNo:** 2 bytes. Incremental counter decided by the sender (master). The receivers use this when sending answers to keep track of what message is being parsed and answered to.  
+* **Data:** Variable length. Depends on the packet type. E.g. Master timestamp. What mp3-file to play. What volume gain to use. 
+
+
+### LORA data packet parameters
+..
+
 ### Spreading Factor & Bandwidth Reference Table
 
 *   **Symbol Duration Formula:** `Ts = (2^SF) / Bandwidth` (in milliseconds)
@@ -299,4 +367,24 @@ To guarantee that the receiver catches a packet, the transmitter must send a pre
 | **MCU Sleep State** | **Deep Sleep** (wakes 1x per sec) | **Light Sleep** (wakes 10x per sec) | **No Sleep** (high transition overhead) |
 | **Standby Power (at 12V)** | **~1.75 mA** (including amp mute) | **~2.53 mA** (including amp mute) | **~9.50 mA** (MCU stays awake) |
 | **Estimated Forest Range** | **400 - 800 meters** | **250 - 450 meters** | **50 - 100 meters** |
+
+## LoRa-WAN reference settings
+Since other LoRa-WAN units will be on the premises, it is good to map out their radio settings.
+
+Here's a summary of the assumed settings for other LoRa-WAN units:
+
+* Standard LoRaWAN is not a single point-to-point frequency; it relies on regional profiles, Adaptive Data Rate (ADR), and network-assigned channels. However, there are mandatory defaults for standard public networks and the physical (PHY) layer settings.
+* Europe (EU868 - default for your location): Devices must support three default channels for Join-Requests: 868.1, 868.3, and 868.5 MHz.
+* LoRaWAN supports Spreading Factors from SF7 to SF12.
+* Sync WordThe 
+  * Public LoRaWAN Default: 0x34 (for Semtech SX127x) or 0x3444 (for SX126x). Public networks like The Things Network use this sync word universally.
+  * Private Network Default: 0x12 (for SX127x) or 0x1424 (for SX126x).
+  * Caution: Standard LoRaWAN protocol operations generally mandate the use of the public sync word (0x34).
+* Other Mandatory Physical (PHY) Defaults
+  * Bandwidth: Fixed at 125 kHz for default/join channels in most regions.
+  * Coding Rate (CR): 4/5
+  * Preamble Length: 8 symbols
+  * CRC: Enabled
+
+
 
