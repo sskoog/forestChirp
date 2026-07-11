@@ -26,8 +26,16 @@
 // 2 = ESP-NOW Clock Synchronization Mode
 #define TIME_SYNC_MODE  1  // Default to 1 (LoRa Clock Sync) for Config 2
 
+// LoRa RF Settings (Sweden Deployment / Coexistence Config)
+#define LORA_FREQUENCY        868.0   // Center carrier frequency in MHz (EU868 band)
+#define LORA_BANDWIDTH        125.0   // Channel bandwidth in kHz (125.0, 250.0, 500.0)
+#define LORA_SF               7       // Spreading Factor (5 to 12)
+#define LORA_CR               5       // Coding Rate (5 = CR 4/5, 6 = CR 4/6, 7 = CR 4/7, 8 = CR 4/8)
+#define LORA_SYNC_WORD        0x42    // Custom private sync word (0x42) to isolate from LoRaWAN/Meshtastic
+#define LORA_POWER            10      // Output TX power in dBm (-9 to 22)
+
 // Node ID Configuration (NODE_A to NODE_E)
-#define NODE_ID         NODE_C
+#define NODE_ID         NODE_A
 
 // Node Role for Synchronization (derived automatically from NODE_ID)
 #define TIME_SYNC_MASTER (NODE_ID == NODE_A)

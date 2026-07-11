@@ -3,13 +3,27 @@
 
 #include <Arduino.h>
 // LoRa RF Configurations
+#ifndef LORA_FREQ
 #define LORA_FREQ         868.0
+#endif
+#ifndef LORA_BW
 #define LORA_BW           125.0
+#endif
+#ifndef LORA_SF
 #define LORA_SF           9
+#endif
+#ifndef LORA_CR
 #define LORA_CR           7
+#endif
+#ifndef LORA_SYNC_WORD
 #define LORA_SYNC_WORD    0x7A // Custom Sync Word to isolate from other networks
+#endif
+#ifndef LORA_POWER
 #define LORA_POWER        22
+#endif
+#ifndef LORA_PREAMBLE
 #define LORA_PREAMBLE     8
+#endif
 
 // Command Types
 #define CMD_PLAY_SCHEDULE 0x01

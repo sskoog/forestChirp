@@ -43,9 +43,14 @@ namespace TimeSyncLoRa {
     inline void restoreSpiMiso();
 
     // Duty cycle configuration constants for sleep overlap
-    static const uint16_t LORA_PREAMBLE_SYMBOLS = 196; // ~100 ms preamble at SF7/250kHz
     static const uint32_t LORA_SLEEP_MS = 80;         // Sleep time (ms)
     static const uint32_t LORA_RX_MS = 20;            // Receive/listen time (ms)
+
+    // Calculate preamble symbols dynamically at compile time to satisfy the overlap guarantee:
+    // Ts_micro = (2^SF) * 1000 / BW_kHz
+    // Preamble_symbols = ceil((Sleep_ms + Rx_ms) * 1000 / Ts_micro)
+    static constexpr uint32_t TS_MICRO = ((1ULL << LORA_SF) * 1000) / LORA_BANDWIDTH;
+    static constexpr uint16_t LORA_PREAMBLE_SYMBOLS = ((LORA_SLEEP_MS + LORA_RX_MS) * 1000 + TS_MICRO - 1) / TS_MICRO;
 
     static bool loraTxActive = false;
     static int lastTxState = RADIOLIB_ERR_NONE;
@@ -195,10 +200,10 @@ namespace TimeSyncLoRa {
             digitalWrite(LORA_RF_SW, HIGH);
         }
 
-        // 2. Initialize the radio hardware using EU868 frequency centered at 868.0 MHz
+        // 2. Initialize the radio hardware using configuration settings from config.h
         // We set the TCXO reference voltage to 1.6V as required by the Wio shield.
         radioModule.setTCXO(1.6);
-        int state = radioModule.begin(868.0, 250.0, 7, 5, 0x12, 10, 8);
+        int state = radioModule.begin(LORA_FREQUENCY, LORA_BANDWIDTH, LORA_SF, LORA_CR, LORA_SYNC_WORD, LORA_POWER, 8);
         if (state != RADIOLIB_ERR_NONE) {
             Serial.printf("[LoRa] Init failed, code: %d\n", state);
             return false;
@@ -229,7 +234,8 @@ namespace TimeSyncLoRa {
             return false;
         }
 
-        Serial.printf("[LoRa] Initialized successfully. Role: %s\n", isMaster ? "MASTER" : "SLAVE");
+        Serial.printf("[LoRa] Initialized successfully. Role: %s | Freq: %.1f MHz | BW: %.1f kHz | SF: %d | CR: %d | Sync: 0x%02X | Power: %d dBm | Preamble: %d syms\n",
+                      isMaster ? "MASTER" : "SLAVE", LORA_FREQUENCY, LORA_BANDWIDTH, LORA_SF, LORA_CR, LORA_SYNC_WORD, LORA_POWER, LORA_PREAMBLE_SYMBOLS);
         return true;
     }
 

@@ -6,15 +6,13 @@
 #include <AudioGeneratorMP3.h>
 #include <AudioFileSource.h>
 #include <RadioLib.h>
+#include "config.h"
 #include "forest_protocol.h"
 #include <driver/rtc_io.h>
 #include <driver/temp_sensor.h>
 #include <driver/i2s.h>
 #include <WebServer.h>
 #include <driver/gpio.h> // For gpio_hold_en/dis
-
-// Modular Project Headers
-#include "config.h"
 #include "audio_output.h"
 #include "fs_manager.h"
 #include "ota.h"
@@ -533,6 +531,14 @@ void detect_potentiometers() {
   Serial.printf("[Detect] POT2 (D1): R1=%d, R2=%d -> %s\n", r1_pot2, r2_pot2, pot2Connected ? "CONNECTED" : "NOT DETECTED");
   
   // 6. Finalize pin modes and hold state for low-power sleep
+#if (TIME_SYNC_MODE == 1)
+  // In LoRa sync mode, D0 and D1 are reserved for LoRa DIO1 and BUSY.
+  // We must configure them as inputs to let the SX1262 drive them.
+  pinMode(POT1_PIN, INPUT);
+  gpio_hold_dis((gpio_num_t)POT1_PIN);
+  pinMode(POT2_PIN, INPUT);
+  gpio_hold_dis((gpio_num_t)POT2_PIN);
+#else
   if (pot1Connected) {
     pinMode(POT1_PIN, INPUT);
     gpio_hold_dis((gpio_num_t)POT1_PIN);
@@ -550,6 +556,7 @@ void detect_potentiometers() {
     digitalWrite(POT2_PIN, LOW);
     gpio_hold_en((gpio_num_t)POT2_PIN);
   }
+#endif
   
   // 7. Restore D6 and D7 to default states
   pinMode(EXT_BUTTON_PIN, INPUT_PULLUP);
