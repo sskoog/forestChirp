@@ -45,6 +45,7 @@ namespace TimeSyncLoRa {
     bool isSynced();
     bool checkHardwareConnection();
     int32_t getClockOffset();
+    uint32_t getTimeSinceLastSyncMs();
  
     // Playback Coordination and Data Broadcast
     void broadcastPlayTrigger(const char* filename, uint32_t delayMs);

@@ -836,21 +836,31 @@ void loop() {
     loraOk = TimeSyncLoRa::checkHardwareConnection();
 #endif
     if (NODE_ID != NODE_A) {
-      Serial.printf("[System] Mode: %d | AMP: %s | Gain: %.3f | Bat: %.1f V | CPU: %.0f C | LORA: %s\n",
+      uint32_t tsyncMs = TimeSyncLoRa::getTimeSinceLastSyncMs();
+      char tsyncStr[16];
+      if (tsyncMs == 999999) {
+          strcpy(tsyncStr, "never");
+      } else {
+          sprintf(tsyncStr, "%us", tsyncMs / 1000);
+      }
+      Serial.printf("[System] %lu | Mode: %d | AMP: %s | Gain: %.3f | Bat: %.1f V | CPU: %.0f C | LORA: %s | TSYNC: %s\n",
+                    millis(),
                     currentDspMode, 
                     !ampIsMuted ? "ON" : "OFF", 
                     getTargetVolume_log(), 
                     readVbat(), 
                     curTemp,
 #if (TIME_SYNC_MODE == 1)
-                    loraOk ? "OK" : "NOK"
+                    loraOk ? "OK" : "NOK",
 #else
-                    "N/A"
+                    "N/A",
 #endif
+                    tsyncStr
       );
     } else {
       // MASTER NODE_A
-      Serial.printf("[System] MASTER: POT1: %.3f | POT2: %.3f | Button: %d | CPU: %.0f C | AMP: %s | Gain: %.3f | Bat: %.1f V\n",
+      Serial.printf("[System] %lu | MASTER: POT1: %.3f | POT2: %.3f | Button: %d | CPU: %.0f C | AMP: %s | Gain: %.3f | Bat: %.1f V\n",
+                    millis(),
                     readPot2_scaled(), // Pot 1 (Volume, wiper on D5)
                     readPot1_scaled(), // Pot 2 (DSP, wiper on D9)
                     debouncedState,

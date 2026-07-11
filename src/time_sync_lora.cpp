@@ -449,6 +449,12 @@ namespace TimeSyncLoRa {
         return clockOffset;
     }
 
+    uint32_t getTimeSinceLastSyncMs() {
+        if (isMasterNode) return 0;
+        if (!synchronized) return 999999;
+        return millis() - lastSyncTime;
+    }
+
     void broadcastPlayTrigger(const char* filename, uint32_t delayMs) {
         if (!isMasterNode) return;
 
