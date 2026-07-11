@@ -479,12 +479,11 @@ namespace TimeSyncLoRa {
         waitForTxComplete();
 
         uint32_t targetMasterTime = getMasterTime() + delayMs;
-        uint8_t pot2_delay = readPot2_uint8();
 
         SyncPacket trigger;
         trigger.type = PacketType::PLAY_TRIGGER;
         trigger.seq = 0;
-        trigger.playTime = targetMasterTime + pot2_delay;
+        trigger.playTime = targetMasterTime;
         strncpy(trigger.filename, filename, sizeof(trigger.filename) - 1);
 
         // Copy the configurations into the trigger payload
@@ -513,7 +512,7 @@ namespace TimeSyncLoRa {
         hasPendingPlay = true;
 
         Serial.printf("[LoRa] Master broadcasted play trigger: %s at time: %u (Slave: %u, Delay: %u ms)\n", 
-                      filename, targetMasterTime, trigger.playTime, pot2_delay);
+                      filename, targetMasterTime, trigger.playTime, delayMs);
     }
 
     bool checkHardwareConnection() {

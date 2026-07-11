@@ -30,6 +30,7 @@ volatile float toneFrequency = 444.0f;  // # A1
 volatile float targetVolume = VOLUME_DEFAULT;
 volatile bool ampIsMuted = true;
 volatile int audioPostGraceTimeMs = 40;
+volatile int targetPlaybackDelayMs = 0;
 
 // Node spatial configurations array for LoRa broadcasts
 TimeSyncLoRa::NodeConfig targetNodeConfigs[5] = {
@@ -387,7 +388,7 @@ void handleButton() {
         if (!mp3Files.empty()) {
           int idx = random(0, mp3Files.size());
           String target = "/" + mp3Files[idx];
-          TimeSyncLoRa::broadcastPlayTrigger(target.c_str(), LORA_PLAYBACK_DELAY_MS, targetNodeConfigs);
+          TimeSyncLoRa::broadcastPlayTrigger(target.c_str(), targetPlaybackDelayMs, targetNodeConfigs);
         } else {
           Serial.println("[Button] Master single-press: No MP3 files in LittleFS to broadcast!");
         }
@@ -731,6 +732,15 @@ void handleSerialCommands() {
         out->SetVolumeGain(getTargetVolume_log());
       }
       Serial.printf("[Serial] Volume updated to: %d%% (Gain: %.3f)\n", pct, getTargetVolume_log());
+    } 
+    else if (cmd.startsWith("d")) {
+      int ms = cmd.substring(1).toInt();
+      if (ms >= 0 && ms <= 1000) {
+        targetPlaybackDelayMs = ms;
+        Serial.printf("[Serial] Broadcast Playback Delay updated to: %d ms\n", targetPlaybackDelayMs);
+      } else {
+        Serial.println("[Serial] Error: Delay must be between 0 and 1000 ms");
+      }
     } 
     else if (cmd.startsWith("p")) {
       buttonClickCount = 1;

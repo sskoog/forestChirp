@@ -8,6 +8,8 @@ int readPot1_raw();
 int readPot2_raw();
 float readPot1_scaled();
 float readPot2_scaled();
+float getPot1_scaled();
+float getPot2_scaled();
 uint16_t readPot1_uint16();
 uint16_t readPot2_uint16();
 uint8_t readPot1_uint8();

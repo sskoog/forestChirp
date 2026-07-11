@@ -15,6 +15,10 @@ extern float getTargetVolume_log();
 extern void setTargetVolume_log(float vol);
 extern volatile float toneFrequency;
 extern volatile int currentDspMode;
+extern volatile int16_t activeDqsDegrees;
+extern volatile int16_t activeDfsFreqMh;
+#include "time_sync_lora.h"
+extern TimeSyncLoRa::NodeConfig targetNodeConfigs[5];
 extern bool pot1Connected;
 extern bool pot2Connected;
 
@@ -48,6 +52,12 @@ int readPot2_raw() {
 float readPot2_scaled() {
   // Return pot2 as float in range 0 .. 1
   return readPot2_raw() / 4095.0f;
+}
+float getPot1_scaled() {
+  return readPot1_scaled();
+}
+float getPot2_scaled() {
+  return readPot2_scaled();
 }
 uint16_t readPot2_uint16() {
   // Return pot2 as uint16_t in range 0 .. 65535
@@ -149,7 +159,18 @@ void adcTimerTask(void *pvParameters) {
     // 2. Call getPotFrequency() and getPotVolume() to update smoothed variables
     #if (TIME_SYNC_MODE == 0 || NODE_ID == NODE_A)
     if (pot1Connected) {
-      setTargetVolume_log(getPotVolume());
+      float p1 = getPot1_scaled();
+      int16_t dqs = (int16_t)roundf(p1 * 360.0f);
+      dqs = constrain(dqs, 0, 360);
+      targetNodeConfigs[NODE_A].dqs_degrees = dqs;
+      activeDqsDegrees = dqs;
+    }
+    if (pot2Connected) {
+      float p2 = getPot2_scaled();
+      int16_t dfs = (int16_t)roundf(p2 * 2000.0f);
+      dfs = constrain(dfs, 0, 2000);
+      targetNodeConfigs[NODE_A].dfs_freq_mH = dfs;
+      activeDfsFreqMh = dfs;
     }
     #endif
     
