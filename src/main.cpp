@@ -370,7 +370,13 @@ void handleButton() {
     if (buttonClickCount == 1) {
 #if (TIME_SYNC_MODE == 1)
       if (TIME_SYNC_MASTER) {
-        TimeSyncLoRa::broadcastPlayTrigger(SYNC_PLAY_FILE, 1000); // Trigger in 1000 ms
+        if (!mp3Files.empty()) {
+          int idx = random(0, mp3Files.size());
+          String target = "/" + mp3Files[idx];
+          TimeSyncLoRa::broadcastPlayTrigger(target.c_str(), 1000); // Trigger in 1000 ms
+        } else {
+          Serial.println("[Button] Master single-press: No MP3 files in LittleFS to broadcast!");
+        }
       } else {
         Serial.println("[Button] Slave single-press: Playing random bird sound...");
         if (mp3 && mp3->isRunning()) {
