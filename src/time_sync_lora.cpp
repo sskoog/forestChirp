@@ -277,8 +277,8 @@ namespace TimeSyncLoRa {
         else {
             uint32_t now = millis();
 
-            // 1. Periodically send a synchronization request (every 2.5 seconds)
-            if (now - lastRequestTime > 2500) {
+            // 1. Periodically send a synchronization request (every 2.731 seconds to avoid harmonics alignment)
+            if (now - lastRequestTime > 2731) {
                 SpiLock lock;
                 prepareSpiMiso();
 
@@ -425,13 +425,30 @@ namespace TimeSyncLoRa {
 
     void sendNodeAData(uint8_t buttonState) {
         static uint32_t seqNum = 0;
+        static uint8_t lastSentPot1 = 0;
+        static uint8_t lastSentPot2 = 0;
+        static uint8_t lastSentButton = 255; // Force initial send
+        static unsigned long lastSentTime = 0;
+
+        uint8_t curPot1 = readPot1_uint8();
+        uint8_t curPot2 = readPot2_uint8();
+
+        bool change = (abs((int)curPot1 - (int)lastSentPot1) >= 3) ||
+                      (abs((int)curPot2 - (int)lastSentPot2) >= 3) ||
+                      (buttonState != lastSentButton);
+
+        bool heartbeat = (millis() - lastSentTime >= 5000);
+
+        if (!change && !heartbeat) {
+            return; // Skip transmission if no change and heartbeat hasn't expired
+        }
 
         if (loraTxActive) {
             // Print debug status showing BUSY --> BUSY_SKIPPED without touching SPI
             Serial.printf("[LoRa] NODE_A send | Seq: %u | Pot1: %u | Pot2: %u | Button: %d | MasterTime: %u | Status: BUSY --> BUSY_SKIPPED\n",
                           seqNum++, 
-                          readPot1_uint8(), 
-                          readPot2_uint8(), 
+                          curPot1, 
+                          curPot2, 
                           buttonState, 
                           getMasterTime()
                         );
@@ -451,8 +468,8 @@ namespace TimeSyncLoRa {
             
             // Print debug status showing NO_BOARD --> NO_BOARD
             Serial.printf("[LoRa] NODE_A send | Seq: --- | Pot1: %u | Pot2: %u | Button: %d | MasterTime: %u | Status: NO_BOARD --> NO_BOARD\n",
-                          readPot1_uint8(), 
-                          readPot2_uint8(), 
+                          curPot1, 
+                          curPot2, 
                           buttonState, 
                           getMasterTime()
                         );
@@ -474,14 +491,18 @@ namespace TimeSyncLoRa {
         packet.type = PacketType::NODE_A_DATA;
         packet.seq = seqNum++;
         packet.timestamp = getMasterTime();
-        // Read from the existing scaled pot helper functions
-        packet.pot1 = readPot1_uint8(); // POT_DSP_PIN (D9 / Pot 2)
-        packet.pot2 = readPot2_uint8(); // POT_VOL_PIN (D5 / Pot 1)
+        packet.pot1 = curPot1;
+        packet.pot2 = curPot2;
         packet.buttonState = buttonState;
 
         // Send over LoRa asynchronously
         bool success = startNonBlockingTransmit((uint8_t*)&packet, sizeof(NodeADataPacket));
-        if (!success && !loraTxActive) {
+        if (success) {
+            lastSentPot1 = curPot1;
+            lastSentPot2 = curPot2;
+            lastSentButton = buttonState;
+            lastSentTime = millis();
+        } else if (!loraTxActive) {
             lastTxState = RADIOLIB_ERR_TX_TIMEOUT;
         }
 

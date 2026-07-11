@@ -21,8 +21,6 @@
 
 #if (TIME_SYNC_MODE == 1)
 #include "time_sync_lora.h"
-#elif (TIME_SYNC_MODE == 2)
-#include "time_sync_espnow.h"
 #endif
 
 // Target tone parameters (controlled via pots)
@@ -386,22 +384,6 @@ void handleButton() {
         playRandomSound();
         playStartTime = millis();
       }
-#elif (TIME_SYNC_MODE == 2)
-      if (TIME_SYNC_MASTER) {
-        TimeSyncEspNow::broadcastPlayTrigger(SYNC_PLAY_FILE, 1000); // Trigger in 1000 ms
-      } else {
-        Serial.println("[Button] Slave single-press: Playing random bird sound...");
-        if (mp3 && mp3->isRunning()) {
-          mp3->stop();
-        }
-        if (wavGen && wavGen->isRunning()) {
-          wavGen->stop();
-        }
-        unmuteAmplifier();
-        delay(15);
-        playRandomSound();
-        playStartTime = millis();
-      }
 #else
       Serial.println("[Button] Single-press detected! Playing random bird sound...");
       if (mp3 && mp3->isRunning()) {
@@ -603,10 +585,6 @@ void setup() {
   if (!TimeSyncLoRa::init(TIME_SYNC_MASTER)) {
     Serial.println("[System] LoRa TimeSync Init Failed!");
   }
-#elif (TIME_SYNC_MODE == 2)
-  if (!TimeSyncEspNow::init(TIME_SYNC_MASTER)) {
-    Serial.println("[System] ESP-NOW TimeSync Init Failed!");
-  }
 #else
   Serial.println("[LoRa] SX1262 LoRa module disabled. D8/D9/D10 pins freed.");
 #endif
@@ -671,7 +649,7 @@ void setup() {
 
 unsigned long lastPlaybackTime = 0;
 
-#if (TIME_SYNC_MODE == 1 || TIME_SYNC_MODE == 2)
+#if (TIME_SYNC_MODE == 1)
 static uint32_t scheduledPlayTime = 0;
 static bool playScheduled = false;
 static char scheduledPlayFile[64] = {0};
@@ -794,28 +772,25 @@ void loop() {
 #if (TIME_SYNC_MODE == 1)
   TimeSyncLoRa::update();
 #if (NODE_ID == NODE_A)
-  // NODE_A: Broadcast potentiometer and button data 5 times per second (200 ms)
+  // NODE_A: Broadcast potentiometer and button data 5 times per second (200 ms + Jitter)
   static unsigned long lastNodeABroadcast = 0;
-  if (millis() - lastNodeABroadcast >= 200) {
+  static unsigned int nodeABroadcastInterval = 200;
+  if (millis() - lastNodeABroadcast >= nodeABroadcastInterval) {
     lastNodeABroadcast = millis();
+    // Jitter interval by +/- 30 ms to break periodic alignment collisions with slave sync requests
+    nodeABroadcastInterval = 200 + (int)(esp_random() % 61) - 30;
     TimeSyncLoRa::sendNodeAData((uint8_t)debouncedState);
   }
 #endif
-#elif (TIME_SYNC_MODE == 2)
-  TimeSyncEspNow::update();
 #endif
 
-#if (TIME_SYNC_MODE == 1 || TIME_SYNC_MODE == 2)
+#if (TIME_SYNC_MODE == 1)
   {
     char triggerFile[32] = {0};
     uint32_t triggerTime = 0;
     bool hasTrigger = false;
     
-    #if (TIME_SYNC_MODE == 1)
-      hasTrigger = TimeSyncLoRa::checkPlayTrigger(triggerFile, triggerTime);
-    #elif (TIME_SYNC_MODE == 2)
-      hasTrigger = TimeSyncEspNow::checkPlayTrigger(triggerFile, triggerTime);
-    #endif
+    hasTrigger = TimeSyncLoRa::checkPlayTrigger(triggerFile, triggerTime);
 
     if (hasTrigger) {
       strncpy(scheduledPlayFile, triggerFile, sizeof(scheduledPlayFile) - 1);
@@ -889,7 +864,7 @@ void loop() {
     setXiaoLedMode(LED_MODE_OFF);
   }
 
-#if (TIME_SYNC_MODE == 1 || TIME_SYNC_MODE == 2)
+#if (TIME_SYNC_MODE == 1)
   enterLightSleepIfNeeded();
 #endif
 }
