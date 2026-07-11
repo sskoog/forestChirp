@@ -237,7 +237,6 @@ void playTestTone() {
     }
     
     unmuteAmplifier();
-    delay(15);
     setWioLedMode(LED_MODE_ON);
     
     Serial.println("[Playback] Starting continuous sine wave generator...");
@@ -385,8 +384,6 @@ void handleButton() {
         if (wavGen && wavGen->isRunning()) {
           wavGen->stop();
         }
-        unmuteAmplifier();
-        delay(15);
         playRandomSound();
         playStartTime = millis();
       }
@@ -398,8 +395,6 @@ void handleButton() {
       if (wavGen && wavGen->isRunning()) {
         wavGen->stop();
       }
-      unmuteAmplifier();
-      delay(15);
       playRandomSound();
       playStartTime = millis();
 #endif
@@ -750,7 +745,7 @@ void loop() {
     if (!mp3->loop()) {
       Serial.printf("[Playback] Decoder finished. Appending %dms silence...\n", AUDIO_POST_GRACETIME_MS);
       
-      // Append another silent I2S stream of ca 100 ms
+      // Append silent I2S stream. Max ~46 ms or this write will block the CPU until DMA buffers are ready!
       out->WriteSilence(AUDIO_POST_GRACETIME_MS);
       
       // Pull the AMP MUTE signal low
@@ -761,14 +756,9 @@ void loop() {
       
       mp3->stop();
       setWioLedMode(LED_MODE_OFF);
-      float endTemp = readCPUTemperature();
-      Serial.print("[Playback] Finished playing. Duration: ");
-      Serial.print(millis() - playStartTime);
-      if (endTemp > -200.0f) {
-        Serial.printf(" ms | CPU Temp: %.0f C\n", endTemp);
-      } else {
-        Serial.println(" ms");
-      }
+      Serial.printf("[Playback] Finished playing. Duration: %d ms\n", 
+        millis() - playStartTime);
+
       
       lastPlaybackTime = millis();
     }
@@ -817,7 +807,6 @@ void loop() {
       }
       
       unmuteAmplifier();
-      delay(15);
       setWioLedMode(LED_MODE_ON); // Turn green LED ON
       
       Serial.printf("[Sync] Triggering play of: %s\n", scheduledPlayFile);
@@ -843,8 +832,9 @@ void loop() {
       } else {
           sprintf(tsyncStr, "%us", tsyncMs / 1000);
       }
-      Serial.printf("[System] %lu | Mode: %d | AMP: %s | Gain: %.3f | Bat: %.1f V | CPU: %.0f C | LORA: %s | TSYNC: %s\n",
+      Serial.printf("[System] %lu | TSYNC: %s | Mode: %d | AMP: %s | Gain: %.3f | Bat: %.1f V | CPU: %.0f C | LORA: %s\n",
                     TimeSyncLoRa::getMasterTime(),
+                    tsyncStr,
                     currentDspMode, 
                     !ampIsMuted ? "ON" : "OFF", 
                     getTargetVolume_log(), 

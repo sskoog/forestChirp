@@ -91,9 +91,11 @@ void playSound(const String& targetFile, uint8_t volume) {
   // 2. Stream silence at the stable, newly configured sample rate
   if (out) {
     Serial.printf("[Playback] Streaming %dms silence for DAC & AMP stabilization...\n", AUDIO_PRE_GRACETIME_MS);
-    out->WriteSilence(AUDIO_PRE_GRACETIME_MS);
+    // Max 50 ms can be witten to DMA buffers? Writing more will block until buffers are ready!?
+    out->WriteSilence(AUDIO_PRE_GRACETIME_MS / 2); 
     delay(AUDIO_PRE_GRACETIME_MS / 2);
     unmuteAmplifier();
+    out->WriteSilence(AUDIO_PRE_GRACETIME_MS / 2);
     delay(AUDIO_PRE_GRACETIME_MS / 2);
   }
 }

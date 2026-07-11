@@ -80,8 +80,8 @@
 #define I2S_BIT_DEPTH   16      // Default I2S bit depth (16, 24, or 32 bits)
 #define PLAY_INTERVAL   15000   // (ms) Sleep interval between playbacks (15 seconds in ms)
 #define OTA_TIMEOUT     900000  // (ms) OTA mode inactive timeout (15 minutes in ms)
-#define AUDIO_PRE_GRACETIME_MS   100    // (ms) Grace time for DAC to stabilize under active clocks
-#define AUDIO_POST_GRACETIME_MS  100   // (ms) Trailing silence period before muting & stopping playback
+#define AUDIO_PRE_GRACETIME_MS   40    // (ms) Grace time for DAC to stabilize under active clocks
+#define AUDIO_POST_GRACETIME_MS  40   // (ms) Trailing silence period before muting & stopping playback
 
 // Logarithmic Volume Bounds
 #define VOLUME_LOG_MIN         0.01f  // Minimum audible volume gain limit
