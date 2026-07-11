@@ -427,8 +427,8 @@ namespace TimeSyncLoRa {
         static uint32_t seqNum = 0;
 
         if (loraTxActive) {
-            // Print debug status showing BUSY_SKIPPED without touching SPI
-            Serial.printf("[LoRa] NODE_A send | Seq: %u | Pot1: %u | Pot2: %u | Button: %d | MasterTime: %u | Status: BUSY_SKIPPED\n",
+            // Print debug status showing BUSY --> BUSY_SKIPPED without touching SPI
+            Serial.printf("[LoRa] NODE_A send | Seq: %u | Pot1: %u | Pot2: %u | Button: %d | MasterTime: %u | Status: BUSY --> BUSY_SKIPPED\n",
                           seqNum++, 
                           readPot1_uint8(), 
                           readPot2_uint8(), 
@@ -449,8 +449,8 @@ namespace TimeSyncLoRa {
             }
             lastTxState = RADIOLIB_ERR_NONE; // Clear to prevent useless init attempts if board is missing
             
-            // Print debug status showing NO_BOARD
-            Serial.printf("[LoRa] NODE_A send | Seq: --- | Pot1: %u | Pot2: %u | Button: %d | MasterTime: %u | Status: NO_BOARD\n",
+            // Print debug status showing NO_BOARD --> NO_BOARD
+            Serial.printf("[LoRa] NODE_A send | Seq: --- | Pot1: %u | Pot2: %u | Button: %d | MasterTime: %u | Status: NO_BOARD --> NO_BOARD\n",
                           readPot1_uint8(), 
                           readPot2_uint8(), 
                           buttonState, 
@@ -485,14 +485,14 @@ namespace TimeSyncLoRa {
             lastTxState = RADIOLIB_ERR_TX_TIMEOUT;
         }
 
-        // Print debug status
-        Serial.printf("[LoRa] NODE_A send | Seq: %u | Pot1: %u | Pot2: %u | Button: %d | MasterTime: %u | Status: %s\n",
+        // Print debug status showing IDLE --> ASYNC_QUEUED or IDLE --> TX_FAILED
+        Serial.printf("[LoRa] NODE_A send | Seq: %u | Pot1: %u | Pot2: %u | Button: %d | MasterTime: %u | Status: IDLE --> %s\n",
                       packet.seq, 
                       packet.pot1, 
                       packet.pot2, 
                       buttonState, 
                       packet.timestamp,
-                      success ? "ASYNC_QUEUED" : "BUSY_SKIPPED"
+                      success ? "ASYNC_QUEUED" : "TX_FAILED"
                     );
     }
 
