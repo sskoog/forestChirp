@@ -94,10 +94,13 @@ namespace TimeSyncLoRa {
                 if (isMasterNode) {
                     radioModule.startReceive();
                 } else {
-                    radioModule.startReceiveDutyCycle(LORA_RX_MS, LORA_SLEEP_MS);
+                    radioModule.startReceiveDutyCycle(LORA_RX_MS * 1000, LORA_SLEEP_MS * 1000);
                 }
                 
                 restoreSpiMiso();
+                if (!isMasterNode) {
+                    Serial.printf("[LoRa] Slave sync request transmit complete (code: %d).\n", lastTxState);
+                }
             } else if (millis() - loraTxStartTime > LORA_TX_TIMEOUT_MS) {
                 // Timeout Guard: If transmission takes longer than timeout limit, force clear it
                 SpiLock lock;
@@ -110,10 +113,13 @@ namespace TimeSyncLoRa {
                 if (isMasterNode) {
                     radioModule.startReceive();
                 } else {
-                    radioModule.startReceiveDutyCycle(LORA_RX_MS, LORA_SLEEP_MS);
+                    radioModule.startReceiveDutyCycle(LORA_RX_MS * 1000, LORA_SLEEP_MS * 1000);
                 }
                 
                 restoreSpiMiso();
+                if (!isMasterNode) {
+                    Serial.println("[LoRa] Slave sync request transmit TIMEOUT! Guard triggered.");
+                }
             }
         }
     }
@@ -226,7 +232,7 @@ namespace TimeSyncLoRa {
         if (isMasterNode) {
             state = radioModule.startReceive();
         } else {
-            state = radioModule.startReceiveDutyCycle(LORA_RX_MS, LORA_SLEEP_MS);
+            state = radioModule.startReceiveDutyCycle(LORA_RX_MS * 1000, LORA_SLEEP_MS * 1000);
         }
         if (state != RADIOLIB_ERR_NONE) {
             Serial.printf("[LoRa] startReceive/DutyCycle failed, code: %d\n", state);
@@ -264,7 +270,14 @@ namespace TimeSyncLoRa {
                         response.t2 = millis();  // Record transmission start time
 
                         // Transmit response asynchronously (non-blocking)
-                        startNonBlockingTransmit((uint8_t*)&response, sizeof(SyncPacket));
+                        if (startNonBlockingTransmit((uint8_t*)&response, sizeof(SyncPacket))) {
+                            Serial.printf("[LoRa] Received Slave sync request | Seq: %u | t0: %u. Sent response.\n", packet.seq, packet.t0);
+                        }
+                    } else {
+                        // Re-enter receive mode if we didn't start a transmit response
+                        if (!loraTxActive) {
+                            radioModule.startReceive();
+                        }
                     }
                 } else {
                     // Reset to receive on read error
@@ -293,6 +306,7 @@ namespace TimeSyncLoRa {
                 // Send request packet asynchronously (non-blocking)
                 if (startNonBlockingTransmit((uint8_t*)&request, sizeof(SyncPacket))) {
                     lastRequestTime = now;
+                    Serial.printf("[LoRa] Slave sync request sent | Seq: %u | t0: %u | Status: IDLE --> ASYNC_QUEUED\n", request.seq, request.t0);
                 }
 
                 restoreSpiMiso();
@@ -325,6 +339,7 @@ namespace TimeSyncLoRa {
                             clockOffset = (int32_t)(0.8f * clockOffset + 0.2f * currentOffset);
                         }
                         lastSyncTime = t3;
+                        Serial.printf("[LoRa] Received Master sync response | Seq: %u | RTT: %d ms | Clock Offset: %d ms\n", packet.seq, rtt, clockOffset);
                     } 
                     else if (packet.type == PacketType::PLAY_TRIGGER) {
                         // Playback trigger received from master
@@ -358,7 +373,7 @@ namespace TimeSyncLoRa {
                 
                 if (!loraTxActive) {
                     // Re-enter receive mode (duty-cycled for slave)
-                    radioModule.startReceiveDutyCycle(LORA_RX_MS, LORA_SLEEP_MS);
+                    radioModule.startReceiveDutyCycle(LORA_RX_MS * 1000, LORA_SLEEP_MS * 1000);
                 }
 
                 restoreSpiMiso();
