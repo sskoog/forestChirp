@@ -34,11 +34,16 @@ volatile int targetPlaybackDelayMs = 0;
 
 // Node spatial configurations array for LoRa broadcasts
 TimeSyncLoRa::NodeConfig targetNodeConfigs[5] = {
-    {0, 0},         // Node A (Master)
-    {90, 500},      // Node B: 90 deg, +0.5 Hz (500 mH)
-    {180, -500},    // Node C: 180 deg, -0.5 Hz (-500 mH)
-    {270, 1000},    // Node D: 270 deg, +1.0 Hz (1000 mH)
-    {0, -1000}      // Node E: 0 deg, -1.0 Hz (-1000 mH)
+  {0, 0},         // Node A (Master)
+  {0, 0},         // Dummy
+  {0, 0},         // Dummy
+  {0, 0},         // Dummy
+  {0, 0}          // Dummy
+  //  {0, 0},         // Node A (Master)
+  //  {90, 500},      // Node B: 90 deg, +0.5 Hz (500 mH)
+  //  {180, -500},    // Node C: 180 deg, -0.5 Hz (-500 mH)
+  //  {270, 1000},    // Node D: 270 deg, +1.0 Hz (1000 mH)
+  //  {0, -1000}      // Node E: 0 deg, -1.0 Hz (-1000 mH)
 };
 
 extern volatile int16_t activeDqsDegrees;
@@ -217,25 +222,11 @@ FilteredAudioOutputI2S *out = nullptr;
 // Test Tone components
 AudioGeneratorWAV *wavGen = nullptr;
 EndlessSineSource *sineSource = nullptr;
-
-
-
-
-
-#include "soc/i2s_struct.h"
-#include "soc/i2s_reg.h"
-
-void printI2SRegisters() {
-    Serial.println("\n--- [I2S HARDWARE REGISTERS] ---");
-    Serial.printf("  I2S0 TX_CONF:     0x%08X\n", I2S0.tx_conf.val);
-    Serial.printf("  I2S0 TX_CONF1:    0x%08X\n", I2S0.tx_conf1.val);
-#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(4, 4, 0)
-    Serial.printf("  I2S0 TX_TDM_CTRL: 0x%08X\n", I2S0.tx_tdm_ctrl.val);
-#endif
-    Serial.println("--------------------------------\n");
-}
-
 uint32_t playStartTime = 0;
+
+
+
+
 
 void playTestTone() {
     if (mp3 && mp3->isRunning()) {
@@ -260,7 +251,6 @@ void playTestTone() {
     out->SetVolumeGain(1.0f); // Force unity gain
     wavGen->begin(sineSource, (AudioOutput*)out);
     delay(50);
-    printI2SRegisters();
 }
 
 // SX1262 LoRa module connections (only initialized in standard offline mode)

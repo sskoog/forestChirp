@@ -411,7 +411,8 @@ namespace TimeSyncLoRa {
                     else if (packet.type == PacketType::NODE_A_DATA) {
                         NodeADataPacket* dataPacket = (NodeADataPacket*)&packet;
                         
-                        // Scale volume from dataPacket->pot1 logarithmically
+                        // Temporarily disabled: pot1 controls DQS/Hilbert parameters, not volume gain.
+                        /*
                         float y = (float)dataPacket->pot1 / 255.0f;
                         float gain = 0.0f;
                         const float mute_threshold = 0.05f;
@@ -426,7 +427,8 @@ namespace TimeSyncLoRa {
                         if (out) {
                             out->SetVolumeGain(gain);
                         }
-                        Serial.printf("[LoRa] Received Master Pot1 volume update: %d (Gain: %.3f)\n", dataPacket->pot1, gain);
+                        */
+                        Serial.printf("[LoRa] Received Master Pot1 update (DQS/DFS routing active): %d\n", dataPacket->pot1);
                     }
                 } else {
                     Serial.printf("[LoRa] Slave readData failed, code: %d\n", state);

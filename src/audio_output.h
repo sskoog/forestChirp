@@ -8,7 +8,6 @@
 
 // External dependencies defined in main.cpp
 extern volatile int currentDspMode;
-void printI2SRegisters();
 
 extern volatile int16_t activeDqsDegrees;
 extern volatile int16_t activeDfsFreqMh;
@@ -121,8 +120,6 @@ public:
         
         #ifdef ESP32
         delay(2);
-        // Print registers to verify the standard clean 16-bit config
-        printI2SRegisters();
         #endif
         
         return true;
