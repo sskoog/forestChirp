@@ -31,6 +31,18 @@ volatile float targetVolume = VOLUME_DEFAULT;
 volatile bool ampIsMuted = true;
 volatile int audioPostGraceTimeMs = 40;
 
+// Node spatial configurations array for LoRa broadcasts
+TimeSyncLoRa::NodeConfig targetNodeConfigs[5] = {
+    {0, 0},         // Node A (Master)
+    {90, 500},      // Node B: 90 deg, +0.5 Hz (500 mH)
+    {180, -500},    // Node C: 180 deg, -0.5 Hz (-500 mH)
+    {270, 1000},    // Node D: 270 deg, +1.0 Hz (1000 mH)
+    {0, -1000}      // Node E: 0 deg, -1.0 Hz (-1000 mH)
+};
+
+extern volatile int16_t activeDqsDegrees;
+extern volatile int16_t activeDfsFreqMh;
+
 // Potentiometer connection flags (auto-detected at boot)
 bool pot1Connected = false;
 bool pot2Connected = false;
@@ -375,7 +387,7 @@ void handleButton() {
         if (!mp3Files.empty()) {
           int idx = random(0, mp3Files.size());
           String target = "/" + mp3Files[idx];
-          TimeSyncLoRa::broadcastPlayTrigger(target.c_str(), LORA_PLAYBACK_DELAY_MS);
+          TimeSyncLoRa::broadcastPlayTrigger(target.c_str(), LORA_PLAYBACK_DELAY_MS, targetNodeConfigs);
         } else {
           Serial.println("[Button] Master single-press: No MP3 files in LittleFS to broadcast!");
         }
@@ -727,6 +739,30 @@ void handleSerialCommands() {
         Serial.printf("[Serial] Post-Play Grace Time updated to: %d ms\n", audioPostGraceTimeMs);
       } else {
         Serial.println("[Serial] Error: Grace time must be between 0 and 2000 ms");
+      }
+    }
+    else if (cmd.startsWith("c")) {
+      int node_idx = 0;
+      int dqs = 0;
+      int dfs = 0;
+      if (sscanf(cmd.c_str(), "c %d %d %d", &node_idx, &dqs, &dfs) == 3) {
+        if (node_idx >= 0 && node_idx < 5) {
+          targetNodeConfigs[node_idx].dqs_degrees = (int16_t)dqs;
+          targetNodeConfigs[node_idx].dfs_freq_mH = (int16_t)dfs;
+          Serial.printf("[Serial] Node %d configuration updated: DQS=%d deg, DFS=%d mH\n", 
+                        node_idx, dqs, dfs);
+          // If we updated the local node configuration, apply it immediately
+          if (node_idx == NODE_ID) {
+            activeDqsDegrees = (int16_t)dqs;
+            activeDfsFreqMh = (int16_t)dfs;
+            Serial.printf("[Serial] Master local spatial config applied: DQS=%d deg, DFS=%d mH\n", 
+                          activeDqsDegrees, activeDfsFreqMh);
+          }
+        } else {
+          Serial.println("[Serial] Error: Node ID must be 0 to 4 (A to E)");
+        }
+      } else {
+        Serial.println("[Serial] Error: Invalid format. Use 'c <node_id> <dqs_degrees> <dfs_freq_mH>'");
       }
     }
   }

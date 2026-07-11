@@ -10,6 +10,9 @@
 
 volatile int loraSpiActiveCount = 0;
 
+volatile int16_t activeDqsDegrees = 0;
+volatile int16_t activeDfsFreqMh = 0;
+
 struct SpiLock {
     SpiLock() { loraSpiActiveCount++; }
     ~SpiLock() { loraSpiActiveCount--; }
@@ -392,6 +395,16 @@ namespace TimeSyncLoRa {
                         strncpy(pendingPlayFile, packet.filename, sizeof(pendingPlayFile) - 1);
                         pendingPlayMasterTime = packet.playTime;
                         hasPendingPlay = true;
+                        
+                        // Extract target spatial configuration for this Node
+                        int node_idx = NODE_ID;
+                        if (node_idx >= 0 && node_idx < 5) {
+                            activeDqsDegrees = packet.nodeConfigs[node_idx].dqs_degrees;
+                            activeDfsFreqMh = packet.nodeConfigs[node_idx].dfs_freq_mH;
+                            Serial.printf("[LoRa] Applied spatial config for Node ID %d: DQS=%d deg, DFS=%d mH\n", 
+                                          node_idx, activeDqsDegrees, activeDfsFreqMh);
+                        }
+                        
                         Serial.printf("[LoRa] Play trigger received: %s at master time: %u\n", 
                                       pendingPlayFile, pendingPlayMasterTime);
                     }
@@ -459,7 +472,7 @@ namespace TimeSyncLoRa {
         return millis() - lastSyncTime;
     }
 
-    void broadcastPlayTrigger(const char* filename, uint32_t delayMs) {
+    void broadcastPlayTrigger(const char* filename, uint32_t delayMs, const NodeConfig* nodeConfigs) {
         if (!isMasterNode) return;
 
         // Wait for any active sensor broadcast to finish
@@ -474,10 +487,27 @@ namespace TimeSyncLoRa {
         trigger.playTime = targetMasterTime + pot2_delay;
         strncpy(trigger.filename, filename, sizeof(trigger.filename) - 1);
 
+        // Copy the configurations into the trigger payload
+        if (nodeConfigs) {
+            memcpy(trigger.nodeConfigs, nodeConfigs, sizeof(trigger.nodeConfigs));
+        } else {
+            memset(trigger.nodeConfigs, 0, sizeof(trigger.nodeConfigs));
+        }
+
         // Broadcast to all nodes asynchronously
         startNonBlockingTransmit((uint8_t*)&trigger, sizeof(SyncPacket));
 
-        // Also schedule locally
+        // Also schedule locally (using local Master config)
+        if (nodeConfigs) {
+            activeDqsDegrees = nodeConfigs[NODE_ID].dqs_degrees;
+            activeDfsFreqMh = nodeConfigs[NODE_ID].dfs_freq_mH;
+            Serial.printf("[LoRa] Master applied local config: DQS=%d deg, DFS=%d mH\n", 
+                          activeDqsDegrees, activeDfsFreqMh);
+        } else {
+            activeDqsDegrees = 0;
+            activeDfsFreqMh = 0;
+        }
+
         strncpy(pendingPlayFile, filename, sizeof(pendingPlayFile) - 1);
         pendingPlayMasterTime = targetMasterTime;
         hasPendingPlay = true;

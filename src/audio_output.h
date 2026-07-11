@@ -10,6 +10,61 @@
 extern volatile int currentDspMode;
 void printI2SRegisters();
 
+extern volatile int16_t activeDqsDegrees;
+extern volatile int16_t activeDfsFreqMh;
+
+class SpatialAllpassSplitter {
+private:
+    const float a0 = 0.161758f;
+    const float a1 = 0.733029f;
+    const float a2 = 0.945349f;
+    const float b0 = 0.479401f;
+    const float b1 = 0.876218f;
+    const float b2 = 0.985953f;
+
+    float xA0 = 0, yA0 = 0, xA1 = 0, yA1 = 0, xA2 = 0, yA2 = 0;
+    float xB0 = 0, yB0 = 0, xB1 = 0, yB1 = 0, xB2 = 0, yB2 = 0;
+
+    float phi = 0.0f;
+
+    inline float allpass(float x, float pole, float& x_z1, float& y_z1) {
+        float y = pole * (x + y_z1) - x_z1;
+        x_z1 = x;
+        y_z1 = y;
+        return y;
+    }
+
+public:
+    SpatialAllpassSplitter() {
+        phi = 0.0f;
+    }
+
+    float process(float monoInput, int sampleRate) {
+        float outA0 = allpass(monoInput, a0, xA0, yA0);
+        float outA1 = allpass(outA0, a1, xA1, yA1);
+        float outReal = allpass(outA1, a2, xA2, yA2);
+
+        float outB0 = allpass(monoInput, b0, xB0, yB0);
+        float outB1 = allpass(outB0, b1, xB1, yB1);
+        float outImag = allpass(outB1, b2, xB2, yB2);
+
+        int16_t freq_mH = activeDfsFreqMh;
+        if (freq_mH != 0 && sampleRate > 0) {
+            float phaseIncrement = (2.0f * PI * (float)freq_mH) / (1000.0f * (float)sampleRate);
+            phi += phaseIncrement;
+            if (phi > 2.0f * PI) phi -= 2.0f * PI;
+            else if (phi < 0.0f) phi += 2.0f * PI;
+        } else {
+            phi = 0.0f;
+        }
+
+        float theta = (float)activeDqsDegrees * PI / 180.0f;
+        float totalPhase = phi + theta;
+
+        return outReal * cosf(totalPhase) - outImag * sinf(totalPhase);
+    }
+};
+
 class FilteredAudioOutputI2S : public AudioOutputI2S {
 public:
     FilteredAudioOutputI2S() : AudioOutputI2S(0, EXTERNAL_I2S, 16, APLL_ENABLE) {
@@ -147,13 +202,18 @@ public:
 
     virtual bool ConsumeSample(int16_t sample[2]) override {
         int bits = I2S_BIT_DEPTH;
-        // Apply 1st-order high-pass filter (processFirstOrderHP) and gain
+        // Apply 1st-order high-pass filter (processFirstOrderHP)
         float hp_val = processFirstOrderHP( (float)sample[0] );
-        int16_t val = applyGain_float(hp_val);
+        
+        // Apply IIR Hilbert phase rotation and frequency shifting
+        float processed = spatialSplitter.process(hp_val, currentSampleRate);
+        
+        int16_t val = applyGain_float(processed);
         return writeI2SSample(val, val, bits);
     }
     
 private:
+    SpatialAllpassSplitter spatialSplitter;
     int currentSampleRate;
     float alpha_200hz = 0.0f;
     float volumeGain = VOLUME_DEFAULT;

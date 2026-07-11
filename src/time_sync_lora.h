@@ -15,6 +15,12 @@ namespace TimeSyncLoRa {
         NODE_A_DATA = 0x04
     };
 
+    // Node Configuration parameters for spatial rendering
+    struct __attribute__((packed)) NodeConfig {
+        int16_t dqs_degrees;  // DQS rotation (0 - 360)
+        int16_t dfs_freq_mH;   // DFS frequency shift in mH (+/-)
+    };
+
     // Protocol packet payload struct
     struct __attribute__((packed)) SyncPacket {
         PacketType type;
@@ -24,6 +30,7 @@ namespace TimeSyncLoRa {
         uint32_t t2;        // Master Tx Reply Time
         uint32_t playTime;  // Master Playback Execution Time (for triggers)
         char filename[32];  // MP3 filename to play
+        NodeConfig nodeConfigs[5]; // Spatial configurations for nodes A to E
     };
 
     // Node A Custom Data Packet struct
@@ -48,7 +55,7 @@ namespace TimeSyncLoRa {
     uint32_t getTimeSinceLastSyncMs();
  
     // Playback Coordination and Data Broadcast
-    void broadcastPlayTrigger(const char* filename, uint32_t delayMs);
+    void broadcastPlayTrigger(const char* filename, uint32_t delayMs, const NodeConfig* nodeConfigs);
     bool checkPlayTrigger(char* filenameOut, uint32_t& triggerTimeOut);
     void sendNodeAData(uint8_t buttonState);
 
