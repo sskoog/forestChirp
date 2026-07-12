@@ -44,8 +44,10 @@
 #define TIME_SYNC_MASTER (NODE_ID == NODE_A)
 
 // Battery SOC Thresholds for 3S Li-ion Pack (open-circuit voltage)
+#define BATTERY_MAX_VOLTAGE 12.75f      // == 100% SOC (4.25V per cell)
 #define BATTERY_HIGH_SOC_VOLTAGE 11.70f // >= 70% SOC (3.90V per cell)
 #define BATTERY_LOW_SOC_VOLTAGE  11.10f // < 25% SOC (3.70V per cell)
+#define BATTERY_MIN_VOLTAGE 10.50f      // == 0% SOC (3.50V per cell)
 
 // Onboard file to play during synchronized triggers (placed in LittleFS /data)
 #define SYNC_PLAY_FILE "/forest_sound.mp3"

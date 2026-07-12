@@ -189,14 +189,15 @@ void handleAudioState() {
         lastPlaybackTime = millis();
         
         if ( wasInitSound ) {
-          float voltage = readVbat();
+          float voltage = getVbat();
+          const char* level = getBatteryChargeLevel();
           String batFile = "/battery_medium.mp3";
-          if (voltage >= BATTERY_HIGH_SOC_VOLTAGE) {
+          if (strcmp(level, "HIGH") == 0) {
             batFile = "/battery_high.mp3";
-          } else if (voltage < BATTERY_LOW_SOC_VOLTAGE) {
+          } else if (strcmp(level, "LOW") == 0) {
             batFile = "/battery_low.mp3";
           }
-          Serial.printf("[System] Battery voltage after init: %.3f V. Playing: %s\n", voltage, batFile.c_str());
+          Serial.printf("[System] Battery voltage after init: %.3f V (%s). Playing: %s\n", voltage, level, batFile.c_str());
           playSound(batFile);
           playStartTime = millis();
         }

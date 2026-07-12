@@ -23,6 +23,7 @@ extern TimeSyncLoRa::NodeConfig targetNodeConfigs[5];
 extern bool pot1Connected;
 extern bool pot2Connected;
 
+// Define ring buffers (digital filter backbones) for all three ADC measurements.
 AdcRingBuffer pot1Buffer;
 AdcRingBuffer pot2Buffer;
 AdcRingBuffer vbatBuffer;
@@ -104,24 +105,35 @@ float getPotVolume() {
   return constrain(y_out, VOLUME_LOG_MIN, VOLUME_LOG_MAX);
 }
 
-float readVbat() {
-  const char* socRegion = "UNKNOWN";
+float getVbat() {
+  // Calculate battery voltage and return as float in Volts.
+  // Get the average of the raw ADC values from ring buffer
   float avgRaw = vbatBuffer.getAverage();
-  
   // Convert average raw ADC to pin voltage in Volts (calibrated ratio: 0.84876 mV/LSB)
   float pinVoltage = (avgRaw * 0.84876f) / 1000.0f;
   float voltage = pinVoltage * 5.663030f + 0.402918f; // Calibrated regression fit
-  
-  if (voltage >= BATTERY_HIGH_SOC_VOLTAGE) {
-    socRegion = "HIGH";
-  } else if (voltage >= BATTERY_LOW_SOC_VOLTAGE) {
-    socRegion = "MEDIUM";
-  } else {
-    socRegion = "LOW";
-  }
-  // Print out value?
-  // Serial.printf("[Battery] %.3f V | SOC: %s\n", voltage, socRegion);
   return voltage;
+}
+
+
+const char* getBatteryChargeLevel() {
+  // Return a string representing the battery charge level.
+  // This is a rough estimation assuming we are reading the open-circuit voltage of the batteries,
+  //   which is fair enough as long as the battery load is small.
+  const char* socRegion = "ERROR";
+  float vbat = getVbat();
+  if (vbat > BATTERY_MAX_VOLTAGE) {
+    socRegion = "ERROR";
+  } else if (vbat >= BATTERY_HIGH_SOC_VOLTAGE) {
+    socRegion = "HIGH";
+  } else if (vbat >= BATTERY_LOW_SOC_VOLTAGE) {
+    socRegion = "MEDIUM";
+  } else if (vbat >= BATTERY_MIN_VOLTAGE) {
+    socRegion = "LOW";
+  } else {
+    socRegion = "ERROR";
+  }
+  return socRegion;
 }
 
 float readCPUTemperature() {

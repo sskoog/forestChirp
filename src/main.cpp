@@ -818,7 +818,7 @@ void printStatusSerial() {
     lastDebugPrintSecond = currentMasterSecond;
     
     float cpuTemperature = readCPUTemperature();
-    float batVoltage = readVbat();
+    float batVoltage = getVbat();
     bool loraStatus = (TimeSyncLoRa::radioMode != 0) && TimeSyncLoRa::checkHardwareConnection();
 
     uint32_t tsyncMs = TimeSyncLoRa::getTimeSinceLastSyncMs();

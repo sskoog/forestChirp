@@ -16,7 +16,8 @@ uint8_t readPot1_uint8();
 uint8_t readPot2_uint8();
 float getPotFrequency();
 float getPotVolume();
-float readVbat();
+float getVbat();
+const char* getBatteryChargeLevel();
 float readCPUTemperature();
 
 // Update ADC readings (called by hardware task)
