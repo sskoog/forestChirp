@@ -789,6 +789,7 @@ void printStatusSerial() {
   unsigned long currentMasterSecond = TimeSyncLoRa::getMasterTime() / 1000;
   
   if (currentMasterSecond != lastDebugPrintSecond) {
+    // Only make printout if time is mature enough for it (e.g. once per second)
     lastDebugPrintSecond = currentMasterSecond;
     
     float cpuTemperature = readCPUTemperature();
@@ -806,47 +807,44 @@ void printStatusSerial() {
         sprintf(syncStr, "%05u", tsyncMs / 10);
     }
 
-    char serialString[256];
-    int len = 0;
-
     // 1. Header with Node letter
-    len += snprintf(serialString + len, sizeof(serialString) - len, 
-                    "[Node %c] ", 'A' + NODE_ID);
+    Serial.printf("[Node %c] | ", 
+                  'A' + NODE_ID
+                );
     
     // 2. Up-time, Master-time, and Sync-time (using %5s for the sync time to handle both "never" and 5-digit padded number)
-    len += snprintf(serialString + len, sizeof(serialString) - len, 
-                    "Time[UP,LORA,SYNC] %07u %07u %5s | ",
+    Serial.printf("Time: %07u %07u %5s | ",
                     millis() / 10,
                     TimeSyncLoRa::getMasterTime() / 10,
                     syncStr);
 
     // 3. Audio status (DSP Mode, Volume, Mute state)
-    len += snprintf(serialString + len, sizeof(serialString) - len, 
-                    "Audio: %d,%0.2f, %s | ",
+    Serial.printf("Audio: %d %0.2f %s | ",
                     currentDspMode,
                     getTargetVolume_log(),
                     !ampIsMuted ? " ON" : "OFF");
 
-    // 4. Node-specific tail data
+    // 4. Battery voltage and CPU temperature
+    Serial.printf("Bat: %.1f V | CPU: %.0f C | ",
+                      batVoltage,
+                      cpuTemperature);
+
+    // 5. Node-specific tail data
     if (NODE_ID != NODE_A) {
       // Slave specific outputs
-      len += snprintf(serialString + len, sizeof(serialString) - len, 
-                      "Bat: %.1f V | CPU: %.0f C | LORA: %s\n",
-                      batVoltage,
-                      cpuTemperature,
-                      loraStatus ? " OK" : "NOK");
+      Serial.printf("LORA: %s | ",
+                      loraStatus ? " OK" : "NOK"
+                    );
     } else {
       // Master specific outputs
-      len += snprintf(serialString + len, sizeof(serialString) - len, 
-                      "POT1: %.3f | POT2: %.3f | Button: %d | CPU: %.0f C | Bat: %.1f V\n",
-                      readPot2_scaled(), // Pot 1
-                      readPot1_scaled(), // Pot 2
-                      debouncedState,
-                      cpuTemperature,
-                      batVoltage);
+      Serial.printf("POT[1,2]: %3d %3d | Btn: %d | ",
+                      readPot2_uint8(), // Pot 1
+                      readPot1_uint8(), // Pot 2
+                      debouncedState
+                    );
     }
-
-    Serial.print(serialString);
+    // End long string with newline
+    Serial.printf("\n");
   }
 }
 
