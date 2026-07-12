@@ -502,6 +502,8 @@ void enterLightSleepIfNeeded() {
   }
 }
 
+void printWelcomeMessage();
+
 void handleSerialCommands() {
   if (Serial.available()) {
     String cmd = Serial.readStringUntil('\n');
@@ -565,7 +567,36 @@ void handleSerialCommands() {
         Serial.println("\n[Serial] Error: Invalid format. Use 'c <node_id> <dqs_degrees> <dfs_freq_mHz>'\n");
       }
     }
+    else if (cmd == "h" || cmd == "?" || cmd == "help") {
+      printWelcomeMessage();
+    }
   }
+}
+
+
+void printWelcomeMessage() {
+  Serial.println("\n=========================================");
+  Serial.printf("forestChirp Node %c - Diagnostic Dashboard\n", 'A' + NODE_ID);
+  Serial.println("=========================================");
+  Serial.printf("DSP Mode:             %d\n", currentDspMode);
+  Serial.printf("Volume (Log / Pct):   %.2f (%d%%)\n", getTargetVolume_log(), getTargetVolume_pct());
+  Serial.printf("Amplifier Muted:      %s\n", ampIsMuted ? "Yes" : "No");
+  Serial.printf("Battery Voltage:      %.2f V\n", getVbat());
+  Serial.printf("CPU Temperature:      %.1f C\n", readCPUTemperature());
+  Serial.printf("Pots Connected:       Pot1: %s, Pot2: %s\n", pot1Connected ? "YES" : "NO", pot2Connected ? "YES" : "NO");
+  Serial.printf("LoRa Radio Mode:      %d (%s)\n", TimeSyncLoRa::radioMode, TimeSyncLoRa::radioMode == 0 ? "OFF" : "ON");
+  Serial.printf("Sync Age:             %.2f s\n", (float)TimeSyncLoRa::getTimeSinceLastSyncMs() / 1000.0f);
+  Serial.printf("Total Sound Files:    %d\n", (int)mp3Files.size());
+  Serial.println("=========================================\n");
+}
+
+void checkSerialConnectionState() {
+  static bool lastSerialConnected = false;
+  bool currentSerialConnected = (bool)Serial;
+  if (currentSerialConnected && !lastSerialConnected) {
+    printWelcomeMessage();
+  }
+  lastSerialConnected = currentSerialConnected;
 }
 
 
@@ -653,6 +684,7 @@ void printStatusSerial() {
 
 void loop() {
   // MAIN LOOP
+  checkSerialConnectionState();
   handleSerialCommands();
   if (otaModeActive) {
     handleOTAServer();
