@@ -122,4 +122,7 @@ def main(src_paths, out_path):
     print("wrote", out_path, "%.2f s" % (len(buf) / SR))
 
 if __name__ == "__main__":
-    main([sys.argv[1], sys.argv[2]], sys.argv[3])
+    # usage: render.py OUT.wav SRC1.wav [SRC2.wav ...]
+    # one source  -> whole melody sung by that sample
+    # many sources-> samples alternate note to note
+    main(sys.argv[2:], sys.argv[1])
