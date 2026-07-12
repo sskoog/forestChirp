@@ -39,6 +39,13 @@
 #define LORA_TX_TIMEOUT_MS    300     // Timeout guard in ms to detect missed DIO1 transitions
 #define LORA_TX_BLOCK_MAX_MS  250     // Maximum blocking wait time for critical broadcasts (must be > ToA of ~129ms)
 
+// LoRa State Machine & Preamble Tuning
+#define LORA_STANDBY_TIMEOUT_MS       60000  // Slaves return to IDLE after 60 seconds of inactivity
+#define LORA_IDLE_SLEEP_MS            500    // Duty cycle sleep in IDLE state (ms)
+#define LORA_IDLE_RX_MS               20     // Duty cycle RX listen in IDLE state (ms)
+#define LORA_PREAMBLE_STANDBY_SYMBOLS 32      // 32 symbols preamble for TCXO startup margin and reliability
+#define LORA_PREAMBLE_WARMUP_SYMBOLS  508    // Long preamble to wake nodes from IDLE (covers 500ms sleep)
+
 
 // Node Role for Synchronization (derived automatically from NODE_ID)
 #define TIME_SYNC_MASTER (NODE_ID == NODE_A)
@@ -94,7 +101,7 @@ extern volatile int audioPostGraceTimeMs;
 // Logarithmic Volume Bounds
 #define VOLUME_LOG_MIN         0.01f  // Minimum audible volume gain limit
 #define VOLUME_LOG_MAX         1.0f   // Maximum output volume gain limit
-#define VOLUME_DEFAULT         0.05f   // Default output volume gain 
+#define VOLUME_DEFAULT         0.01f   // Default output volume gain (low for testing)
 
 // Button Debounce & Timing Configs
 #define BUTTON_DEBOUNCE_MS     100   // Debounce filter time in ms

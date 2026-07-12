@@ -12,8 +12,20 @@ namespace TimeSyncLoRa {
         SYNC_REQUEST = 0x01,
         SYNC_RESPONSE = 0x02,
         PLAY_TRIGGER = 0x03,
-        NODE_A_DATA = 0x04
+        NODE_A_DATA = 0x04,
+        WARM_UP = 0x05
     };
+
+    // Power-saving state machine states
+    enum class SystemState : uint8_t {
+        IDLE = 1,      // Low-power duty cycle RX (sleep 500ms / listen 20ms)
+        STANDBY = 2,   // Active low-latency continuous RX, active NTP sync requests
+        PLAY = 3       // Audio playback ongoing (NTP requests paused to avoid I2S jitter)
+    };
+
+    extern volatile SystemState systemState;
+    void setSystemState(SystemState state);
+    const char* systemStateToString(SystemState state);
 
     // Node Configuration parameters for spatial rendering
     struct __attribute__((packed)) NodeConfig {
@@ -21,7 +33,6 @@ namespace TimeSyncLoRa {
         int16_t dfs_freq_mHz;   // DFS frequency shift in milli-Hertz (0 - 2000)
     };
 
-    // Protocol packet payload struct
     struct __attribute__((packed)) SyncPacket {
         PacketType type;
         uint32_t seq;
@@ -30,6 +41,7 @@ namespace TimeSyncLoRa {
         uint32_t t2;        // Master Tx Reply Time
         uint32_t playTime;  // Master Playback Execution Time (for triggers)
         char filename[32];  // MP3 filename to play
+        float volume;       // Target playback volume gain
         NodeConfig nodeConfigs[5]; // Spatial configurations for nodes A to E
     };
 

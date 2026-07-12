@@ -585,6 +585,7 @@ void printWelcomeMessage() {
   Serial.printf("CPU Temperature:      %.1f C\n", readCPUTemperature());
   Serial.printf("Pots Connected:       Pot1: %s, Pot2: %s\n", pot1Connected ? "YES" : "NO", pot2Connected ? "YES" : "NO");
   Serial.printf("LoRa Radio Mode:      %d (%s)\n", TimeSyncLoRa::radioMode, TimeSyncLoRa::radioMode == 0 ? "OFF" : "ON");
+  Serial.printf("System State:         %s\n", TimeSyncLoRa::systemStateToString(TimeSyncLoRa::systemState));
   Serial.printf("Sync Age:             %.2f s\n", (float)TimeSyncLoRa::getTimeSinceLastSyncMs() / 1000.0f);
   Serial.printf("Total Sound Files:    %d\n", (int)mp3Files.size());
   Serial.println("=========================================\n");
@@ -634,9 +635,10 @@ void printStatusSerial() {
                   syncStr
                   );
 
-    // 3. LoRa radio status
-    Serial.printf("LoRa: %s | ", 
-                  TimeSyncLoRa::radioMode == 0 ? "OFF" : "ON"
+    // 3. LoRa radio status and system state
+    Serial.printf("LoRa: %s (%s) | ", 
+                  TimeSyncLoRa::radioMode == 0 ? "OFF" : "ON",
+                  TimeSyncLoRa::systemStateToString(TimeSyncLoRa::systemState)
                   );
 
     // 4. Audio status (DSP Mode, Volume, Mute state)
@@ -713,6 +715,20 @@ void loop() {
 
   // Poll non-blocking audio playback state machine transitions
   handleAudioState();
+
+  // Update SystemState based on audio activity
+  if (TimeSyncLoRa::radioMode > 0) {
+    bool isAudioActive = (mp3 && mp3->isRunning()) || (wavGen && wavGen->isRunning());
+    if (isAudioActive) {
+      if (TimeSyncLoRa::systemState != TimeSyncLoRa::SystemState::PLAY) {
+        TimeSyncLoRa::setSystemState(TimeSyncLoRa::SystemState::PLAY);
+      }
+    } else {
+      if (TimeSyncLoRa::systemState == TimeSyncLoRa::SystemState::PLAY) {
+        TimeSyncLoRa::setSystemState(TimeSyncLoRa::SystemState::STANDBY);
+      }
+    }
+  }
 
   if (TimeSyncLoRa::radioMode != 0) {
     TimeSyncLoRa::update();

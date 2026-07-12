@@ -17,7 +17,7 @@ uint32_t playStartTime = 0;
 volatile float toneFrequency = 444.0f;
 volatile float targetVolume = VOLUME_DEFAULT;
 volatile int audioPostGraceTimeMs = 40;
-volatile int targetPlaybackDelayMs = 0;
+volatile int targetPlaybackDelayMs = 350;
 volatile bool ampIsMuted = true;
 
 // Getter and Setter functions for volume management
