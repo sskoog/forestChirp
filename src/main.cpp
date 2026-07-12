@@ -671,7 +671,7 @@ void setup() {
   checkOtaAndResetTriggers();
   
   // Populate initial readings to fill the ring buffers immediately
-  for (int i = 0; i < 11; i++) {
+  for (int i = 0; i < 21; i++) {
     if (TimeSyncLoRa::radioMode == 0 || NODE_ID == NODE_A) {
       if (pot1Connected) {
         analogSetPinAttenuation(POT1_PIN, ADC_11db);
