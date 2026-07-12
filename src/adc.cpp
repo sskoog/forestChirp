@@ -28,81 +28,96 @@ AdcRingBuffer pot1Buffer;
 AdcRingBuffer pot2Buffer;
 AdcRingBuffer vbatBuffer;
 
-int readPot1_raw() {
+int getPot1_raw() {
   // Return pot1 raw ADC value (average of last 11 samples)
   // 12 bit resolution: Range 0 - 4095.
   return pot1Buffer.getAverage();
 }
-float readPot1_scaled() {
+float getPot1_scaled() {
   // Return pot1 as float in range 0 .. 1
-  return pot1Buffer.getAverage() / 4095.0f;
+  return constrain( pot1Buffer.getAverage() / 4095.0f, 0.0f, 1.0f);
 }
-uint16_t readPot1_uint16() {
+float getPot1_log() {
+  // Return pot1 as float in range 0 .. 1, logarithmic scale
+  return log10( getPot1_scaled() );
+}
+uint16_t getPot1_uint16() {
   // Return pot1 as uint16_t in range 0 .. 65535
   return pot1Buffer.getAverage() * 16;
 }
-uint8_t readPot1_uint8() {
+uint8_t getPot1_uint8() {
   // Return pot1 as uint8_t in range 0 .. 255
   // Scale from 14 bits to 8 bits
   return (uint8_t)constrain(pot1Buffer.getAverage() / 16, 0, 255);
 }
 
-int readPot2_raw() {
+uint8_t getPot1_mode() {
+  // Return a 'mode' 1..4 based on Pot1 position, 
+    float pot1 = getPot1_scaled();
+    const int N_MODES = 4;
+    int mode = (int)(pot1 * N_MODES) + 1;
+    if (mode < 1) mode = 1;
+    if (mode > N_MODES) mode = N_MODES;
+    return mode;
+}
+uint8_t getPot2_mode() {
+  // Return a 'mode' 1..5 based on Pot2 position, 
+    float pot2 = getPot2_scaled();
+    const int N_MODES = 4;
+    int mode = (int)(pot2 * N_MODES) + 1;
+    if (mode < 1) mode = 1;
+    if (mode > N_MODES) mode = N_MODES;
+    return mode;
+}
+
+int getPot2_raw() {
   // Return pot2 raw ADC value (average of last 11 samples)
   return pot2Buffer.getAverage();
 }
-float readPot2_scaled() {
-  // Return pot2 as float in range 0 .. 1
-  return readPot2_raw() / 4095.0f;
-}
-float getPot1_scaled() {
-  return readPot1_scaled();
-}
 float getPot2_scaled() {
-  return readPot2_scaled();
+  // Return pot2 as float in range 0 .. 1
+  return constrain( pot2Buffer.getAverage() / 4095.0f, 0.0f, 1.0f) ;
 }
-uint16_t readPot2_uint16() {
+float getPot2_log() {
+  // Return pot2 as float in range 0 .. 1, logarithmic scale
+  return log10( getPot2_scaled() );
+}
+uint16_t getPot2_uint16() {
   // Return pot2 as uint16_t in range 0 .. 65535
   return pot2Buffer.getAverage() * 16;
 }
-uint8_t readPot2_uint8() {
+uint8_t getPot2_uint8() {
   // Return pot2 as uint8_t in range 0 .. 255
   // Scale from 14 bits to 8 bits
   return (uint8_t)constrain(pot2Buffer.getAverage() / 16, 0, 255);
 }
 
-float getPotFrequency() {
-  // Get FIR-filtered pot1 raw value (0-4095)
-  float raw = readPot1_raw();
-  // Scale to float, range 0..1
-  float x = raw / 4095.0f;
-  // Scale 0..1 to target frequency range
+float getPot1_frequency() {
+  // Return frequency from pot 1, in the range 30 Hz to 10 kHz, logarithmic scale.
+  // Useful for sine generator or filter calibration purposes
+  float pot1 = getPot1_log();
+  // Map 0..1 to target frequency range
   float f_min = 30.0f;
   float f_max = 10000.0f;
-  return x * (f_max - f_min) + f_min;
+  return pot1 * (f_max - f_min) + f_min;
 }
 
-float getPotVolume() {
+float getPot1_volume() {
   // Read and constrain raw pot value (0-4095) for POT1 (wiper on D0)
-  float raw = constrain((float)readPot1_raw(), 0.0f, 4095.0f);
-  
-  // Scale to 0-1 range
-  float y = raw / 4095.0f;
-  
+  float pot1 = getPot1_log();
   // 5% deadband at the bottom of the pot rotation for mute
   const float mute_threshold = 0.05f;
-  if (y < mute_threshold) {
+  if (pot1 < mute_threshold) {
       return 0.0f;
   }
   
   // Map the remaining 95% of pot rotation [0.05, 1.0] to [0.0, 1.0] for the active log scale
-  float z = (y - mute_threshold) / (1.0f - mute_threshold);
+  float z = (pot1 - mute_threshold) / (1.0f - mute_threshold);
   z = constrain(z, 0.0f, 1.0f);
-  
+
   // Logarithmic volume scaling from VOLUME_LOG_MIN to VOLUME_LOG_MAX
-  float y_out = VOLUME_LOG_MIN * powf(VOLUME_LOG_MAX / VOLUME_LOG_MIN, z);
-  
-  return constrain(y_out, VOLUME_LOG_MIN, VOLUME_LOG_MAX);
+  float vol = VOLUME_LOG_MIN * powf(VOLUME_LOG_MAX / VOLUME_LOG_MIN, z);
+  return constrain(vol, VOLUME_LOG_MIN, VOLUME_LOG_MAX);
 }
 
 float getVbat() {
@@ -114,7 +129,6 @@ float getVbat() {
   float voltage = pinVoltage * 5.663030f + 0.402918f; // Calibrated regression fit
   return voltage;
 }
-
 
 const char* getBatteryChargeLevel() {
   // Return a string representing the battery charge level.
@@ -146,7 +160,9 @@ float readCPUTemperature() {
 }
 
 void updateAdcReadings() {
-    if (TimeSyncLoRa::radioMode == 0 || NODE_ID == NODE_A) {
+  // Main task to read and process ADC measurements  
+  // Run this as a periodic task or in tightly controlled main loop at 10-100 Hz.
+  if (TimeSyncLoRa::radioMode == 0 || NODE_ID == NODE_A) {
     // Potentiometer inputs are unshared, safe to read anytime
     if (pot1Connected) {
       analogSetPinAttenuation(POT1_PIN, ADC_11db);
@@ -156,55 +172,97 @@ void updateAdcReadings() {
       analogSetPinAttenuation(POT2_PIN, ADC_11db);
       pot2Buffer.push(analogRead(POT2_PIN));
     }
-    }
-    
-    if (!ampIsMuted) {
-      analogSetPinAttenuation(BATTERY_ADC_PIN, ADC_11db);
-      vbatBuffer.push(analogRead(BATTERY_ADC_PIN));
-    }
-    
-    // 2. Call getPotFrequency() and getPotVolume() to update smoothed variables
-    if (TimeSyncLoRa::radioMode == 0 || NODE_ID == NODE_A) {
+  }
+  
+  if (!ampIsMuted) {
+    // Read battery voltage only when AMP is enabled, 
+    //  since the enable pin is shared with the V+ voltage divider in the amp.
+    analogSetPinAttenuation(BATTERY_ADC_PIN, ADC_11db);
+    vbatBuffer.push(analogRead(BATTERY_ADC_PIN));
+  }
+  
+}
+
+
+
+void detect_potentiometers() {
+  // 1. Configure D6 (EXT_LED_PIN) and D7 (EXT_BUTTON_PIN) as outputs and drive them LOW
+  // to act as grounds for button/LED if D0/D1 are used as virtual grounds.
+  pinMode(EXT_LED_PIN, OUTPUT);
+  digitalWrite(EXT_LED_PIN, LOW);
+  pinMode(EXT_BUTTON_PIN, OUTPUT);
+  digitalWrite(EXT_BUTTON_PIN, LOW);
+  
+  // 2. Configure POT1_PIN (D0) and POT2_PIN (D1) as inputs with no pull-up
+  pinMode(POT1_PIN, INPUT);
+  pinMode(POT2_PIN, INPUT);
+  delay(10); // Settle voltages
+  
+  // Read first pass (no pull-up)
+  int r1_pot1 = analogRead(POT1_PIN);
+  int r1_pot2 = analogRead(POT2_PIN);
+  
+  // 3. Enable internal pull-ups
+  pinMode(POT1_PIN, INPUT_PULLUP);
+  pinMode(POT2_PIN, INPUT_PULLUP);
+  delay(2); // Wait for value to stabilize
+  
+  // Read second pass (with pull-up)
+  int r2_pot1 = analogRead(POT1_PIN);
+  int r2_pot2 = analogRead(POT2_PIN);
+  
+  // 4. Determine connection status for POT1 (D0)
+  // Pot is connected if it is not grounded (both readings < 500) and not floating (r1 < 300 && r2 > 3800)
+  if (r1_pot1 < 500 && r2_pot1 < 500) {
+    pot1Connected = false;
+  } else if (r1_pot1 < 300 && r2_pot1 > 3800) {
+    pot1Connected = false;
+  } else {
+    pot1Connected = true;
+  }
+  
+  // 5. Determine connection status for POT2 (D1)
+  if (r1_pot2 < 500 && r2_pot2 < 500) {
+    pot2Connected = false;
+  } else if (r1_pot2 < 300 && r2_pot2 > 3800) {
+    pot2Connected = false;
+  } else {
+    pot2Connected = true;
+  }
+  
+  Serial.printf("[Detect] POT1 (D0): R1=%d, R2=%d -> %s\n", r1_pot1, r2_pot1, pot1Connected ? "CONNECTED" : "NOT DETECTED");
+  Serial.printf("[Detect] POT2 (D1): R1=%d, R2=%d -> %s\n", r1_pot2, r2_pot2, pot2Connected ? "CONNECTED" : "NOT DETECTED");
+  
+  // 6. Finalize pin modes and hold state for low-power sleep
+  if (TimeSyncLoRa::radioMode != 0) {
+    // In LoRa sync mode, D0 and D1 are reserved for LoRa DIO1 and BUSY.
+    // We must configure them as inputs to let the SX1262 drive them.
+    pinMode(POT1_PIN, INPUT);
+    gpio_hold_dis((gpio_num_t)POT1_PIN);
+    pinMode(POT2_PIN, INPUT);
+    gpio_hold_dis((gpio_num_t)POT2_PIN);
+  } else {
     if (pot1Connected) {
-      float p1 = getPot1_scaled();
-      int16_t dqs = (int16_t)roundf(p1 * 360.0f);
-      dqs = constrain(dqs, 0, 360);
-      targetNodeConfigs[NODE_A].dqs_degrees = dqs;
-      activeDqsDegrees = dqs;
+      pinMode(POT1_PIN, INPUT);
+      gpio_hold_dis((gpio_num_t)POT1_PIN);
+    } else {
+      pinMode(POT1_PIN, OUTPUT);
+      digitalWrite(POT1_PIN, LOW);
+      gpio_hold_en((gpio_num_t)POT1_PIN);
     }
+    
     if (pot2Connected) {
-      float p2 = getPot2_scaled();
-      int16_t dfs = (int16_t)roundf(p2 * 2000.0f);
-      dfs = constrain(dfs, 0, 2000);
-      targetNodeConfigs[NODE_A].dfs_freq_mH = dfs;
-      activeDfsFreqMh = dfs;
-    }
-    }
-    
-    if (out) {
-        out->SetVolumeGain( getTargetVolume_log() );
-    }
-    
-    if (TimeSyncLoRa::radioMode == 0) {
-    if (0) {  
-      // Use pot1 to set frequency
-      if (pot1Connected) {
-        toneFrequency = getPotFrequency();
-      }
+      pinMode(POT2_PIN, INPUT);
+      gpio_hold_dis((gpio_num_t)POT2_PIN);
     } else {
-      // Use pot 1 to set DSP-mode  
-      toneFrequency = 444.0f;
-      if (pot1Connected) {
-        // Calculate DSP mode based on Pot1
-        float pot1_scaled = readPot1_scaled();
-        const int N_MODES = 5;
-        int mode = (int)(pot1_scaled * N_MODES) + 1;
-        if (mode < 1) mode = 1;
-        if (mode > N_MODES) mode = N_MODES;
-        currentDspMode = mode;
-      }
+      pinMode(POT2_PIN, OUTPUT);
+      digitalWrite(POT2_PIN, LOW);
+      gpio_hold_en((gpio_num_t)POT2_PIN);
     }
-    } else {
-    toneFrequency = 444.0f;
-    }
+  }
+  
+  // 7. Restore D6 and D7 to default states
+  pinMode(EXT_BUTTON_PIN, INPUT_PULLUP);
+  pinMode(EXT_LED_PIN, OUTPUT);
+  digitalWrite(EXT_LED_PIN, LOW);
 }

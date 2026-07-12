@@ -1,0 +1,196 @@
+#include "audio_utils.h"
+#include "config.h"
+#include "leds_buttons.h"
+#include <AudioFileSource.h>
+
+// Audio decoder & output pointers
+AudioGeneratorMP3 *mp3 = nullptr;
+FilteredAudioOutputI2S *out = nullptr;
+
+// Test Tone components
+AudioGeneratorWAV *wavGen = nullptr;
+class EndlessSineSource;
+EndlessSineSource *sineSource = nullptr;
+uint32_t playStartTime = 0;
+
+// Sine wave generator parameters
+volatile float toneFrequency = 444.0f;
+volatile float targetVolume = VOLUME_DEFAULT;
+volatile int audioPostGraceTimeMs = 40;
+volatile int targetPlaybackDelayMs = 0;
+volatile bool ampIsMuted = true;
+
+// Getter and Setter functions for volume management
+float getTargetVolume_log() {
+    if (targetVolume < VOLUME_LOG_MIN) {
+        return 0.0f;
+    }
+    return constrain(targetVolume, VOLUME_LOG_MIN, VOLUME_LOG_MAX);
+}
+
+int getTargetVolume_pct() {
+    if (targetVolume < VOLUME_LOG_MIN) {
+        return 0;
+    }
+    float vol = constrain(targetVolume, VOLUME_LOG_MIN, VOLUME_LOG_MAX);
+    float z = logf(vol / VOLUME_LOG_MIN) / logf(VOLUME_LOG_MAX / VOLUME_LOG_MIN);
+    int pct = (int)roundf(z * 99.0f + 1.0f);
+    return constrain(pct, 0, 100);
+}
+
+void setTargetVolume_log(float vol) {
+    if (vol < VOLUME_LOG_MIN) {
+        targetVolume = 0.0f;
+    } else {
+        targetVolume = constrain(vol, VOLUME_LOG_MIN, VOLUME_LOG_MAX);
+    }
+}
+
+void setTargetVolume_pct(int pct) {
+    pct = constrain(pct, 0, 100);
+    if (pct <= 0) {
+        targetVolume = 0.0f;
+    } else {
+        float z = (pct - 1) / 99.0f;
+        float y_out = VOLUME_LOG_MIN * powf(VOLUME_LOG_MAX / VOLUME_LOG_MIN, z);
+        targetVolume = constrain(y_out, VOLUME_LOG_MIN, VOLUME_LOG_MAX);
+    }
+}
+
+void muteAmplifier() {
+    pinMode(AMP_SD_PIN, OUTPUT);
+    digitalWrite(AMP_SD_PIN, LOW);
+    ampIsMuted = true;
+}
+
+void unmuteAmplifier() {
+    pinMode(AMP_SD_PIN, INPUT);
+    ampIsMuted = false;
+}
+
+// Endless Sine Source for playing 5-second test tones
+class EndlessSineSource : public AudioFileSource {
+public:
+    EndlessSineSource() {
+        pos = 0;
+        uint32_t sample_per_sec = 44100;
+        uint16_t channels = 1;
+        uint16_t bits_per_sample = 16;
+        uint32_t bytes_per_sec = sample_per_sec * channels * bits_per_sample / 8;
+        uint32_t data_len = 0x7FFF0000; // Infinite length
+        
+        memcpy(wav_header.riff.chunk_id, "RIFF", 4);
+        wav_header.riff.chunk_size = 4 + 8 + 16 + 8 + data_len;
+        memcpy(wav_header.riff.format, "WAVE", 4);
+        
+        memcpy(wav_header.format.chunk_id, "fmt ", 4);
+        wav_header.format.chunk_size = 16;
+        wav_header.format.format_tag = 1; // PCM
+        wav_header.format.channels = channels;
+        wav_header.format.sample_per_sec = sample_per_sec;
+        wav_header.format.avg_bytes_per_sec = bytes_per_sec;
+        wav_header.format.block_align = channels * bits_per_sample / 8;
+        wav_header.format.bits_per_sample = bits_per_sample;
+        
+        memcpy(wav_header.data.chunk_id, "data", 4);
+        wav_header.data.chunk_size = data_len;
+    }
+    
+    virtual ~EndlessSineSource() override {}
+    
+    virtual uint32_t read(void* data, uint32_t len) override {
+        uint8_t* d = reinterpret_cast<uint8_t*>(data);
+        uint32_t i = 0;
+        
+        while (i < len) {
+            uint32_t p = pos + i;
+            if (p < 44) {
+                d[i] = wav_header.bytes[p];
+                i += 1;
+            } else {
+                if (i + 1 < len) {
+                    int16_t* sampleOut = reinterpret_cast<int16_t*>(d + i);
+                    
+                    float phaseStep = (2.0f * PI * toneFrequency) / 44100.0f;
+                    phase += phaseStep;
+                    if (phase >= 2.0f * PI) {
+                        phase -= 2.0f * PI;
+                    }
+                    
+                    float raw_sine = sinf(phase) * 32767.0f * 0.2f;
+                    *sampleOut = (int16_t)constrain(roundf(raw_sine), -32768, 32767);
+                    i += 2;
+                } else {
+                    d[i] = 0;
+                    i += 1;
+                }
+            }
+        }
+        pos += i;
+        return i;
+    }
+    
+    virtual bool seek(int32_t pos, int dir) override { return false; }
+    virtual bool close() override { pos = 0; return true; }
+    virtual bool isOpen() override { return true; }
+    virtual uint32_t getSize() override { return 0x7FFFFFFF; }
+    virtual uint32_t getPos() override { return pos; }
+    
+private:
+    float phase = 0.0f;
+    uint32_t pos = 0;
+    
+    union WavHeader {
+        struct {
+            struct {
+                char chunk_id[4];
+                uint32_t chunk_size;
+                char format[4];
+            } riff;
+            struct {
+                char chunk_id[4];
+                uint32_t chunk_size;
+                uint16_t format_tag;
+                uint16_t channels;
+                uint32_t sample_per_sec;
+                uint32_t avg_bytes_per_sec;
+                uint16_t block_align;
+                uint16_t bits_per_sample;
+            } format;
+            struct {
+                char chunk_id[4];
+                uint32_t chunk_size;
+            } data;
+        };
+        uint8_t bytes[44];
+    } wav_header;
+};
+
+void stopAudioStreams() {
+    if (mp3 && mp3->isRunning()) {
+        mp3->stop();
+    }
+    if (wavGen && wavGen->isRunning()) {
+        wavGen->stop();
+    }
+}
+
+void playTestTone() {
+    stopAudioStreams();
+    
+    if (!sineSource) {
+        sineSource = new EndlessSineSource();
+    }
+    if (!wavGen) {
+        wavGen = new AudioGeneratorWAV();
+    }
+    
+    unmuteAmplifier();
+    setWioLedMode(LED_MODE_ON);
+    
+    Serial.println("[Playback] Starting continuous sine wave generator...");
+    playStartTime = millis();
+    out->SetVolumeGain(1.0f); // Force unity gain
+    wavGen->begin(sineSource, (AudioOutput*)out);
+    delay(50);
+}

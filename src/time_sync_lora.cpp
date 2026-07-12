@@ -18,9 +18,7 @@ struct SpiLock {
     ~SpiLock() { loraSpiActiveCount--; }
 };
 
-extern volatile bool ampIsMuted;
-extern FilteredAudioOutputI2S *out;
-extern void setTargetVolume_log(float vol);
+#include "audio_utils.h"
 
 namespace TimeSyncLoRa {
 

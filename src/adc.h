@@ -21,6 +21,7 @@ float getPot1_volume();
 float getVbat();
 const char* getBatteryChargeLevel();
 float readCPUTemperature();
+void detect_potentiometers();
 
 // Update ADC readings (called by hardware task)
 void updateAdcReadings();

@@ -7,9 +7,10 @@
 #include <LittleFS.h>
 #include "fs_manager.h"
 
+#include "audio_utils.h"
+
 // External pipeline pointers defined in main.cpp or libraries
 extern WebServer server;
-extern AudioGeneratorMP3 *mp3;
 
 bool otaModeActive = false;
 uint32_t otaStartTime = 0;

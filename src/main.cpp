@@ -20,8 +20,7 @@
 #include "leds_buttons.h"
 
 #include "time_sync_lora.h"
-
-class EndlessSineSource;
+#include "audio_utils.h"
 
 // Potentiometer connection flags (auto-detected at boot)
 bool pot1Connected = false;
@@ -29,8 +28,6 @@ bool pot2Connected = false;
 
 // DSP Mode state
 volatile int currentDspMode = 3; // Default to Mode 3 (1st-order HP filter) in sync mode
-volatile bool ampIsMuted = true;
-
 // Class for dummy output (when no audio sink is connected)
 class NullPrint : public Print {
 public:
@@ -42,27 +39,6 @@ static NullPrint nullPrint;
 // Keep track of aboslute path to currently played mp3 file
 extern String currentPlayingFile;
 
-
-
-// Audio decoder & output pointers
-AudioGeneratorMP3 *mp3 = nullptr;
-FilteredAudioOutputI2S *out = nullptr;
-
-// Test Tone components
-AudioGeneratorWAV *wavGen = nullptr;
-EndlessSineSource *sineSource = nullptr;
-uint32_t playStartTime = 0;
-
-// Sine wave generator parameters (can be controlled via pots)
-volatile float toneFrequency = 444.0f;  // # A1
-volatile float targetVolume = VOLUME_DEFAULT;
-// ??
-volatile int audioPostGraceTimeMs = 40;
-volatile int targetPlaybackDelayMs = 0;
-
-// Parameters for Hilbert transform mixing (spatial audio effects)
-extern volatile int16_t activeDqsDegrees;
-extern volatile int16_t activeDfsFreqMh;
 // Node spatial configurations array for LoRa broadcasts
 TimeSyncLoRa::NodeConfig targetNodeConfigs[5] = {
   {0, 0},         // Node A (Master)
@@ -70,201 +46,7 @@ TimeSyncLoRa::NodeConfig targetNodeConfigs[5] = {
   {0, 0},         // Dummy
   {0, 0},         // Dummy
   {0, 0}          // Dummy
-  //  {0, 0},         // Node A (Master)
-  //  {90, 500},      // Node B: 90 deg, +0.5 Hz (500 mH)
-  //  {180, -500},    // Node C: 180 deg, -0.5 Hz (-500 mH)
-  //  {270, 1000},    // Node D: 270 deg, +1.0 Hz (1000 mH)
-  //  {0, -1000}      // Node E: 0 deg, -1.0 Hz (-1000 mH)
 };
-
-// Getter and Setter functions for volume management
-float getTargetVolume_log() {
-    if (targetVolume < VOLUME_LOG_MIN) {
-        return 0.0f;
-    }
-    return constrain(targetVolume, VOLUME_LOG_MIN, VOLUME_LOG_MAX);
-}
-
-int getTargetVolume_pct() {
-    if (targetVolume < VOLUME_LOG_MIN) {
-        return 0;
-    }
-    float vol = constrain(targetVolume, VOLUME_LOG_MIN, VOLUME_LOG_MAX);
-    float z = logf(vol / VOLUME_LOG_MIN) / logf(VOLUME_LOG_MAX / VOLUME_LOG_MIN);
-    int pct = (int)roundf(z * 99.0f + 1.0f);
-    return constrain(pct, 0, 100);
-}
-
-void setTargetVolume_log(float vol) {
-    if (vol < VOLUME_LOG_MIN) {
-        targetVolume = 0.0f;
-    } else {
-        targetVolume = constrain(vol, VOLUME_LOG_MIN, VOLUME_LOG_MAX);
-    }
-}
-
-void setTargetVolume_pct(int pct) {
-    pct = constrain(pct, 0, 100);
-    if (pct <= 0) {
-        targetVolume = 0.0f;
-    } else {
-        float z = (pct - 1) / 99.0f;
-        float y_out = VOLUME_LOG_MIN * powf(VOLUME_LOG_MAX / VOLUME_LOG_MIN, z);
-        targetVolume = constrain(y_out, VOLUME_LOG_MIN, VOLUME_LOG_MAX);
-    }
-}
-
-void muteAmplifier() {
-    pinMode(AMP_SD_PIN, OUTPUT);
-    digitalWrite(AMP_SD_PIN, LOW);
-    ampIsMuted = true;
-}
-
-void unmuteAmplifier() {
-    pinMode(AMP_SD_PIN, INPUT);
-    ampIsMuted = false;
-}
-
-// Endless Sine Source for playing 5-second test tones
-class EndlessSineSource : public AudioFileSource {
-public:
-    EndlessSineSource() {
-        pos = 0;
-        uint32_t sample_per_sec = 44100;
-        uint16_t channels = 1;
-        uint16_t bits_per_sample = 16;
-        uint32_t bytes_per_sec = sample_per_sec * channels * bits_per_sample / 8;
-        uint32_t data_len = 0x7FFF0000; // Infinite length
-        
-        memcpy(wav_header.riff.chunk_id, "RIFF", 4);
-        wav_header.riff.chunk_size = 4 + 8 + 16 + 8 + data_len;
-        memcpy(wav_header.riff.format, "WAVE", 4);
-        
-        memcpy(wav_header.format.chunk_id, "fmt ", 4);
-        wav_header.format.chunk_size = 16;
-        wav_header.format.format_tag = 1; // PCM
-        wav_header.format.channels = channels;
-        wav_header.format.sample_per_sec = sample_per_sec;
-        wav_header.format.avg_bytes_per_sec = bytes_per_sec;
-        wav_header.format.block_align = channels * bits_per_sample / 8;
-        wav_header.format.bits_per_sample = bits_per_sample;
-        
-        memcpy(wav_header.data.chunk_id, "data", 4);
-        wav_header.data.chunk_size = data_len;
-    }
-    
-    virtual ~EndlessSineSource() override {}
-    
-    virtual uint32_t read(void* data, uint32_t len) override {
-        // Cast the generic buffer pointer to a byte array for byte-wise alignment tracking
-        uint8_t* d = reinterpret_cast<uint8_t*>(data);
-        uint32_t i = 0;
-        
-        while (i < len) {
-            // Calculate absolute position inside the synthetic WAV stream
-            uint32_t p = pos + i;
-            if (p < 44) {
-                // Return standard 44-byte WAV header bytes if still within header bounds
-                d[i] = wav_header.bytes[p];
-                i += 1;
-            } else {
-                if (i + 1 < len) {
-                    // Cast output destination to a 16-bit signed integer sample pointer (mono)
-                    int16_t* sampleOut = reinterpret_cast<int16_t*>(d + i);
-                    
-                    // Compute phase increment step for 44.1 kHz sampling rate
-                    float phaseStep = (2.0f * PI * toneFrequency) / 44100.0f;
-                    phase += phaseStep;
-                    // Keep phase bound within [0, 2*PI] to maintain float accuracy
-                    if (phase >= 2.0f * PI) {
-                        phase -= 2.0f * PI;
-                    }
-                    
-                    // Generate raw float sine wave and scale to volume 0.2 of the int16 range
-                    float raw_sine = sinf(phase) * 32767.0f * 0.2;
-                    
-                    // Round, clamp to 16-bit signed integer limits to prevent overflow, and write
-                    *sampleOut = (int16_t)constrain(roundf(raw_sine), -32768, 32767);
-                    // Move index forward by 2 bytes (size of int16_t sample)
-                    i += 2;
-                } else {
-                    // Pad with zero if buffer space left is only 1 byte (insufficient for full 16-bit sample)
-                    d[i] = 0;
-                    i += 1;
-                }
-            }
-        }
-        // Accumulate absolute pointer position in stream
-        pos += i;
-        // Return total bytes written to the buffer
-        return i;
-    }
-    
-    virtual bool seek(int32_t pos, int dir) override { return false; }
-    virtual bool close() override { pos = 0; return true; }
-    virtual bool isOpen() override { return true; }
-    virtual uint32_t getSize() override { return 0x7FFFFFFF; }
-    virtual uint32_t getPos() override { return pos; }
-    
-private:
-    float phase = 0.0f;
-    uint32_t pos = 0;
-    
-    union WavHeader {
-        struct {
-            struct {
-                char chunk_id[4];
-                uint32_t chunk_size;
-                char format[4];
-            } riff;
-            struct {
-                char chunk_id[4];
-                uint32_t chunk_size;
-                uint16_t format_tag;
-                uint16_t channels;
-                uint32_t sample_per_sec;
-                uint32_t avg_bytes_per_sec;
-                uint16_t block_align;
-                uint16_t bits_per_sample;
-            } format;
-            struct {
-                char chunk_id[4];
-                uint32_t chunk_size;
-            } data;
-        };
-        uint8_t bytes[44];
-    } wav_header;
-};
-
-
-void stopAudioStreams() {
-    if (mp3 && mp3->isRunning()) {
-        mp3->stop();
-    }
-    if (wavGen && wavGen->isRunning()) {
-        wavGen->stop();
-    }
-}
-
-void playTestTone() {
-    stopAudioStreams();
-    
-    if (!sineSource) {
-        sineSource = new EndlessSineSource();
-    }
-    if (!wavGen) {
-        wavGen = new AudioGeneratorWAV();
-    }
-    
-    unmuteAmplifier();
-    setWioLedMode(LED_MODE_ON);
-    
-    Serial.println("[Playback] Starting continuous sine wave generator...");
-    playStartTime = millis();
-    out->SetVolumeGain(1.0f); // Force unity gain
-    wavGen->begin(sineSource, (AudioOutput*)out);
-    delay(50);
-}
 
 
 
@@ -590,87 +372,6 @@ void checkOtaAndResetTriggers() {
   }
 }
 
-void detect_potentiometers() {
-  // 1. Configure D6 (EXT_LED_PIN) and D7 (EXT_BUTTON_PIN) as outputs and drive them LOW
-  // to act as grounds for button/LED if D0/D1 are used as virtual grounds.
-  pinMode(EXT_LED_PIN, OUTPUT);
-  digitalWrite(EXT_LED_PIN, LOW);
-  pinMode(EXT_BUTTON_PIN, OUTPUT);
-  digitalWrite(EXT_BUTTON_PIN, LOW);
-  
-  // 2. Configure POT1_PIN (D0) and POT2_PIN (D1) as inputs with no pull-up
-  pinMode(POT1_PIN, INPUT);
-  pinMode(POT2_PIN, INPUT);
-  delay(10); // Settle voltages
-  
-  // Read first pass (no pull-up)
-  int r1_pot1 = analogRead(POT1_PIN);
-  int r1_pot2 = analogRead(POT2_PIN);
-  
-  // 3. Enable internal pull-ups
-  pinMode(POT1_PIN, INPUT_PULLUP);
-  pinMode(POT2_PIN, INPUT_PULLUP);
-  delay(2); // Wait for value to stabilize
-  
-  // Read second pass (with pull-up)
-  int r2_pot1 = analogRead(POT1_PIN);
-  int r2_pot2 = analogRead(POT2_PIN);
-  
-  // 4. Determine connection status for POT1 (D0)
-  // Pot is connected if it is not grounded (both readings < 500) and not floating (r1 < 300 && r2 > 3800)
-  if (r1_pot1 < 500 && r2_pot1 < 500) {
-    pot1Connected = false;
-  } else if (r1_pot1 < 300 && r2_pot1 > 3800) {
-    pot1Connected = false;
-  } else {
-    pot1Connected = true;
-  }
-  
-  // 5. Determine connection status for POT2 (D1)
-  if (r1_pot2 < 500 && r2_pot2 < 500) {
-    pot2Connected = false;
-  } else if (r1_pot2 < 300 && r2_pot2 > 3800) {
-    pot2Connected = false;
-  } else {
-    pot2Connected = true;
-  }
-  
-  Serial.printf("[Detect] POT1 (D0): R1=%d, R2=%d -> %s\n", r1_pot1, r2_pot1, pot1Connected ? "CONNECTED" : "NOT DETECTED");
-  Serial.printf("[Detect] POT2 (D1): R1=%d, R2=%d -> %s\n", r1_pot2, r2_pot2, pot2Connected ? "CONNECTED" : "NOT DETECTED");
-  
-  // 6. Finalize pin modes and hold state for low-power sleep
-  if (TimeSyncLoRa::radioMode != 0) {
-    // In LoRa sync mode, D0 and D1 are reserved for LoRa DIO1 and BUSY.
-    // We must configure them as inputs to let the SX1262 drive them.
-    pinMode(POT1_PIN, INPUT);
-    gpio_hold_dis((gpio_num_t)POT1_PIN);
-    pinMode(POT2_PIN, INPUT);
-    gpio_hold_dis((gpio_num_t)POT2_PIN);
-  } else {
-    if (pot1Connected) {
-      pinMode(POT1_PIN, INPUT);
-      gpio_hold_dis((gpio_num_t)POT1_PIN);
-    } else {
-      pinMode(POT1_PIN, OUTPUT);
-      digitalWrite(POT1_PIN, LOW);
-      gpio_hold_en((gpio_num_t)POT1_PIN);
-    }
-    
-    if (pot2Connected) {
-      pinMode(POT2_PIN, INPUT);
-      gpio_hold_dis((gpio_num_t)POT2_PIN);
-    } else {
-      pinMode(POT2_PIN, OUTPUT);
-      digitalWrite(POT2_PIN, LOW);
-      gpio_hold_en((gpio_num_t)POT2_PIN);
-    }
-  }
-  
-  // 7. Restore D6 and D7 to default states
-  pinMode(EXT_BUTTON_PIN, INPUT_PULLUP);
-  pinMode(EXT_LED_PIN, OUTPUT);
-  digitalWrite(EXT_LED_PIN, LOW);
-}
 
 void setup() {
   Serial.begin(115200);

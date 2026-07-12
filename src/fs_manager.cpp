@@ -8,11 +8,9 @@
 
 #include "leds_buttons.h"
 #include "adc.h"
+#include "audio_utils.h"
 
-// External pipeline pointers defined in main.cpp
-extern AudioGeneratorMP3 *mp3;
-extern FilteredAudioOutputI2S *out;
-extern uint32_t playStartTime;
+// External pipeline pointers defined in audio_utils.cpp
 extern unsigned long lastPlaybackTime;
 
 AudioFileSourceLittleFS *fileSource = nullptr;
