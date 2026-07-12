@@ -586,9 +586,9 @@ void printStatusSerial() {
     uint32_t tsyncMs = TimeSyncLoRa::getTimeSinceLastSyncMs();
     char syncStr[16];
     if (tsyncMs == 999999) {
-        strcpy(syncStr, "never");
+        strcpy(syncStr, "  never");
     } else {
-        sprintf(syncStr, "%05u", tsyncMs / 10);
+        sprintf(syncStr, "%7.2f", (float)tsyncMs / 1000.0f);
     }
 
     // 1. Header with Node letter
@@ -596,10 +596,10 @@ void printStatusSerial() {
                   'A' + NODE_ID
                   );
     
-    // 2. Up-time, Master-time, and Sync-time (using %5s for the sync time to handle both "never" and 5-digit padded number)
-    Serial.printf("Time: %07u %07u %5s | ",
-                  millis() / 10,
-                  TimeSyncLoRa::getMasterTime() / 10,
+    // 2. Up-time, Master-time, and Sync-time in seconds (2 decimals, total 7 characters)
+    Serial.printf("Time: %7.2f %7.2f %7s | ",
+                  (float)millis() / 1000.0f,
+                  (float)TimeSyncLoRa::getMasterTime() / 1000.0f,
                   syncStr
                   );
 
