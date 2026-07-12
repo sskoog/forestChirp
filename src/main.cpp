@@ -796,39 +796,59 @@ void printStatusSerial() {
     // 1. Header with Node letter
     Serial.printf("[Node %c] | ", 
                   'A' + NODE_ID
-                );
+                  );
     
     // 2. Up-time, Master-time, and Sync-time (using %5s for the sync time to handle both "never" and 5-digit padded number)
     Serial.printf("Time: %07u %07u %5s | ",
-                    millis() / 10,
-                    TimeSyncLoRa::getMasterTime() / 10,
-                    syncStr);
+                  millis() / 10,
+                  TimeSyncLoRa::getMasterTime() / 10,
+                  syncStr
+                  );
 
-    // 3. Audio status (DSP Mode, Volume, Mute state)
+    // 3. LoRa radio status
+    Serial.printf("LoRa: %s | ", 
+                  TimeSyncLoRa::radioMode == 0 ? "OFF" : "ON"
+                  );
+
+    // 4. Audio status (DSP Mode, Volume, Mute state)
     Serial.printf("Audio: %d %0.2f %s | ",
-                    currentDspMode,
-                    getTargetVolume_log(),
-                    !ampIsMuted ? " ON" : "OFF");
+                  currentDspMode,
+                  getTargetVolume_log(),
+                  !ampIsMuted ? " ON" : "OFF"
+                  );
 
-    // 4. Battery voltage and CPU temperature
+    // 5. Battery voltage and CPU temperature
     Serial.printf("Bat: %.1f V | CPU: %.0f C | ",
-                      batVoltage,
-                      cpuTemperature);
+                  batVoltage,
+                  cpuTemperature
+                  );
 
-    // 5. Node-specific tail data
-    if (NODE_ID != NODE_A) {
-      // Slave specific outputs
-      Serial.printf("LORA: %s | ",
-                      loraStatus ? " OK" : "NOK"
-                    );
+    // 6. Button status
+    Serial.printf("Btns: %d %d | ", 
+                  debouncedState,
+                  getWioButtonRawState()
+                  );
+
+
+    char p1Str[8];
+    char p2Str[8];
+    if (pot1Connected) {
+        sprintf(p1Str, "%3u", readPot1_uint8());
     } else {
-      // Master specific outputs
-      Serial.printf("Pots: %3d %3d | Btn: %d | ",
-                      readPot1_uint8(), // Pot 1
-                      readPot2_uint8(), // Pot 2
-                      debouncedState
-                    );
+        strcpy(p1Str, "N/A");
     }
+    if (pot2Connected) {
+        sprintf(p2Str, "%3u", readPot2_uint8());
+    } else {
+        strcpy(p2Str, "N/A");
+    }
+
+    // 7. Potentiometer (printed as uint8_t, after digital filtering)
+    Serial.printf("Pots: %3s %3s | ",
+                  p1Str,
+                  p2Str
+                  );
+    
     // End long string with newline
     Serial.printf("\n");
   }
