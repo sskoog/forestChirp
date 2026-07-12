@@ -24,6 +24,8 @@ extern void setTargetVolume_log(float vol);
 
 namespace TimeSyncLoRa {
 
+    volatile int radioMode = 0;
+
     // Radio instance using custom pins mapped in config.h
     // NSS: LORA_NSS (D3 / GPIO4)
     // DIO1: LORA_DIO1 (D0 / GPIO1)
@@ -79,6 +81,7 @@ namespace TimeSyncLoRa {
         if (state == RADIOLIB_ERR_NONE) {
             loraTxActive = true;
             loraTxStartTime = millis();
+            radioMode = 2; // Enabled, sending
             return true;
         } else {
             restoreSpiMiso();
@@ -96,6 +99,7 @@ namespace TimeSyncLoRa {
                 
                 lastTxState = radioModule.finishTransmit();
                 loraTxActive = false;
+                radioMode = 3; // Enabled, receiving
                 
                 // Put radio back in receive mode
                 if (isMasterNode) {
@@ -124,6 +128,7 @@ namespace TimeSyncLoRa {
                 lastTxState = RADIOLIB_ERR_TX_TIMEOUT;
                 radioModule.finishTransmit();
                 loraTxActive = false;
+                radioMode = 3; // Enabled, receiving
                 
                 if (isMasterNode) {
                     radioModule.startReceive();
@@ -211,6 +216,15 @@ namespace TimeSyncLoRa {
         // Safe check hardware connection first (take <1ms and non-blocking)
         if (!checkHardwareConnection()) {
             Serial.println("[LoRa] Init aborted: Wio LoRa board not detected.");
+            SpiLock lock;
+            prepareSpiMiso();
+            uint8_t val = radioMod->SPIreadRegister(0x08E7);
+            restoreSpiMiso();
+            if (val == 0xFF) {
+                radioMode = -2; // SX1262 not present
+            } else {
+                radioMode = -1; // SX1262 SPI error
+            }
             return false;
         }
 
@@ -233,6 +247,7 @@ namespace TimeSyncLoRa {
         int state = radioModule.begin(LORA_FREQUENCY, LORA_BANDWIDTH, LORA_SF, LORA_CR, LORA_SYNC_WORD, LORA_POWER, 8);
         if (state != RADIOLIB_ERR_NONE) {
             Serial.printf("[LoRa] Init failed, code: %d\n", state);
+            radioMode = -1; // SX1262 SPI error
             return false;
         }
 
@@ -240,6 +255,7 @@ namespace TimeSyncLoRa {
         state = radioModule.setPreambleLength(LORA_PREAMBLE_SYMBOLS);
         if (state != RADIOLIB_ERR_NONE) {
             Serial.printf("[LoRa] setPreambleLength failed, code: %d\n", state);
+            radioMode = -1;
             return false;
         }
 
@@ -247,6 +263,7 @@ namespace TimeSyncLoRa {
         state = radioModule.setDio2AsRfSwitch(true);
         if (state != RADIOLIB_ERR_NONE) {
             Serial.printf("[LoRa] DIO2 RF switch setup failed, code: %d\n", state);
+            radioMode = -1;
             return false;
         }
 
@@ -258,9 +275,11 @@ namespace TimeSyncLoRa {
         }
         if (state != RADIOLIB_ERR_NONE) {
             Serial.printf("[LoRa] startReceive/DutyCycle failed, code: %d\n", state);
+            radioMode = -1;
             return false;
         }
 
+        radioMode = 3; // Enabled, receiving
         Serial.printf("[LoRa] Initialized successfully. Role: %s | Freq: %.1f MHz | BW: %.1f kHz | SF: %d | CR: %d | Sync: 0x%02X | Power: %d dBm | Preamble: %d syms\n",
                       isMaster ? "MASTER" : "SLAVE", LORA_FREQUENCY, LORA_BANDWIDTH, LORA_SF, LORA_CR, LORA_SYNC_WORD, LORA_POWER, LORA_PREAMBLE_SYMBOLS);
         loraInitialized = true;
@@ -649,6 +668,15 @@ namespace TimeSyncLoRa {
                       packet.timestamp,
                       success ? "ASYNC_QUEUED" : "TX_FAILED"
                     );
+    }
+
+    void sleep() {
+        if (loraInitialized) {
+            SpiLock lock;
+            prepareSpiMiso();
+            radioModule.sleep();
+            restoreSpiMiso();
+        }
     }
 
 } // namespace TimeSyncLoRa

@@ -19,10 +19,19 @@
 #include "adc.h"
 #include "leds_buttons.h"
 
-#if (TIME_SYNC_MODE == 1)
 #include "time_sync_lora.h"
-#endif
 
+class EndlessSineSource;
+
+// Potentiometer connection flags (auto-detected at boot)
+bool pot1Connected = false;
+bool pot2Connected = false;
+
+// DSP Mode state
+volatile int currentDspMode = 3; // Default to Mode 3 (1st-order HP filter) in sync mode
+volatile bool ampIsMuted = true;
+
+// Class for dummy output (when no audio sink is connected)
 class NullPrint : public Print {
 public:
     size_t write(uint8_t c) override { return 1; }
@@ -30,15 +39,30 @@ public:
 };
 static NullPrint nullPrint;
 
+// Keep track of aboslute path to currently played mp3 file
 extern String currentPlayingFile;
 
-// Target tone parameters (controlled via pots)
+
+
+// Audio decoder & output pointers
+AudioGeneratorMP3 *mp3 = nullptr;
+FilteredAudioOutputI2S *out = nullptr;
+
+// Test Tone components
+AudioGeneratorWAV *wavGen = nullptr;
+EndlessSineSource *sineSource = nullptr;
+uint32_t playStartTime = 0;
+
+// Sine wave generator parameters (can be controlled via pots)
 volatile float toneFrequency = 444.0f;  // # A1
 volatile float targetVolume = VOLUME_DEFAULT;
-volatile bool ampIsMuted = true;
+// ??
 volatile int audioPostGraceTimeMs = 40;
 volatile int targetPlaybackDelayMs = 0;
 
+// Parameters for Hilbert transform mixing (spatial audio effects)
+extern volatile int16_t activeDqsDegrees;
+extern volatile int16_t activeDfsFreqMh;
 // Node spatial configurations array for LoRa broadcasts
 TimeSyncLoRa::NodeConfig targetNodeConfigs[5] = {
   {0, 0},         // Node A (Master)
@@ -52,13 +76,6 @@ TimeSyncLoRa::NodeConfig targetNodeConfigs[5] = {
   //  {270, 1000},    // Node D: 270 deg, +1.0 Hz (1000 mH)
   //  {0, -1000}      // Node E: 0 deg, -1.0 Hz (-1000 mH)
 };
-
-extern volatile int16_t activeDqsDegrees;
-extern volatile int16_t activeDfsFreqMh;
-
-// Potentiometer connection flags (auto-detected at boot)
-bool pot1Connected = false;
-bool pot2Connected = false;
 
 // Getter and Setter functions for volume management
 float getTargetVolume_log() {
@@ -219,21 +236,6 @@ private:
     } wav_header;
 };
 
-// DSP Mode state
-volatile int currentDspMode = (TIME_SYNC_MODE == 0) ? 1 : 3; // Default to Mode 3 (1st-order HP filter) in sync mode
-
-// Audio decoder & output pointers
-AudioGeneratorMP3 *mp3 = nullptr;
-FilteredAudioOutputI2S *out = nullptr;
-
-// Test Tone components
-AudioGeneratorWAV *wavGen = nullptr;
-EndlessSineSource *sineSource = nullptr;
-uint32_t playStartTime = 0;
-
-
-
-
 
 void playTestTone() {
     if (mp3 && mp3->isRunning()) {
@@ -260,10 +262,7 @@ void playTestTone() {
     delay(50);
 }
 
-// SX1262 LoRa module connections (only initialized in standard offline mode)
-#if (TIME_SYNC_MODE == 0)
-SX1262 radio = new Module(41, 39, 42, 40);
-#endif
+
 
 // WiFi WebServer instance
 WebServer server(80);
@@ -302,9 +301,7 @@ void goToSleep() {
   gpio_hold_en(GPIO_NUM_3); // D2 / GPIO 3
   gpio_deep_sleep_hold_en();
   
-#if (TIME_SYNC_MODE == 0)
-  radio.sleep();
-#endif
+  TimeSyncLoRa::sleep();
 
   esp_sleep_enable_timer_wakeup(PLAY_INTERVAL * 1000ULL);
   
@@ -380,17 +377,28 @@ void handleButton() {
   
   if (clickTimerActive && (millis() - lastClickTime >= BUTTON_CLICK_TIMEOUT)) {
     if (buttonClickCount == 1) {
-#if (TIME_SYNC_MODE == 1)
-      if (TIME_SYNC_MASTER) {
-        if (!mp3Files.empty()) {
-          int idx = random(0, mp3Files.size());
-          String target = "/" + mp3Files[idx];
-          TimeSyncLoRa::broadcastPlayTrigger(target.c_str(), targetPlaybackDelayMs, targetNodeConfigs);
+      if (TimeSyncLoRa::radioMode > 0) {
+        if (NODE_ID == NODE_A) {
+          if (!mp3Files.empty()) {
+            int idx = random(0, mp3Files.size());
+            String target = "/" + mp3Files[idx];
+            TimeSyncLoRa::broadcastPlayTrigger(target.c_str(), targetPlaybackDelayMs, targetNodeConfigs);
+          } else {
+            Serial.println("[Button] Master single-press: No MP3 files in LittleFS to broadcast!");
+          }
         } else {
-          Serial.println("[Button] Master single-press: No MP3 files in LittleFS to broadcast!");
+          Serial.println("[Button] Slave single-press: Playing random bird sound...");
+          if (mp3 && mp3->isRunning()) {
+            mp3->stop();
+          }
+          if (wavGen && wavGen->isRunning()) {
+            wavGen->stop();
+          }
+          playRandomSound();
+          playStartTime = millis();
         }
       } else {
-        Serial.println("[Button] Slave single-press: Playing random bird sound...");
+        Serial.println("[Button] Single-press detected! Playing random bird sound...");
         if (mp3 && mp3->isRunning()) {
           mp3->stop();
         }
@@ -400,19 +408,7 @@ void handleButton() {
         playRandomSound();
         playStartTime = millis();
       }
-#else
-      Serial.println("[Button] Single-press detected! Playing random bird sound...");
-      if (mp3 && mp3->isRunning()) {
-        mp3->stop();
-      }
-      if (wavGen && wavGen->isRunning()) {
-        wavGen->stop();
-      }
-      playRandomSound();
-      playStartTime = millis();
-#endif
     } else if (buttonClickCount == 2) {
-#if (TIME_SYNC_MODE == 1 || TIME_SYNC_MODE == 2)
       // Double click cycles volume gain
       float curVol = getTargetVolume_log();
       if (curVol < 0.05f) setTargetVolume_log(0.05f);
@@ -425,7 +421,6 @@ void handleButton() {
         out->SetVolumeGain(getTargetVolume_log());
       }
       Serial.printf("[Button] Cycled Volume Gain to: %.3f\n", getTargetVolume_log());
-#endif
     } else if (buttonClickCount >= 5) {
       Serial.println("[Button] Rapid 5-click toggle detected! Resetting ESP32...");
       for (int i = 0; i < 6; i++) {
@@ -543,32 +538,32 @@ void detect_potentiometers() {
   Serial.printf("[Detect] POT2 (D1): R1=%d, R2=%d -> %s\n", r1_pot2, r2_pot2, pot2Connected ? "CONNECTED" : "NOT DETECTED");
   
   // 6. Finalize pin modes and hold state for low-power sleep
-#if (TIME_SYNC_MODE == 1)
-  // In LoRa sync mode, D0 and D1 are reserved for LoRa DIO1 and BUSY.
-  // We must configure them as inputs to let the SX1262 drive them.
-  pinMode(POT1_PIN, INPUT);
-  gpio_hold_dis((gpio_num_t)POT1_PIN);
-  pinMode(POT2_PIN, INPUT);
-  gpio_hold_dis((gpio_num_t)POT2_PIN);
-#else
-  if (pot1Connected) {
+  if (TimeSyncLoRa::radioMode != 0) {
+    // In LoRa sync mode, D0 and D1 are reserved for LoRa DIO1 and BUSY.
+    // We must configure them as inputs to let the SX1262 drive them.
     pinMode(POT1_PIN, INPUT);
     gpio_hold_dis((gpio_num_t)POT1_PIN);
-  } else {
-    pinMode(POT1_PIN, OUTPUT);
-    digitalWrite(POT1_PIN, LOW);
-    gpio_hold_en((gpio_num_t)POT1_PIN);
-  }
-  
-  if (pot2Connected) {
     pinMode(POT2_PIN, INPUT);
     gpio_hold_dis((gpio_num_t)POT2_PIN);
   } else {
-    pinMode(POT2_PIN, OUTPUT);
-    digitalWrite(POT2_PIN, LOW);
-    gpio_hold_en((gpio_num_t)POT2_PIN);
+    if (pot1Connected) {
+      pinMode(POT1_PIN, INPUT);
+      gpio_hold_dis((gpio_num_t)POT1_PIN);
+    } else {
+      pinMode(POT1_PIN, OUTPUT);
+      digitalWrite(POT1_PIN, LOW);
+      gpio_hold_en((gpio_num_t)POT1_PIN);
+    }
+    
+    if (pot2Connected) {
+      pinMode(POT2_PIN, INPUT);
+      gpio_hold_dis((gpio_num_t)POT2_PIN);
+    } else {
+      pinMode(POT2_PIN, OUTPUT);
+      digitalWrite(POT2_PIN, LOW);
+      gpio_hold_en((gpio_num_t)POT2_PIN);
+    }
   }
-#endif
   
   // 7. Restore D6 and D7 to default states
   pinMode(EXT_BUTTON_PIN, INPUT_PULLUP);
@@ -611,13 +606,9 @@ void setup() {
   initLedsAndButtons();
   updateLedsAndButtons(); // Perform initial sample
 
-#if (TIME_SYNC_MODE == 1)
-  if (!TimeSyncLoRa::init(TIME_SYNC_MASTER)) {
+  if (!TimeSyncLoRa::init(NODE_ID == NODE_A)) {
     Serial.println("[System] LoRa TimeSync Init Failed!");
   }
-#else
-  Serial.println("[LoRa] SX1262 LoRa module disabled. D8/D9/D10 pins freed.");
-#endif
 
   buttonLastState = getWioButtonRawState();
   lastRawState = buttonLastState;
@@ -643,26 +634,26 @@ void setup() {
   
   // Populate initial readings to fill the ring buffers immediately
   for (int i = 0; i < 11; i++) {
-#if (TIME_SYNC_MODE == 0 || NODE_ID == NODE_A)
-    if (pot1Connected) {
-      analogSetPinAttenuation(POT1_PIN, ADC_11db);
-      delay(1);
-      pot1Buffer.push(analogRead(POT1_PIN));
+    if (TimeSyncLoRa::radioMode == 0 || NODE_ID == NODE_A) {
+      if (pot1Connected) {
+        analogSetPinAttenuation(POT1_PIN, ADC_11db);
+        delay(1);
+        pot1Buffer.push(analogRead(POT1_PIN));
+      } else {
+        pot1Buffer.push(2048);
+      }
+      
+      if (pot2Connected) {
+        analogSetPinAttenuation(POT2_PIN, ADC_11db);
+        delay(1);
+        pot2Buffer.push(analogRead(POT2_PIN));
+      } else {
+        pot2Buffer.push(2048);
+      }
     } else {
-      pot1Buffer.push(2048);
+      pot1Buffer.push(2048); // Dummy middle value
+      pot2Buffer.push(2048); // Dummy middle value
     }
-    
-    if (pot2Connected) {
-      analogSetPinAttenuation(POT2_PIN, ADC_11db);
-      delay(1);
-      pot2Buffer.push(analogRead(POT2_PIN));
-    } else {
-      pot2Buffer.push(2048);
-    }
-#else
-    pot1Buffer.push(2048); // Dummy middle value
-    pot2Buffer.push(2048); // Dummy middle value
-#endif
     if (!ampIsMuted) {
       analogSetPinAttenuation(BATTERY_ADC_PIN, ADC_11db);
       delay(1);
@@ -677,7 +668,6 @@ void setup() {
 
 unsigned long lastPlaybackTime = 0;
 
-#if (TIME_SYNC_MODE == 1)
 static uint32_t scheduledPlayTime = 0;
 static bool playScheduled = false;
 static char scheduledPlayFile[64] = {0};
@@ -711,7 +701,6 @@ void enterLightSleepIfNeeded() {
     gpio_hold_dis((gpio_num_t)AMP_SD_PIN);
   }
 }
-#endif
 
 void handleSerialCommands() {
   if (Serial.available()) {
@@ -794,10 +783,7 @@ void printStatusSerial() {
     
     float cpuTemperature = readCPUTemperature();
     float batVoltage = readVbat();
-    bool loraStatus = false;
-#if (TIME_SYNC_MODE == 1)
-    loraStatus = TimeSyncLoRa::checkHardwareConnection();
-#endif
+    bool loraStatus = (TimeSyncLoRa::radioMode != 0) && TimeSyncLoRa::checkHardwareConnection();
 
     uint32_t tsyncMs = TimeSyncLoRa::getTimeSinceLastSyncMs();
     char syncStr[16];
@@ -878,12 +864,11 @@ void loop() {
   // Poll non-blocking audio playback state machine transitions
   handleAudioState();
 
-#if (TIME_SYNC_MODE == 1)
-  TimeSyncLoRa::update();
-#endif
+  if (TimeSyncLoRa::radioMode != 0) {
+    TimeSyncLoRa::update();
+  }
 
-#if (TIME_SYNC_MODE == 1)
-  {
+  if (TimeSyncLoRa::radioMode != 0) {
     char triggerFile[32] = {0};
     uint32_t triggerTime = 0;
     bool hasTrigger = false;
@@ -916,7 +901,6 @@ void loop() {
       playStartTime = millis();
     }
   }
-#endif
 
   printStatusSerial();
 
@@ -928,7 +912,7 @@ void loop() {
     setXiaoLedMode(LED_MODE_OFF);
   }
 
-#if (TIME_SYNC_MODE == 1)
-  enterLightSleepIfNeeded();
-#endif
+  if (TimeSyncLoRa::radioMode != 0) {
+    enterLightSleepIfNeeded();
+  }
 }

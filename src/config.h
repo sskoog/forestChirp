@@ -25,11 +25,7 @@
 // Set to 1 to disable deep sleep and enable active serial debugging
 #define DEBUG_NO_SLEEP 1 
 
-// Wireless Synchronization Mode Switches
-// 0 = Normal/Local Playback Mode (independent offline playback)
-// 1 = LoRa Clock Synchronization Mode
-// 2 = ESP-NOW Clock Synchronization Mode
-#define TIME_SYNC_MODE  1  // Default to 1 (LoRa Clock Sync) for Config 2
+
 
 // LoRa RF Settings (Sweden Deployment / Coexistence Config)
 #define LORA_FREQUENCY        868.0   // Center carrier frequency in MHz (EU868 band)

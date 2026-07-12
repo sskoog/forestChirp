@@ -43,6 +43,8 @@ namespace TimeSyncLoRa {
         uint8_t buttonState;  // Button state (0 = pressed, 1 = released)
     };
 
+    extern volatile int radioMode;
+
     // Module Lifecycle & Operations
     bool init(bool isMaster);
     void update();
@@ -58,6 +60,7 @@ namespace TimeSyncLoRa {
     void broadcastPlayTrigger(const char* filename, uint32_t delayMs, const NodeConfig* nodeConfigs);
     bool checkPlayTrigger(char* filenameOut, uint32_t& triggerTimeOut);
     void sendNodeAData(uint8_t buttonState);
+    void sleep();
 
 } // namespace TimeSyncLoRa
 

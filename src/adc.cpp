@@ -1,6 +1,7 @@
 #include "adc.h"
 #include "config.h"
 #include "audio_output.h"
+#include "time_sync_lora.h"
 #include <driver/temp_sensor.h>
 #include <esp_rom_gpio.h>
 #include <soc/gpio_sig_map.h>
@@ -139,7 +140,7 @@ void adcTimerTask(void *pvParameters) {
   for (;;) {
     vTaskDelayUntil(&xLastWakeTime, xFrequency);
     
-    #if (TIME_SYNC_MODE == 0 || NODE_ID == NODE_A)
+    if (TimeSyncLoRa::radioMode == 0 || NODE_ID == NODE_A) {
     // Potentiometer inputs are unshared, safe to read anytime
     if (pot1Connected) {
       analogSetPinAttenuation(POT1_PIN, ADC_11db);
@@ -149,7 +150,7 @@ void adcTimerTask(void *pvParameters) {
       analogSetPinAttenuation(POT2_PIN, ADC_11db);
       pot2Buffer.push(analogRead(POT2_PIN));
     }
-    #endif
+    }
     
     if (!ampIsMuted) {
       analogSetPinAttenuation(BATTERY_ADC_PIN, ADC_11db);
@@ -157,7 +158,7 @@ void adcTimerTask(void *pvParameters) {
     }
     
     // 2. Call getPotFrequency() and getPotVolume() to update smoothed variables
-    #if (TIME_SYNC_MODE == 0 || NODE_ID == NODE_A)
+    if (TimeSyncLoRa::radioMode == 0 || NODE_ID == NODE_A) {
     if (pot1Connected) {
       float p1 = getPot1_scaled();
       int16_t dqs = (int16_t)roundf(p1 * 360.0f);
@@ -172,13 +173,13 @@ void adcTimerTask(void *pvParameters) {
       targetNodeConfigs[NODE_A].dfs_freq_mH = dfs;
       activeDfsFreqMh = dfs;
     }
-    #endif
+    }
     
     if (out) {
         out->SetVolumeGain( getTargetVolume_log() );
     }
     
-    #if (TIME_SYNC_MODE == 0)
+    if (TimeSyncLoRa::radioMode == 0) {
     if (0) {  
       // Use pot1 to set frequency
       if (pot1Connected) {
@@ -197,8 +198,8 @@ void adcTimerTask(void *pvParameters) {
         currentDspMode = mode;
       }
     }
-    #else
+    } else {
     toneFrequency = 444.0f;
-    #endif
+    }
   }
 }
