@@ -837,9 +837,9 @@ void printStatusSerial() {
                     );
     } else {
       // Master specific outputs
-      Serial.printf("POT[1,2]: %3d %3d | Btn: %d | ",
-                      readPot2_uint8(), // Pot 1
-                      readPot1_uint8(), // Pot 2
+      Serial.printf("Pots: %3d %3d | Btn: %d | ",
+                      readPot1_uint8(), // Pot 1
+                      readPot2_uint8(), // Pot 2
                       debouncedState
                     );
     }
@@ -880,17 +880,6 @@ void loop() {
 
 #if (TIME_SYNC_MODE == 1)
   TimeSyncLoRa::update();
-#if (NODE_ID == NODE_A)
-  // NODE_A: Broadcast potentiometer and button data 5 times per second (200 ms + Jitter)
-  static unsigned long lastNodeABroadcast = 0;
-  static unsigned int nodeABroadcastInterval = 200;
-  if (millis() - lastNodeABroadcast >= nodeABroadcastInterval) {
-    lastNodeABroadcast = millis();
-    // Jitter interval by +/- 30 ms to break periodic alignment collisions with slave sync requests
-    nodeABroadcastInterval = 200 + (int)(esp_random() % 61) - 30;
-    TimeSyncLoRa::sendNodeAData((uint8_t)debouncedState);
-  }
-#endif
 #endif
 
 #if (TIME_SYNC_MODE == 1)
