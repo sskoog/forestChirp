@@ -76,12 +76,13 @@ namespace TimeSyncLoRa {
             restoreSpiMiso();
             return false;
         }
+        radioMode = 1; // IDLE (standby)
         
         state = radioModule.startTransmit(data, len);
         if (state == RADIOLIB_ERR_NONE) {
             loraTxActive = true;
             loraTxStartTime = millis();
-            radioMode = 2; // Enabled, sending
+            radioMode = 2; // TX
             return true;
         } else {
             restoreSpiMiso();
@@ -99,7 +100,7 @@ namespace TimeSyncLoRa {
                 
                 lastTxState = radioModule.finishTransmit();
                 loraTxActive = false;
-                radioMode = 3; // Enabled, receiving
+                radioMode = 3; // RX
                 
                 // Put radio back in receive mode
                 if (isMasterNode) {
@@ -128,7 +129,7 @@ namespace TimeSyncLoRa {
                 lastTxState = RADIOLIB_ERR_TX_TIMEOUT;
                 radioModule.finishTransmit();
                 loraTxActive = false;
-                radioMode = 3; // Enabled, receiving
+                radioMode = 3; // RX
                 
                 if (isMasterNode) {
                     radioModule.startReceive();
@@ -279,7 +280,7 @@ namespace TimeSyncLoRa {
             return false;
         }
 
-        radioMode = 3; // Enabled, receiving
+        radioMode = 3; // RX
         Serial.printf("[LoRa] Initialized successfully. Role: %s | Freq: %.1f MHz | BW: %.1f kHz | SF: %d | CR: %d | Sync: 0x%02X | Power: %d dBm | Preamble: %d syms\n",
                       isMaster ? "MASTER" : "SLAVE", LORA_FREQUENCY, LORA_BANDWIDTH, LORA_SF, LORA_CR, LORA_SYNC_WORD, LORA_POWER, LORA_PREAMBLE_SYMBOLS);
         loraInitialized = true;
@@ -676,6 +677,7 @@ namespace TimeSyncLoRa {
             prepareSpiMiso();
             radioModule.sleep();
             restoreSpiMiso();
+            radioMode = 4; // SLEEP
         }
     }
 

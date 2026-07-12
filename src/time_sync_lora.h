@@ -43,6 +43,16 @@ namespace TimeSyncLoRa {
         uint8_t buttonState;  // Button state (0 = pressed, 1 = released)
     };
 
+    // radioMode state representations:
+    //  0 = Disabled / Off
+    // -1 = SX1262 SPI error
+    // -2 = SX1262 not present (hardware not connected)
+    //  1 = IDLE (Maps to SX1262 STDBY_RC or STDBY_XOSC hardware states)
+    //  2 = TX (Maps to SX1262 TX hardware state during packet transmission)
+    //  3 = RX (Maps to SX1262 RX hardware state. SX1262 can operate in:
+    //         - Continuous RX: Master constantly listens on the carrier.
+    //         - Duty Cycled RX: Follower oscillates between listening and sleeping to conserve power.)
+    //  4 = SLEEP (Maps to SX1262 SLEEP low-power mode)
     extern volatile int radioMode;
 
     // Module Lifecycle & Operations
