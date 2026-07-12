@@ -87,9 +87,7 @@ void playSound(const String& targetFile, uint8_t volume) {
   
   if (currentPlaybackState != PLAYSTATE_IDLE) {
     muteAmplifier();
-    if (mp3 && mp3->isRunning()) {
-      mp3->stop();
-    }
+    stopAudioStreams();
     currentPlaybackState = PLAYSTATE_IDLE;
   }
   

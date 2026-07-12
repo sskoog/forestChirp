@@ -5,6 +5,7 @@
 #include <Update.h>
 #include <AudioGeneratorMP3.h>
 #include <LittleFS.h>
+#include "fs_manager.h"
 
 // External pipeline pointers defined in main.cpp or libraries
 extern WebServer server;
@@ -249,9 +250,7 @@ void enterOTAMode() {
   otaModeActive = true;
   otaStartTime = millis();
   
-  if (mp3 && mp3->isRunning()) {
-    mp3->stop();
-  }
+  stopAudioStreams();
   
   Serial.println("[OTA] Starting WiFi SoftAP...");
   WiFi.softAP("forestChirp_OTA", "chirp1234");

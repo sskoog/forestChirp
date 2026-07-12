@@ -26,5 +26,6 @@ void playSound(const String& targetFile, uint8_t volume = 63);
 void playRandomSound();
 void cleanupAudioSources();
 void handleAudioState();
+void stopAudioStreams();
 
 #endif // FS_MANAGER_H

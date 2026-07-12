@@ -237,13 +237,17 @@ private:
 };
 
 
-void playTestTone() {
+void stopAudioStreams() {
     if (mp3 && mp3->isRunning()) {
         mp3->stop();
     }
     if (wavGen && wavGen->isRunning()) {
         wavGen->stop();
     }
+}
+
+void playTestTone() {
+    stopAudioStreams();
     
     if (!sineSource) {
         sineSource = new EndlessSineSource();
@@ -333,23 +337,13 @@ void onButtonSingleClick() {
       }
     } else {
       Serial.println("[Button] Slave single-press: Playing random bird sound...");
-      if (mp3 && mp3->isRunning()) {
-        mp3->stop();
-      }
-      if (wavGen && wavGen->isRunning()) {
-        wavGen->stop();
-      }
+      stopAudioStreams();
       playRandomSound();
       playStartTime = millis();
     }
   } else {
     Serial.println("[Button] Single-press detected! Playing random bird sound...");
-    if (mp3 && mp3->isRunning()) {
-      mp3->stop();
-    }
-    if (wavGen && wavGen->isRunning()) {
-      wavGen->stop();
-    }
+    stopAudioStreams();
     playRandomSound();
     playStartTime = millis();
   }
@@ -1009,12 +1003,7 @@ void loop() {
     if (playScheduled && (millis() >= scheduledPlayTime)) {
       playScheduled = false;
       
-      if (mp3 && mp3->isRunning()) {
-        mp3->stop();
-      }
-      if (wavGen && wavGen->isRunning()) {
-        wavGen->stop();
-      }
+      stopAudioStreams();
       // DO NOT UNMUTE AMPLIFIER HERE! 
       // It's dealt with intelligently in playSound()!
       setWioLedMode(LED_MODE_ON); // Turn green LED ON
