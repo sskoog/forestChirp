@@ -109,14 +109,12 @@ namespace TimeSyncLoRa {
                 }
                 
                 restoreSpiMiso();
-                if (isMasterNode) {
-                    if (lastTxState != RADIOLIB_ERR_NONE) {
+                if (lastTxState != RADIOLIB_ERR_NONE) {
+                    if (isMasterNode) {
                         Serial.printf("[LoRa] Master response transmit failed, code: %d\n", lastTxState);
                     } else {
-                        Serial.println("[LoRa] Master response transmit complete.");
+                        Serial.printf("[LoRa] Slave sync request transmit failed, code: %d\n", lastTxState);
                     }
-                } else {
-                    Serial.printf("[LoRa] Slave sync request transmit complete (code: %d). Temporary continuous RX enabled.\n", lastTxState);
                 }
             } else if (millis() - loraTxStartTime > LORA_TX_TIMEOUT_MS) {
                 // Timeout Guard: If transmission takes longer than timeout limit, force clear it
