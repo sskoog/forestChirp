@@ -782,6 +782,74 @@ void handleSerialCommands() {
 }
 
 
+void printStatusSerial() {
+  static unsigned long lastDebugPrintSecond = 0;
+  
+  // Get synchronized time via LoRa (or local fallback)
+  unsigned long currentMasterSecond = TimeSyncLoRa::getMasterTime() / 1000;
+  
+  if (currentMasterSecond != lastDebugPrintSecond) {
+    lastDebugPrintSecond = currentMasterSecond;
+    
+    float cpuTemperature = readCPUTemperature();
+    float batVoltage = readVbat();
+    bool loraStatus = false;
+#if (TIME_SYNC_MODE == 1)
+    loraStatus = TimeSyncLoRa::checkHardwareConnection();
+#endif
+
+    uint32_t tsyncMs = TimeSyncLoRa::getTimeSinceLastSyncMs();
+    char syncStr[16];
+    if (tsyncMs == 999999) {
+        strcpy(syncStr, "never");
+    } else {
+        sprintf(syncStr, "%05u", tsyncMs / 10);
+    }
+
+    char serialString[256];
+    int len = 0;
+
+    // 1. Header with Node letter
+    len += snprintf(serialString + len, sizeof(serialString) - len, 
+                    "[Node %c] ", 'A' + NODE_ID);
+    
+    // 2. Up-time, Master-time, and Sync-time (using %5s for the sync time to handle both "never" and 5-digit padded number)
+    len += snprintf(serialString + len, sizeof(serialString) - len, 
+                    "Time[UP,LORA,SYNC] %07u %07u %5s | ",
+                    millis() / 10,
+                    TimeSyncLoRa::getMasterTime() / 10,
+                    syncStr);
+
+    // 3. Audio status (DSP Mode, Volume, Mute state)
+    len += snprintf(serialString + len, sizeof(serialString) - len, 
+                    "Audio: %d,%0.2f, %s | ",
+                    currentDspMode,
+                    getTargetVolume_log(),
+                    !ampIsMuted ? " ON" : "OFF");
+
+    // 4. Node-specific tail data
+    if (NODE_ID != NODE_A) {
+      // Slave specific outputs
+      len += snprintf(serialString + len, sizeof(serialString) - len, 
+                      "Bat: %.1f V | CPU: %.0f C | LORA: %s\n",
+                      batVoltage,
+                      cpuTemperature,
+                      loraStatus ? " OK" : "NOK");
+    } else {
+      // Master specific outputs
+      len += snprintf(serialString + len, sizeof(serialString) - len, 
+                      "POT1: %.3f | POT2: %.3f | Button: %d | CPU: %.0f C | Bat: %.1f V\n",
+                      readPot2_scaled(), // Pot 1
+                      readPot1_scaled(), // Pot 2
+                      debouncedState,
+                      cpuTemperature,
+                      batVoltage);
+    }
+
+    Serial.print(serialString);
+  }
+}
+
 void loop() {
   // MAIN LOOP
   updateLedsAndButtons();
@@ -863,54 +931,7 @@ void loop() {
   }
 #endif
 
-  static unsigned long lastDebugPrintSecond = 0;
-  unsigned long currentMasterSecond = TimeSyncLoRa::getMasterTime() / 1000;
-  if (currentMasterSecond != lastDebugPrintSecond) {
-    lastDebugPrintSecond = currentMasterSecond;
-    float curTemp = readCPUTemperature();
-    bool loraOk = false;
-#if (TIME_SYNC_MODE == 1)
-    loraOk = TimeSyncLoRa::checkHardwareConnection();
-#endif
-    if (NODE_ID != NODE_A) {
-      uint32_t tsyncMs = TimeSyncLoRa::getTimeSinceLastSyncMs();
-      uint32_t zzz_val = (tsyncMs == 999999) ? 9999999 : (tsyncMs / 10);
-      Serial.printf("[%c] Time[UP,LORA,SYNC] %07u,%07u,%07u | Audio: %d,%0.2f, %s | Bat: %.1f V | CPU: %.0f C | LORA: %s\n",
-                    'A' + NODE_ID,
-                    millis() / 10,
-                    TimeSyncLoRa::getMasterTime() / 10,
-                    zzz_val,
-                    currentDspMode,
-                    getTargetVolume_log(),
-                    !ampIsMuted ? " ON" : "OFF",
-                    readVbat(),
-                    curTemp,
-#if (TIME_SYNC_MODE == 1)
-                    loraOk ? " OK" : "NOK"
-#else
-                    "N/A"
-#endif
-      );
-    } else {
-      // MASTER NODE_A
-      uint32_t tsyncMs = TimeSyncLoRa::getTimeSinceLastSyncMs();
-      uint32_t zzz_val = (tsyncMs == 999999) ? 9999999 : (tsyncMs / 10);
-      Serial.printf("[%c] Time[UP,LORA,SYNC] %07u,%07u,%07u | Audio: %d,%0.2f, %s | POT1: %.3f | POT2: %.3f | Button: %d | CPU: %.0f C | Bat: %.1f V\n",
-                    'A' + NODE_ID,
-                    millis() / 10,
-                    TimeSyncLoRa::getMasterTime() / 10,
-                    zzz_val,
-                    currentDspMode,
-                    getTargetVolume_log(),
-                    !ampIsMuted ? " ON" : "OFF",
-                    readPot2_scaled(), // Pot 1 (Volume, wiper on D5)
-                    readPot1_scaled(), // Pot 2 (DSP, wiper on D9)
-                    debouncedState,
-                    curTemp,
-                    readVbat()
-      );
-    }
-  }
+  printStatusSerial();
 
   // Update XIAO_LED based on audio playback state
   bool isAudioActive = (mp3 && mp3->isRunning()) || (wavGen && wavGen->isRunning());
