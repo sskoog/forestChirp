@@ -93,9 +93,7 @@ void playSound(const String& targetFile, uint8_t volume) {
   
   String absolutePath = targetFile.startsWith("/") ? targetFile : "/" + targetFile;
   fileSource = new AudioFileSourceLittleFS(absolutePath.c_str());
-  if (fileSource->isOpen()) {
-    Serial.println("[Playback] File opened successfully.");
-  } else {
+  if (!fileSource->isOpen()) {
     Serial.println("[Playback] Error: File failed to open!");
     currentPlayingFile = "";
     return;
@@ -152,8 +150,6 @@ void handleAudioState() {
       // Normal decoding of mp3 and streaming of I2S samples.
       if (mp3 && mp3->isRunning()) {
         if ( !mp3->loop() ) {
-          // End of MP3 reached, stream post-silence and mute.
-          Serial.printf("[Playback] Decoder finished. Appending %d ms silence...\n", AUDIO_POST_GRACETIME_MS);
           if (out) {
             // Write silence only if output stream still exists. 
             // This prevents writing to memory not assigned for playback (crash)
