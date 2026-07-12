@@ -124,6 +124,10 @@ public:
         
         return true;
     }
+
+    void flush() override {
+        yield();
+    }
     
     inline int16_t applyGain_int(int16_t sampleVal) {
         // Apply gain on sample(s) using only integer operations (Q15 fixed-point)

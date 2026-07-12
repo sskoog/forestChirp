@@ -23,6 +23,13 @@
 #include "time_sync_lora.h"
 #endif
 
+class NullPrint : public Print {
+public:
+    size_t write(uint8_t c) override { return 1; }
+    size_t write(const uint8_t *buffer, size_t size) override { return size; }
+};
+static NullPrint nullPrint;
+
 extern String currentPlayingFile;
 
 // Target tone parameters (controlled via pots)
@@ -626,7 +633,7 @@ void setup() {
   scanSoundFiles();
 
   // Setup I2S Audio Pipeline
-  audioLogger = &Serial;
+  audioLogger = &nullPrint;
   out = new FilteredAudioOutputI2S();
   out->SetVolumeGain(getTargetVolume_log());
   out->SetPinout(I2S_BCLK, I2S_LRCK, I2S_DOUT);
