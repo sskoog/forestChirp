@@ -321,119 +321,159 @@ void goToSleep() {
   esp_deep_sleep_start();
 }
 
-// Non-blocking button tracking state
-uint32_t lastDebounceTime = 0;
-bool lastRawState = HIGH;
-bool debouncedState = HIGH;
-
-uint32_t buttonPressTime = 0;
-bool buttonLastState = HIGH;
-bool buttonHeldChecked = false;
-
-uint32_t lastClickTime = 0;
-int buttonClickCount = 0;
-bool clickTimerActive = false;
-
-void handleButton() {
-  bool rawState = getWioButtonRawState();
-  
-  if (rawState != lastRawState) {
-    lastDebounceTime = millis();
-  }
-  lastRawState = rawState;
-  
-  if ((millis() - lastDebounceTime) >= BUTTON_DEBOUNCE_MS) {
-    if (rawState != debouncedState) {
-      debouncedState = rawState;
-      
-      if (debouncedState == LOW) {
-        buttonPressTime = millis();
-        buttonHeldChecked = false;
+void onButtonSingleClick() {
+  if (TimeSyncLoRa::radioMode > 0) {
+    if (NODE_ID == NODE_A) {
+      if (!mp3Files.empty()) {
+        int idx = random(0, mp3Files.size());
+        String target = "/" + mp3Files[idx];
+        TimeSyncLoRa::broadcastPlayTrigger(target.c_str(), targetPlaybackDelayMs, targetNodeConfigs);
       } else {
-        uint32_t holdDuration = millis() - buttonPressTime;
-        if (holdDuration < BUTTON_LONG_PRESS_MS) {
-          buttonClickCount++;
-          lastClickTime = millis();
-          clickTimerActive = true;
-        }
+        Serial.println("[Button] Master single-press: No MP3 files in LittleFS to broadcast!");
       }
+    } else {
+      Serial.println("[Button] Slave single-press: Playing random bird sound...");
+      if (mp3 && mp3->isRunning()) {
+        mp3->stop();
+      }
+      if (wavGen && wavGen->isRunning()) {
+        wavGen->stop();
+      }
+      playRandomSound();
+      playStartTime = millis();
     }
+  } else {
+    Serial.println("[Button] Single-press detected! Playing random bird sound...");
+    if (mp3 && mp3->isRunning()) {
+      mp3->stop();
+    }
+    if (wavGen && wavGen->isRunning()) {
+      wavGen->stop();
+    }
+    playRandomSound();
+    playStartTime = millis();
   }
+}
+
+void onButtonDoubleClick() {
+  float curVol = getTargetVolume_log();
+  if (curVol < 0.05f) setTargetVolume_log(0.05f);
+  else if (curVol < 0.10f) setTargetVolume_log(0.10f);
+  else if (curVol < 0.20f) setTargetVolume_log(0.20f);
+  else if (curVol < 0.50f) setTargetVolume_log(0.50f);
+  else setTargetVolume_log(VOLUME_LOG_MIN);
   
-  if (debouncedState == LOW && !buttonHeldChecked) {
-    if ((millis() - buttonPressTime) >= BUTTON_LONG_PRESS_MS) {
-      buttonHeldChecked = true;
-      Serial.println("[Button] Long press detected! Entering OTA Mode.");
-      
-      for (int i = 0; i < 8; i++) {
-        digitalWrite(LED_PIN, HIGH);
-        delay(80);
-        digitalWrite(LED_PIN, LOW);
-        delay(80);
-      }
-      enterOTAMode();
-    }
+  if (out) {
+    out->SetVolumeGain(getTargetVolume_log());
   }
-  
-  if (clickTimerActive && (millis() - lastClickTime >= BUTTON_CLICK_TIMEOUT)) {
-    if (buttonClickCount == 1) {
-      if (TimeSyncLoRa::radioMode > 0) {
-        if (NODE_ID == NODE_A) {
-          if (!mp3Files.empty()) {
-            int idx = random(0, mp3Files.size());
-            String target = "/" + mp3Files[idx];
-            TimeSyncLoRa::broadcastPlayTrigger(target.c_str(), targetPlaybackDelayMs, targetNodeConfigs);
-          } else {
-            Serial.println("[Button] Master single-press: No MP3 files in LittleFS to broadcast!");
-          }
-        } else {
-          Serial.println("[Button] Slave single-press: Playing random bird sound...");
-          if (mp3 && mp3->isRunning()) {
-            mp3->stop();
-          }
-          if (wavGen && wavGen->isRunning()) {
-            wavGen->stop();
-          }
-          playRandomSound();
-          playStartTime = millis();
-        }
-      } else {
-        Serial.println("[Button] Single-press detected! Playing random bird sound...");
-        if (mp3 && mp3->isRunning()) {
-          mp3->stop();
-        }
-        if (wavGen && wavGen->isRunning()) {
-          wavGen->stop();
-        }
-        playRandomSound();
-        playStartTime = millis();
-      }
-    } else if (buttonClickCount == 2) {
-      // Double click cycles volume gain
-      float curVol = getTargetVolume_log();
-      if (curVol < 0.05f) setTargetVolume_log(0.05f);
-      else if (curVol < 0.10f) setTargetVolume_log(0.10f);
-      else if (curVol < 0.20f) setTargetVolume_log(0.20f);
-      else if (curVol < 0.50f) setTargetVolume_log(0.50f);
-      else setTargetVolume_log(VOLUME_LOG_MIN);
-      
-      if (out) {
-        out->SetVolumeGain(getTargetVolume_log());
-      }
-      Serial.printf("[Button] Cycled Volume Gain to: %.3f\n", getTargetVolume_log());
-    } else if (buttonClickCount >= 5) {
-      Serial.println("[Button] Rapid 5-click toggle detected! Resetting ESP32...");
-      for (int i = 0; i < 6; i++) {
-        digitalWrite(LED_PIN, HIGH);
-        delay(50);
-        digitalWrite(LED_PIN, LOW);
-        delay(50);
-      }
-      ESP.restart();
-    }
+  Serial.printf("[Button] Cycled Volume Gain to: %.3f\n", getTargetVolume_log());
+}
+
+void onButtonLongPress() {
+  Serial.println("[Button] Long press detected! Entering OTA Mode.");
+  for (int i = 0; i < 8; i++) {
+    digitalWrite(LED_PIN, HIGH);
+    delay(80);
+    digitalWrite(LED_PIN, LOW);
+    delay(80);
+  }
+  enterOTAMode();
+}
+
+void onButtonFiveClicks() {
+  Serial.println("[Button] Rapid 5-click toggle detected! Resetting ESP32...");
+  for (int i = 0; i < 6; i++) {
+    digitalWrite(LED_PIN, HIGH);
+    delay(50);
+    digitalWrite(LED_PIN, LOW);
+    delay(50);
+  }
+  ESP.restart();
+}
+
+class ButtonDebouncer {
+public:
+    bool debouncedState = HIGH;
+    bool lastRawState = HIGH;
+    uint32_t lastDebounceTime = 0;
     
-    buttonClickCount = 0;
-    clickTimerActive = false;
+    uint32_t pressTime = 0;
+    bool heldChecked = false;
+    uint32_t lastClickTime = 0;
+    int clickCount = 0;
+    bool clickTimerActive = false;
+    const char* name;
+
+    ButtonDebouncer(const char* btnName) : name(btnName) {}
+
+    void update(bool rawState, uint32_t debounceMs, uint32_t longPressMs) {
+        if (rawState != lastRawState) {
+            lastDebounceTime = millis();
+        }
+        lastRawState = rawState;
+        
+        if ((millis() - lastDebounceTime) >= debounceMs) {
+            if (rawState != debouncedState) {
+                debouncedState = rawState;
+                
+                if (debouncedState == LOW) {
+                    pressTime = millis();
+                    heldChecked = false;
+                } else {
+                    uint32_t holdDuration = millis() - pressTime;
+                    if (holdDuration < longPressMs) {
+                        clickCount++;
+                        lastClickTime = millis();
+                        clickTimerActive = true;
+                    }
+                }
+            }
+        }
+        
+        if (debouncedState == LOW && !heldChecked) {
+            if ((millis() - pressTime) >= longPressMs) {
+                heldChecked = true;
+                Serial.printf("[%s] Long press triggered.\n", name);
+                onButtonLongPress();
+            }
+        }
+        
+        if (clickTimerActive && (millis() - lastClickTime >= BUTTON_CLICK_TIMEOUT)) {
+            if (clickCount == 1) {
+                Serial.printf("[%s] Single click triggered.\n", name);
+                onButtonSingleClick();
+            } else if (clickCount == 2) {
+                Serial.printf("[%s] Double click triggered.\n", name);
+                onButtonDoubleClick();
+            } else if (clickCount >= 5) {
+                Serial.printf("[%s] Five clicks triggered.\n", name);
+                onButtonFiveClicks();
+            }
+            clickCount = 0;
+            clickTimerActive = false;
+        }
+    }
+};
+
+ButtonDebouncer wioButton("WioButton");
+ButtonDebouncer extButton("ExtButton");
+
+void hardwareTimerTask(void *pvParameters) {
+  TickType_t xLastWakeTime = xTaskGetTickCount();
+  const TickType_t xFrequency = pdMS_TO_TICKS(20); // 20 ms = 50 Hz
+  
+  for (;;) {
+    vTaskDelayUntil(&xLastWakeTime, xFrequency);
+    
+    // 1. Update LEDs and read raw button states
+    updateLedsAndButtons();
+    
+    // 2. Debounce and process buttons
+    wioButton.update(getWioButtonRawState(), BUTTON_DEBOUNCE_MS, BUTTON_LONG_PRESS_MS);
+    extButton.update(getExternalButtonRawState(), BUTTON_DEBOUNCE_MS, BUTTON_LONG_PRESS_MS);
+    
+    // 3. Update ADC readings
+    updateAdcReadings();
   }
 }
 
@@ -610,12 +650,10 @@ void setup() {
     Serial.println("[System] LoRa TimeSync Init Failed!");
   }
 
-  buttonLastState = getWioButtonRawState();
-  lastRawState = buttonLastState;
-  debouncedState = buttonLastState;
-  if (buttonLastState == LOW) {
-    buttonPressTime = millis();
-  }
+  wioButton.debouncedState = getWioButtonRawState();
+  wioButton.lastRawState = getWioButtonRawState();
+  extButton.debouncedState = getExternalButtonRawState();
+  extButton.lastRawState = getExternalButtonRawState();
 
   // Mount LittleFS filesystem
   initFileSystem();
@@ -662,8 +700,8 @@ void setup() {
     delay(1);
   }
   
-  // Start the low-priority 25 Hz background ADC task on Core 1
-  xTaskCreatePinnedToCore(adcTimerTask, "adcTask", 4096, NULL, 1, NULL, 1);
+  // Start the unified 50 Hz background hardware processing task on Core 1
+  xTaskCreatePinnedToCore(hardwareTimerTask, "hwTask", 4096, NULL, 1, NULL, 1);
 }
 
 unsigned long lastPlaybackTime = 0;
@@ -729,10 +767,8 @@ void handleSerialCommands() {
       }
     } 
     else if (cmd.startsWith("p")) {
-      buttonClickCount = 1;
-      lastClickTime = millis();
-      clickTimerActive = true;
       Serial.println("\n[Serial] Simulating Master single-press button click...\n");
+      onButtonSingleClick();
     }
     else if (cmd.startsWith("m")) {
       int mode = cmd.substring(1).toInt();
@@ -825,11 +861,12 @@ void printStatusSerial() {
 
     // 6. Button status
     Serial.printf("Btns: %d %d | ", 
-                  debouncedState,
-                  getWioButtonRawState()
+                  wioButton.debouncedState,
+                  extButton.debouncedState
                   );
 
 
+    // 7. Potentiometer (printed as uint8_t, after digital filtering)
     char p1Str[8];
     char p2Str[8];
     if (pot1Connected) {
@@ -842,8 +879,6 @@ void printStatusSerial() {
     } else {
         strcpy(p2Str, "N/A");
     }
-
-    // 7. Potentiometer (printed as uint8_t, after digital filtering)
     Serial.printf("Pots: %3s %3s | ",
                   p1Str,
                   p2Str
@@ -856,15 +891,12 @@ void printStatusSerial() {
 
 void loop() {
   // MAIN LOOP
-  updateLedsAndButtons();
   handleSerialCommands();
   if (otaModeActive) {
     handleOTAServer();
     checkOtaTimeout();
     return;
   }
-
-  handleButton();
 
   if (wavGen && wavGen->isRunning()) {
     if (millis() - playStartTime > 5000) {

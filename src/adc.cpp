@@ -133,13 +133,7 @@ float readCPUTemperature() {
   return -999.0f;
 }
 
-void adcTimerTask(void *pvParameters) {
-  TickType_t xLastWakeTime = xTaskGetTickCount();
-  const TickType_t xFrequency = pdMS_TO_TICKS(40); // 40 ms = 25 Hz
-  
-  for (;;) {
-    vTaskDelayUntil(&xLastWakeTime, xFrequency);
-    
+void updateAdcReadings() {
     if (TimeSyncLoRa::radioMode == 0 || NODE_ID == NODE_A) {
     // Potentiometer inputs are unshared, safe to read anytime
     if (pot1Connected) {
@@ -201,5 +195,4 @@ void adcTimerTask(void *pvParameters) {
     } else {
     toneFrequency = 444.0f;
     }
-  }
 }

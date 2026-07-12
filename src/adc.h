@@ -19,8 +19,8 @@ float getPotVolume();
 float readVbat();
 float readCPUTemperature();
 
-// Background task
-void adcTimerTask(void *pvParameters);
+// Update ADC readings (called by hardware task)
+void updateAdcReadings();
 
 // Struct/buffer definitions so that main.cpp can access and pre-fill them
 struct AdcRingBuffer {
