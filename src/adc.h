@@ -4,18 +4,20 @@
 #include <Arduino.h>
 
 // Exposed functions
-int readPot1_raw();
-int readPot2_raw();
-float readPot1_scaled();
-float readPot2_scaled();
+int getPot1_raw();
+int getPot2_raw();
 float getPot1_scaled();
 float getPot2_scaled();
-uint16_t readPot1_uint16();
-uint16_t readPot2_uint16();
-uint8_t readPot1_uint8();
-uint8_t readPot2_uint8();
-float getPotFrequency();
-float getPotVolume();
+float getPot1_log();
+float getPot2_log();
+uint16_t getPot1_uint16();
+uint16_t getPot2_uint16();
+uint8_t getPot1_uint8();
+uint8_t getPot2_uint8();
+uint8_t getPot1_mode();
+uint8_t getPot2_mode();
+float getPot1_frequency();
+float getPot1_volume();
 float getVbat();
 const char* getBatteryChargeLevel();
 float readCPUTemperature();

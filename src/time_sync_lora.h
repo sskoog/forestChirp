@@ -17,8 +17,8 @@ namespace TimeSyncLoRa {
 
     // Node Configuration parameters for spatial rendering
     struct __attribute__((packed)) NodeConfig {
-        int16_t dqs_degrees;  // DQS rotation (0 - 360)
-        int16_t dfs_freq_mH;   // DFS frequency shift in mH (+/-)
+        int16_t dqs_degrees;    // DQS phase shift or rotation in degrees (0 - 360)
+        int16_t dfs_freq_mHz;   // DFS frequency shift in milli-Hertz (0 - 2000)
     };
 
     // Protocol packet payload struct

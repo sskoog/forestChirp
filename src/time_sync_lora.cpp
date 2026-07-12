@@ -418,7 +418,7 @@ namespace TimeSyncLoRa {
                         int node_idx = NODE_ID;
                         if (node_idx >= 0 && node_idx < 5) {
                             activeDqsDegrees = packet.nodeConfigs[node_idx].dqs_degrees;
-                            activeDfsFreqMh = packet.nodeConfigs[node_idx].dfs_freq_mH;
+                            activeDfsFreqMh = packet.nodeConfigs[node_idx].dfs_freq_mHz;
                             Serial.printf("[LoRa] Applied spatial config for Node ID %d: DQS=%d deg, DFS=%d mH\n", 
                                           node_idx, activeDqsDegrees, activeDfsFreqMh);
                         }
@@ -519,7 +519,7 @@ namespace TimeSyncLoRa {
         // Also schedule locally (using local Master config)
         if (nodeConfigs) {
             activeDqsDegrees = nodeConfigs[NODE_ID].dqs_degrees;
-            activeDfsFreqMh = nodeConfigs[NODE_ID].dfs_freq_mH;
+            activeDfsFreqMh = nodeConfigs[NODE_ID].dfs_freq_mHz;
             Serial.printf("[LoRa] Master applied local config: DQS=%d deg, DFS=%d mH\n", 
                           activeDqsDegrees, activeDfsFreqMh);
         } else {
@@ -584,8 +584,8 @@ namespace TimeSyncLoRa {
         static uint8_t lastSentButton = 255; // Force initial send
         static unsigned long lastSentTime = 0;
 
-        uint8_t curPot1 = readPot1_uint8();
-        uint8_t curPot2 = readPot2_uint8();
+        uint8_t curPot1 = getPot1_uint8();
+        uint8_t curPot2 = getPot2_uint8();
 
         bool change = (abs((int)curPot1 - (int)lastSentPot1) >= 3) ||
                       (abs((int)curPot2 - (int)lastSentPot2) >= 3) ||

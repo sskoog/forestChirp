@@ -458,6 +458,71 @@ public:
 ButtonDebouncer wioButton("WioButton");
 ButtonDebouncer extButton("ExtButton");
 
+uint8_t nodeID_check(uint8_t node_ID) {
+  // Sanity check node_ID and clamp to valid range
+  if (node_ID > 5) {
+    node_ID = NODE_A;
+  } else if (node_ID < 0) {
+    node_ID = NODE_A;
+  }
+  return node_ID;
+}
+
+void pot1_to_dqs(uint8_t node_ID) {
+  // Apply pot1 to DQS to node_ID 
+  // Audio phase delay through Hilbert transform
+  // Output range 0 - 360 deg 
+  float p1 = getPot1_scaled();
+  int16_t dqs = (int16_t)roundf(p1 * 360.0f);
+  dqs = constrain(dqs, 0, 360);
+  node_ID = nodeID_check(node_ID);
+  targetNodeConfigs[node_ID].dqs_degrees = dqs;
+  activeDqsDegrees = dqs;
+}
+
+void pot2_to_dfs(uint8_t node_ID) {
+  // Aplly pot2 to DFS to node_ID
+  // Audio continuous frequency shit via Hilbert transform
+  // Output range 0 - 2000 mHz
+  const int16_t max_dfs = 2000; // 2.0 Hz 
+  float p2 = getPot2_scaled();
+  int16_t dfs = (int16_t)roundf(p2 * max_dfs);
+  dfs = constrain(dfs, 0, max_dfs);
+  node_ID = nodeID_check(node_ID);
+  targetNodeConfigs[node_ID].dfs_freq_mHz = dfs;
+  activeDfsFreqMh = dfs;
+}
+
+
+void applyADCvalues() {
+  // Use ADC values and apply them to whatever function needed.
+  // Assuming all ADC-readings are already done by periodic task
+  
+  // 2. Call getPot1_frequency() and getPot1_volume() to update variables
+  if (TimeSyncLoRa::radioMode == 0 || NODE_ID == NODE_A) {
+    // Master Node and radio OFF: Local testing only?
+    // TBD
+  }
+  
+  // Use pot1 to set volume (if connected)
+  if (0) {  // DISABLED
+    if (pot1Connected) {
+      setTargetVolume_log( getPot1_log() );
+    }
+  }
+
+  if (NODE_ID == NODE_A) {
+    // Use pot1 to set DQS on master node
+    pot1_to_dqs(NODE_ID);  
+  }
+
+  if (NODE_ID == NODE_A) {
+    // Use pot2 to set DFS on master node
+    pot2_to_dfs(NODE_ID);
+  }
+}
+
+
 void hardwareTimerTask(void *pvParameters) {
   TickType_t xLastWakeTime = xTaskGetTickCount();
   const TickType_t xFrequency = pdMS_TO_TICKS(20); // 20 ms = 50 Hz
@@ -474,6 +539,8 @@ void hardwareTimerTask(void *pvParameters) {
     
     // 3. Update ADC readings
     updateAdcReadings();
+
+
   }
 }
 
@@ -786,7 +853,7 @@ void handleSerialCommands() {
       if (sscanf(cmd.c_str(), "c %d %d %d", &node_idx, &dqs, &dfs) == 3) {
         if (node_idx >= 0 && node_idx < 5) {
           targetNodeConfigs[node_idx].dqs_degrees = (int16_t)dqs;
-          targetNodeConfigs[node_idx].dfs_freq_mH = (int16_t)dfs;
+          targetNodeConfigs[node_idx].dfs_freq_mHz = (int16_t)dfs;
           Serial.printf("\n[Serial] Node %d configuration updated: DQS=%d deg, DFS=%d mHz\n\n", 
                         node_idx, dqs, dfs);
           // If we updated the local node configuration, apply it immediately
@@ -870,12 +937,12 @@ void printStatusSerial() {
     char p1Str[8];
     char p2Str[8];
     if (pot1Connected) {
-        sprintf(p1Str, "%3u", readPot1_uint8());
+        sprintf(p1Str, "%3u", getPot1_uint8());
     } else {
         strcpy(p1Str, "N/A");
     }
     if (pot2Connected) {
-        sprintf(p2Str, "%3u", readPot2_uint8());
+        sprintf(p2Str, "%3u", getPot2_uint8());
     } else {
         strcpy(p2Str, "N/A");
     }
@@ -898,6 +965,10 @@ void loop() {
     return;
   }
 
+  if (out) {
+    // An audio stream is ongoing, set the target volume and apply it to the audio output
+      out->SetVolumeGain( getTargetVolume_log() );
+  }
   if (wavGen && wavGen->isRunning()) {
     if (millis() - playStartTime > 5000) {
       Serial.println("[Playback] Test tone finished (5 second limit reached).");
