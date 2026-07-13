@@ -222,21 +222,25 @@ void goToSleep() {
 
 
 void enterLightSleepIfNeeded() {
-  // Go to sleep, if needed, depending on configuration.
-  return;
-#if (DEBUG_NO_SLEEP == 1 || NODE_ID == NODE_A)
+#if (DEBUG_NO_SLEEP == 1)
   return;
 #endif
 
   // Only enter light sleep if not in OTA mode, no active audio, and no play scheduled
   bool isAudioActive = (mp3 && mp3->isRunning()) || (wavGen && wavGen->isRunning());
   if (!otaModeActive && !isAudioActive && !playScheduled) {
+    uint32_t msToNextSync = TimeSyncLoRa::getMsUntilNextSync();
+    if (msToNextSync == 0) {
+      return; // Sync is due now, do not sleep
+    }
+    
     Serial.flush();
     
-    // Lock AMP_SD_PIN LOW to mute amplifier during sleep
-    pinMode(AMP_SD_PIN, OUTPUT);
-    digitalWrite(AMP_SD_PIN, LOW);
-    gpio_hold_en((gpio_num_t)AMP_SD_PIN);
+    // Mute amplifier during sleep if it was unmuted
+    bool wasUnmuted = !ampIsMuted;
+    if (wasUnmuted) {
+      muteAmplifier();
+    }
     
     // Enable wakeup on LoRa DIO1 (GPIO 39) going HIGH
     gpio_wakeup_enable((gpio_num_t)LORA_DIO1, GPIO_INTR_HIGH_LEVEL);
@@ -245,10 +249,11 @@ void enterLightSleepIfNeeded() {
     // Enable wakeup on Wio Button (GPIO 21) going LOW
     esp_sleep_enable_ext1_wakeup(1ULL << 21, ESP_EXT1_WAKEUP_ANY_LOW);
     
-    esp_light_sleep_start();
+    // Sleep for at most msToNextSync, capped at 10 seconds for general loop housekeeping
+    uint32_t sleepMs = min(msToNextSync, (uint32_t)10000);
+    esp_sleep_enable_timer_wakeup(sleepMs * 1000ULL);
     
-    // Release AMP_SD_PIN hold immediately upon waking up
-    gpio_hold_dis((gpio_num_t)AMP_SD_PIN);
+    esp_light_sleep_start();
   }
 }
 

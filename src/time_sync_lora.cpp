@@ -71,15 +71,13 @@ namespace TimeSyncLoRa {
     static volatile uint32_t requestSequence = 0;
     static volatile bool slaveWaitingForResponse = false;
     static volatile bool loraInitialized = false;
+    static volatile uint32_t consecutiveFailedRequests = 0;
+    static volatile uint32_t currentSyncInterval = 3000;
 
     // Trigger state variables
     static char pendingPlayFile[32] = {0};
     static volatile uint32_t pendingPlayMasterTime = 0;
     static volatile bool hasPendingPlay = false;
-
-    // Forward declarations of SPI MISO helpers
-    inline void prepareSpiMiso();
-    inline void restoreSpiMiso();
 
     // Calculate preamble symbols dynamically at compile time to satisfy the overlap guarantee:
     // Ts_micro = (2^SF) * 1000 / BW_kHz
@@ -97,11 +95,9 @@ namespace TimeSyncLoRa {
         }
         
         SpiLock lock;
-        prepareSpiMiso();
         
         // Use blocking transmit to guarantee high reliability and bypass non-blocking driver anomalies
         int state = radioModule.transmit(data, len);
-        restoreSpiMiso();
         
         if (state == RADIOLIB_ERR_NONE) {
             lastTxState = RADIOLIB_ERR_NONE;
@@ -121,7 +117,6 @@ namespace TimeSyncLoRa {
             // Ignore DIO1 for the first 15 ms of transmission to prevent race conditions with stale pins
             if ((millis() - loraTxStartTime > 15) && (digitalRead(LORA_DIO1) == HIGH)) {
                 SpiLock lock;
-                prepareSpiMiso();
                 
                 lastTxState = radioModule.finishTransmit();
                 loraTxActive = false;
@@ -140,8 +135,6 @@ namespace TimeSyncLoRa {
                         }
                     }
                 }
-                
-                restoreSpiMiso();
                 if (lastTxState != RADIOLIB_ERR_NONE) {
                     if (isMasterNode) {
                         Serial.printf("[LoRa] Master response transmit failed, code: %d\n", lastTxState);
@@ -151,7 +144,6 @@ namespace TimeSyncLoRa {
                 }
             } else if (millis() - loraTxStartTime > LORA_TX_TIMEOUT_MS) {
                 SpiLock lock;
-                prepareSpiMiso();
                 
                 lastTxState = RADIOLIB_ERR_TX_TIMEOUT;
                 radioModule.finishTransmit();
@@ -171,8 +163,6 @@ namespace TimeSyncLoRa {
                         }
                     }
                 }
-                
-                restoreSpiMiso();
                 if (isMasterNode) {
                     Serial.println("[LoRa] Master transmit TIMEOUT! Guard triggered.");
                 } else {
@@ -189,31 +179,23 @@ namespace TimeSyncLoRa {
             // Ignore DIO1 for the first 15 ms of transmission to prevent race conditions with stale pins
             if ((millis() - loraTxStartTime > 15) && (digitalRead(LORA_DIO1) == HIGH)) {
                 SpiLock lock;
-                prepareSpiMiso();
                 radioModule.finishTransmit();
                 loraTxActive = false;
-                restoreSpiMiso();
                 break;
             }
-            delay(1);
+            vTaskDelay(pdMS_TO_TICKS(1));
         }
         // Force clear if we hit the limit
         if (loraTxActive) {
             SpiLock lock;
-            prepareSpiMiso();
             radioModule.finishTransmit();
             loraTxActive = false;
-            restoreSpiMiso();
         }
     }
 
-    inline void prepareSpiMiso() {
-        // Obsolete: LORA_MISO pin sharing is disabled
-    }
+    
 
-    inline void restoreSpiMiso() {
-        // Obsolete: LORA_MISO pin sharing is disabled
-    }
+    
 
     const char* systemStateToString(SystemState state) {
         switch (state) {
@@ -239,7 +221,6 @@ namespace TimeSyncLoRa {
         if (!loraInitialized) return;
 
         SpiLock lock;
-        prepareSpiMiso();
 
         if (state == SystemState::IDLE) {
             radioModule.setPreambleLength(LORA_IDLE_PREAMBLE_SYMS);
@@ -256,8 +237,6 @@ namespace TimeSyncLoRa {
         else if (state == SystemState::PLAY) {
             lastStandbyActivityTime = millis();
         }
-
-        restoreSpiMiso();
     }
 
     bool init(bool isMaster) {
@@ -277,15 +256,15 @@ namespace TimeSyncLoRa {
 
         // 1. Hardware reset sequence (active-low reset)
         digitalWrite(LORA_RST, LOW);
-        delay(10); // Hold reset LOW for 10ms
+        vTaskDelay(pdMS_TO_TICKS(10)); // Hold reset LOW for 10ms
         digitalWrite(LORA_RST, HIGH);
-        delay(20); // Wait 20ms for SX1262 to boot up
+        vTaskDelay(pdMS_TO_TICKS(20)); // Wait 20ms for SX1262 to boot up
 
         // 2. Ensure NSS is driven HIGH (deselected) on startup
         pinMode(LORA_NSS, OUTPUT);
         digitalWrite(LORA_NSS, HIGH);
         
-        delay(10); // Give the SX1262 a few milliseconds to start up after reset release
+        vTaskDelay(pdMS_TO_TICKS(10)); // Give the SX1262 a few milliseconds to start up after reset release
 
         // 3. Explicitly initialize SPI with our custom pins first so register check works
         SPI.begin(LORA_SCK, LORA_MISO, LORA_MOSI, LORA_NSS);
@@ -294,9 +273,7 @@ namespace TimeSyncLoRa {
         if (!checkHardwareConnection()) {
             Serial.println("[LoRa] Init aborted: Wio LoRa board not detected.");
             SpiLock lock;
-            prepareSpiMiso();
             uint8_t val = radioMod->SPIreadRegister(0x08E7);
-            restoreSpiMiso();
             if (val == 0xFF) {
                 radioMode = -2; // SX1262 not present
             } else {
@@ -366,7 +343,6 @@ namespace TimeSyncLoRa {
 
     static void sendSyncRequest() {
         SpiLock lock;
-        prepareSpiMiso();
 
         SyncRequestPacket request;
         request.type = PacketType::SYNC_REQUEST;
@@ -378,12 +354,10 @@ namespace TimeSyncLoRa {
             slaveWaitingForResponse = true;
             Serial.printf("[LoRa] Slave sync request sent | Seq: %u | t0: %u\n", request.seq, request.t0);
         }
-
-        restoreSpiMiso();
     }
 
     static void triggerImmediateSyncRequest() {
-        lastRequestTime = millis() - 10000;
+        lastRequestTime = millis() - currentSyncInterval - 1;
     }
 
     void update() {
@@ -396,7 +370,6 @@ namespace TimeSyncLoRa {
                 uint32_t t1 = millis();
                 
                 SpiLock lock;
-                prepareSpiMiso();
 
                 size_t len = radioModule.getPacketLength();
                 if (len > 0 && len <= 64) {
@@ -431,8 +404,6 @@ namespace TimeSyncLoRa {
                         }
                     }
                 }
-
-                restoreSpiMiso();
             }
         }
         // Slave Node Logic
@@ -447,20 +418,19 @@ namespace TimeSyncLoRa {
             }
 
             // Sync interval depends on current state (disabled in IDLE or PLAY)
-            uint32_t syncInterval = 5000;
+            uint32_t activeSyncInterval = currentSyncInterval;
             if (systemState == SystemState::IDLE || systemState == SystemState::PLAY) {
-                syncInterval = 99999999;
+                activeSyncInterval = 99999999;
             }
 
             // 1. Periodically send a synchronization request
-            if (now - lastRequestTime > syncInterval) {
+            if (now - lastRequestTime > activeSyncInterval) {
                 sendSyncRequest();
             }
 
             // 2. Timeout for waiting for sync response (500 ms)
             if (slaveWaitingForResponse && (now - lastRequestTime > 500)) {
                 SpiLock lock;
-                prepareSpiMiso();
                 
                 slaveWaitingForResponse = false;
                 if (systemState == SystemState::IDLE) {
@@ -469,8 +439,11 @@ namespace TimeSyncLoRa {
                     radioModule.startReceive();
                 }
                 
-                restoreSpiMiso();
-                Serial.println("[LoRa] Slave sync response timeout.");
+                consecutiveFailedRequests++;
+                currentSyncInterval = (consecutiveFailedRequests < 5) ? 3000 : 30000;
+                
+                Serial.printf("[LoRa] Slave sync response timeout. Consecutive failed: %u. Next try in %u ms.\n", 
+                              consecutiveFailedRequests, currentSyncInterval);
             }
 
             // 3. Poll for the incoming response or playback triggers
@@ -478,7 +451,6 @@ namespace TimeSyncLoRa {
                 uint32_t t3 = millis();
 
                 SpiLock lock;
-                prepareSpiMiso();
 
                 size_t len = radioModule.getPacketLength();
                 if (len > 0 && len <= 64) {
@@ -502,6 +474,9 @@ namespace TimeSyncLoRa {
                                 int32_t latency = rtt / 2;
                                 int32_t currentOffset = (int32_t)(resp->t2 + latency) - (int32_t)t3;
 
+                                consecutiveFailedRequests = 0;
+                                currentSyncInterval = 30000 + random(-500, 500);
+
                                 if (!synchronized) {
                                     clockOffset = currentOffset;
                                     synchronized = true;
@@ -514,7 +489,8 @@ namespace TimeSyncLoRa {
                                     clockOffset = (int32_t)(0.8f * clockOffset + 0.2f * currentOffset);
                                 }
                                 lastSyncTime = t3;
-                                Serial.printf("[LoRa] Received Master sync response | Seq: %u | RTT: %d ms | Clock Offset: %d ms | t0: %u, t1: %u, t2: %u, t3: %u\n", resp->seq, rtt, clockOffset, resp->t0, resp->t1, resp->t2, t3);
+                                Serial.printf("[LoRa] Received Master sync response | Seq: %u | RTT: %d ms | Clock Offset: %d ms | t0: %u, t1: %u, t2: %u, t3: %u | Next interval: %u ms\n", 
+                                              resp->seq, rtt, clockOffset, resp->t0, resp->t1, resp->t2, t3, currentSyncInterval);
                             } else {
                                 Serial.printf("[LoRa] Warning: Received Master sync response with stale Seq: %u (expected: %u)\n", resp->seq, requestSequence);
                             }
@@ -581,8 +557,6 @@ namespace TimeSyncLoRa {
                         radioModule.startReceive();
                     }
                 }
-
-                restoreSpiMiso();
             }
         }
     }
@@ -598,7 +572,12 @@ namespace TimeSyncLoRa {
         if (isMasterNode) return true;
         // If in STANDBY and we lost connection for > 60 seconds, mark as unsynced
         if (systemState == SystemState::STANDBY && (millis() - lastSyncTime > 60000)) {
-            synchronized = false;
+            if (synchronized) {
+                synchronized = false;
+                consecutiveFailedRequests = 0;
+                currentSyncInterval = 3000;
+                Serial.println("[LoRa] Clock synchronization lost! Re-entering fast search mode.");
+            }
         }
         return synchronized;
     }
@@ -613,13 +592,25 @@ namespace TimeSyncLoRa {
         return millis() - lastSyncTime;
     }
 
+    uint32_t getMsUntilNextSync() {
+        if (isMasterNode) return 10000;
+        if (systemState == SystemState::IDLE || systemState == SystemState::PLAY) {
+            return 10000;
+        }
+        uint32_t now = millis();
+        uint32_t activeInterval = currentSyncInterval;
+        if (now - lastRequestTime >= activeInterval) {
+            return 0;
+        }
+        return activeInterval - (now - lastRequestTime);
+    }
+
     static void sendWarmUpIfNeeded(uint8_t target_node_id) {
         uint32_t now = millis();
         if (now - lastMasterInteractionTime > LORA_STANDBY_TIMEOUT_MS) {
             Serial.printf("[LoRa] Slaves assumed in IDLE. Sending Warm-Up packet for Node %d (long preamble)...\n", target_node_id);
             
             SpiLock lock;
-            prepareSpiMiso();
             
             radioModule.setPreambleLength(LORA_IDLE_PREAMBLE_SYMS);
             
@@ -637,9 +628,7 @@ namespace TimeSyncLoRa {
             radioModule.setPreambleLength(LORA_STANDBY_PREAMBLE_SYMS);
             radioModule.startReceive();
             radioMode = 3;
-            
-            restoreSpiMiso();
-            delay(50);
+            vTaskDelay(pdMS_TO_TICKS(50));
         }
         lastMasterInteractionTime = now;
     }
@@ -681,7 +670,7 @@ namespace TimeSyncLoRa {
         startNonBlockingTransmit((uint8_t*)&trigger, sizeof(PlayTriggerPacket));
 
         // Delay 10 ms and send duplicate copy to protect against active Slave sync request collisions
-        delay(10);
+        vTaskDelay(pdMS_TO_TICKS(10));
         startNonBlockingTransmit((uint8_t*)&trigger, sizeof(PlayTriggerPacket));
 
         // Also schedule locally (using local Master config)
@@ -712,12 +701,9 @@ namespace TimeSyncLoRa {
         }
 
         SpiLock lock;
-        prepareSpiMiso();
 
         // Read OCP Configuration register (0x08E7)
         uint8_t val = radioMod->SPIreadRegister(0x08E7);
-
-        restoreSpiMiso();
 
         // Returns true if register value is valid (neither 0x00 nor 0xFF)
         return (val != 0x00 && val != 0xFF);
@@ -843,9 +829,7 @@ namespace TimeSyncLoRa {
     void sleep() {
         if (loraInitialized) {
             SpiLock lock;
-            prepareSpiMiso();
             radioModule.sleep();
-            restoreSpiMiso();
             radioMode = 4; // SLEEP
         }
     }
