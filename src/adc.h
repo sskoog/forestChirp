@@ -36,16 +36,18 @@ void updateAdcReadings();
 void initAdcReadings();
 
 
+#define ADC_RINGBUFFER_SIZE 21
+
 // Struct/buffer definitions so that main.cpp can access and pre-fill them
 struct AdcRingBuffer {
-  volatile uint16_t buffer[21] = {0};
+  volatile uint16_t buffer[ADC_RINGBUFFER_SIZE] = {0};
   volatile int head = 0;
   volatile int count = 0;
   
   void push(uint16_t val) {
     buffer[head] = val;
-    head = (head + 1) % 21;
-    if (count < 21) count++;
+    head = (head + 1) % ADC_RINGBUFFER_SIZE;
+    if (count < ADC_RINGBUFFER_SIZE) count++;
   }
   
   float getAverage() const {
