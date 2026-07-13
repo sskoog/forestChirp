@@ -7,6 +7,8 @@
 // ---------------- Global function prototypes ---------------- //
 void muteAmplifier();
 void unmuteAmplifier();
+void printWelcomeMessage();
+
 
 
 // ---------------- Node ID ---------------- //

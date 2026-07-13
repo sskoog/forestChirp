@@ -397,7 +397,10 @@ static uint32_t scheduledPlayTime = 0;
 static bool playScheduled = false;
 static char scheduledPlayFile[64] = {0};
 
+
+
 void enterLightSleepIfNeeded() {
+  // Go to sleep, if needed, depending on configuration.
   return;
 #if (DEBUG_NO_SLEEP == 1 || NODE_ID == NODE_A)
   return;
@@ -445,20 +448,7 @@ void loop() {
     // An audio stream is ongoing, set the target volume and apply it to the audio output
       out->SetVolumeGain( getTargetVolume_log() );
   }
-  if (wavGen && wavGen->isRunning()) {
-    if (millis() - playStartTime > 5000) {
-      Serial.println("[Playback] Test tone finished (5 second limit reached).");
-      wavGen->stop();
-      muteAmplifier();
-      setWioLedMode(LED_MODE_OFF);
-    } else if (!wavGen->loop()) {
-      Serial.println("[Playback] Test tone finished.");
-      wavGen->stop();
-      muteAmplifier();
-      setWioLedMode(LED_MODE_OFF);
-    }
-    yield(); // Yield to prevent USB CDC serial task starvation
-  }
+  updateTestTone();
 
   // Poll non-blocking audio playback state machine transitions
   handleAudioState();

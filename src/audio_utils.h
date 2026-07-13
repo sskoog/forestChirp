@@ -20,6 +20,7 @@ extern volatile int targetPlaybackDelayMs;
 // Audio function prototypes
 void stopAudioStreams();
 void playTestTone();
+void updateTestTone();
 void muteAmplifier();
 void unmuteAmplifier();
 float getTargetVolume_log();

@@ -194,3 +194,20 @@ void playTestTone() {
     wavGen->begin(sineSource, (AudioOutput*)out);
     delay(50);
 }
+
+void updateTestTone() {
+    if (wavGen && wavGen->isRunning()) {
+        if (millis() - playStartTime > 5000) {
+            Serial.println("[Playback] Test tone finished (5 second limit reached).");
+            wavGen->stop();
+            muteAmplifier();
+            setWioLedMode(LED_MODE_OFF);
+        } else if (!wavGen->loop()) {
+            Serial.println("[Playback] Test tone finished.");
+            wavGen->stop();
+            muteAmplifier();
+            setWioLedMode(LED_MODE_OFF);
+        }
+        yield(); // Yield to prevent USB CDC serial task starvation
+    }
+}
