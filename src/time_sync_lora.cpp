@@ -363,6 +363,7 @@ namespace TimeSyncLoRa {
     }
 
     void update() {
+        if (radioMode == 0) return;
         checkTxTimeout();
 
         // Master Node Logic

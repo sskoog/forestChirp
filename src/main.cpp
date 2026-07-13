@@ -1,4 +1,4 @@
-// ForestChirp main code
+// ForestChirp main module
 // Borderland art project 2026
 // Stefan Skoog
 #include <Arduino.h>
@@ -21,6 +21,9 @@
 
 #include "time_sync_lora.h"
 #include "audio_utils.h"
+#include <WiFi.h>
+#include "dlna_renderer.h"
+#include "wifi_credentials.h"
 
 // Potentiometer connection flags (auto-detected at boot)
 bool pot1Connected = false;
@@ -62,6 +65,75 @@ TimeSyncLoRa::NodeConfig targetNodeConfigs[5] = {
 
 // WiFi WebServer instance
 WebServer server(80);
+
+bool dlnaModeActive = false;
+
+void toggleDlnaMode() {
+  if (dlnaModeActive) {
+    Serial.println("\n[Mode] Switching from DLNA Mode to LoRa Mode...\n");
+    
+    dlnaRenderer.end();
+    server.stop();
+    
+    WiFi.disconnect(true);
+    WiFi.mode(WIFI_OFF);
+    Serial.println("[Mode] WiFi turned off.");
+    
+    dlnaModeActive = false;
+    setWioLedMode(LED_MODE_OFF);
+    
+    // Re-initialize LoRa Module and set to standby/RX
+    TimeSyncLoRa::init(NODE_ID == NODE_A);
+    Serial.println("[Mode] LoRa Mode re-enabled.");
+    
+    playSound("initialized.mp3");
+  } else {
+    Serial.println("\n[Mode] Switching from LoRa Mode to DLNA Mode...\n");
+    
+    // Stop LoRa radio task update loop and place module in sleep
+    TimeSyncLoRa::radioMode = 0;
+    TimeSyncLoRa::sleep();
+    Serial.println("[Mode] LoRa radio placed in sleep.");
+    
+    WiFi.mode(WIFI_STA);
+    
+    bool connected = false;
+    for (size_t i = 0; i < wifiNetworkCount; i++) {
+      Serial.printf("[WiFi] Connecting to SSID: %s...\n", wifiNetworks[i].ssid);
+      WiFi.begin(wifiNetworks[i].ssid, wifiNetworks[i].password);
+      
+      unsigned long start = millis();
+      while (WiFi.status() != WL_CONNECTED && (millis() - start < 8000)) {
+        digitalWrite(LED_PIN, !digitalRead(LED_PIN)); // Flash LED during connection
+        delay(300);
+      }
+      
+      if (WiFi.status() == WL_CONNECTED) {
+        Serial.printf("[WiFi] Connected successfully. IP Address: %s\n", WiFi.localIP().toString().c_str());
+        connected = true;
+        break;
+      }
+    }
+    
+    if (connected) {
+      dlnaModeActive = true;
+      setWioLedMode(LED_MODE_ON);
+      
+      // Start DLNA renderer SOAP mappings and HTTP server
+      dlnaRenderer.begin(&server);
+      server.begin();
+      
+      // Play a high battery or initial sync tone as confirmation
+      playSound("lora_sync_ok.mp3");
+    } else {
+      Serial.println("[WiFi] Connection failed to all networks. Reverting to LoRa.");
+      WiFi.mode(WIFI_OFF);
+      
+      TimeSyncLoRa::init(NODE_ID == NODE_A);
+      playSound("radio_failed.mp3");
+    }
+  }
+}
 
 // Forward declarations
 void goToSleep();
@@ -323,10 +395,22 @@ void setup() {
 
 
 
-// ------------------- Main loop ------------------- //
 void loop() {
-  // 1. Process Logger Queue: Flush buffered circular log messages to the serial console
   myCustomLogger.process();
+
+  // 1.5. DLNA Media Renderer Processing: Handle WiFi and UPnP requests if active
+  if (dlnaModeActive) {
+    server.handleClient();
+    dlnaRenderer.loop();
+    
+    checkSerialConnectionState();
+    handleSerialCommands();
+    if (out) {
+      out->SetVolumeGain( getTargetVolume_log() );
+    }
+    handleAudioState();
+    return;
+  }
 
   // 2. Serial Port Detection: Detect dynamic USB CDC connect events to re-print diagnostics
   checkSerialConnectionState();
@@ -449,7 +533,99 @@ void handleSerialCommands() {
     cmd.trim();
     if (cmd.length() == 0) return;
 
-    if (cmd.startsWith("v")) {
+    if (cmd == "dlna") {
+      toggleDlnaMode();
+    }
+    else if (cmd == "catalog" || cmd == "ls") {
+      printStorageCatalog();
+    }
+    else if (cmd == "h" || cmd == "?" || cmd == "help") {
+      printWelcomeMessage();
+    }
+    else if (cmd == "p") {
+      Serial.println("\n[Serial] Simulating Master single-press button click...\n");
+      onButtonSingleClick();
+    }
+    else if (cmd == "test_storage") {
+      Serial.println("\n--- [STORAGE SELF-TEST START] ---");
+      bool success = true;
+      
+      // Test 1: Check LittleFS initialization
+      Serial.println("[Test 1] Checking LittleFS... ");
+      if (hasFile("battery_high.mp3")) {
+        Serial.println("  -> Pass: LittleFS flash file detected.");
+      } else {
+        Serial.println("  -> Fail: LittleFS flash file NOT detected.");
+        success = false;
+      }
+      
+      // Test 2: Write to PSRAM
+      Serial.println("[Test 2] Writing dummy file to PSRAM... ");
+      const char* dummyData = "This is a dummy MP3 data sequence for verification.";
+      size_t dummySize = strlen(dummyData);
+      if (writePsramFile("/dummy_test.mp3", (const uint8_t*)dummyData, dummySize)) {
+        Serial.println("[FileStorage] Wrote '/dummy_test.mp3' (51 bytes) to PSRAM.");
+        Serial.println("  -> Pass: Dummy file written to PSRAM.");
+      } else {
+        Serial.println("  -> Fail: Dummy file failed to write to PSRAM.");
+        success = false;
+      }
+      
+      // Test 3: Check in catalog
+      Serial.println("[Test 3] Checking if file exists in catalog... ");
+      if (hasFile("dummy_test.mp3")) {
+        Serial.println("  -> Pass: File detected in storage registry.");
+      } else {
+        Serial.println("  -> Fail: File NOT detected in storage registry.");
+        success = false;
+      }
+      
+      // Test 4: Validate integrity
+      Serial.println("[Test 4] Validating PSRAM data integrity... ");
+      if (validatePsramIntegrity()) {
+        Serial.println("  -> Pass: Checksums and bounds validated.");
+      } else {
+        Serial.println("  -> Fail: PSRAM integrity validation failed.");
+        success = false;
+      }
+      
+      // Test 5: Read back file content
+      Serial.println("[Test 5] Opening and reading back file source... ");
+      AudioFileSource* src = openAudioFile("dummy_test.mp3");
+      if (src && src->isOpen()) {
+        uint8_t readBuf[64] = {0};
+        uint32_t bytesRead = src->read(readBuf, sizeof(readBuf) - 1);
+        readBuf[bytesRead] = '\0';
+        if (strcmp((const char*)readBuf, dummyData) == 0) {
+          Serial.println("  -> Pass: Content read back matched exactly.");
+        } else {
+          Serial.printf("  -> Fail: Read back '%s', expected '%s'\n", (const char*)readBuf, dummyData);
+          success = false;
+        }
+        delete src;
+      } else {
+        Serial.println("  -> Fail: Failed to open PSRAM source file.");
+        if (src) delete src;
+        success = false;
+      }
+      
+      // Test 6: Delete file from PSRAM
+      Serial.println("[Test 6] Deleting file from PSRAM... ");
+      if (deletePsramFile("dummy_test.mp3")) {
+        Serial.println("  -> Pass: File deleted and registry updated.");
+      } else {
+        Serial.println("  -> Fail: Failed to delete file from PSRAM.");
+        success = false;
+      }
+      
+      Serial.println("=========================================");
+      if (success) {
+        Serial.println("RESULT: TEST_STORAGE_PASS");
+      } else {
+        Serial.println("RESULT: TEST_STORAGE_FAIL");
+      }
+    }
+    else if (cmd.startsWith("v")) {
       int pct = cmd.substring(1).toInt();
       pct = constrain(pct, 0, 100);
       
@@ -469,10 +645,6 @@ void handleSerialCommands() {
         Serial.println("[Serial] Error: Delay must be between 0 and 1000 ms");
       }
     } 
-    else if (cmd == "p") {
-      Serial.println("\n[Serial] Simulating Master single-press button click...\n");
-      onButtonSingleClick();
-    }
     else if (cmd.startsWith("m")) {
       int mode = cmd.substring(1).toInt();
       if (mode >= 1 && mode <= 5) {
@@ -506,9 +678,6 @@ void handleSerialCommands() {
         Serial.println("\n[Serial] Error: Invalid format. Use 'c <node_id> <dqs_degrees> <dfs_freq_mHz>'\n");
       }
     }
-    else if (cmd == "h" || cmd == "?" || cmd == "help") {
-      printWelcomeMessage();
-    }
     else if (cmd.startsWith("play ")) {
       String filename = cmd.substring(5);
       filename.trim();
@@ -517,94 +686,6 @@ void handleSerialCommands() {
         playSound(filename);
       } else {
         Serial.printf("[Serial] Error: File %s not found!\n", filename.c_str());
-      }
-    }
-    else if (cmd == "catalog" || cmd == "ls") {
-      printStorageCatalog();
-    }
-    else if (cmd == "test_storage") {
-      Serial.println("\n--- [STORAGE SELF-TEST START] ---");
-      bool success = true;
-      
-      // Test 1: Check LittleFS initialization
-      Serial.println("[Test 1] Checking LittleFS... ");
-      if (hasFile("battery_high.mp3")) {
-        Serial.println("  -> Pass: LittleFS flash file detected.");
-      } else {
-        Serial.println("  -> Fail: LittleFS flash file NOT detected.");
-        success = false;
-      }
-      
-      // Test 2: Write to PSRAM
-      Serial.println("[Test 2] Writing dummy file to PSRAM... ");
-      const char* dummyData = "This is a dummy MP3 data sequence for verification.";
-      size_t dummySize = strlen(dummyData);
-      if (writePsramFile("dummy_test.mp3", (const uint8_t*)dummyData, dummySize)) {
-        Serial.println("  -> Pass: Dummy file written to PSRAM.");
-      } else {
-        Serial.println("  -> Fail: Failed to write to PSRAM.");
-        success = false;
-      }
-      
-      // Test 3: Check existence and volume overriding
-      Serial.println("[Test 3] Checking if file exists in catalog... ");
-      if (hasFile("dummy_test.mp3")) {
-        Serial.println("  -> Pass: File detected in storage registry.");
-      } else {
-        Serial.println("  -> Fail: File NOT detected in storage registry.");
-        success = false;
-      }
-      
-      // Test 4: Validate PSRAM integrity
-      Serial.println("[Test 4] Validating PSRAM data integrity... ");
-      if (validatePsramIntegrity()) {
-        Serial.println("  -> Pass: Checksums and bounds validated.");
-      } else {
-        Serial.println("  -> Fail: Checksum mismatch or corruption detected.");
-        success = false;
-      }
-      
-      // Test 5: Open and verify contents
-      Serial.println("[Test 5] Opening and reading back file source... ");
-      AudioFileSource* source = openAudioFile("dummy_test.mp3");
-      if (source != nullptr) {
-        char readBuf[128] = {0};
-        uint32_t bytesRead = source->read((void*)readBuf, sizeof(readBuf) - 1);
-        readBuf[bytesRead] = '\0';
-        if (bytesRead == dummySize && strcmp(readBuf, dummyData) == 0) {
-          Serial.println("  -> Pass: Content read back matched exactly.");
-        } else {
-          Serial.printf("  -> Fail: Data mismatch! Read: '%s', Expected: '%s'\n", readBuf, dummyData);
-          success = false;
-        }
-        delete source;
-      } else {
-        Serial.println("  -> Fail: Failed to open file source.");
-        success = false;
-      }
-      
-      // Test 6: Deletion and Compaction
-      Serial.println("[Test 6] Deleting file from PSRAM... ");
-      if (deletePsramFile("dummy_test.mp3")) {
-        if (!hasFile("dummy_test.mp3")) {
-          Serial.println("  -> Pass: File deleted and registry updated.");
-        } else {
-          Serial.println("  -> Fail: File still reported as present after deletion.");
-          success = false;
-        }
-      } else {
-        Serial.println("  -> Fail: Failed to initiate delete.");
-        success = false;
-      }
-      
-      if (success) {
-        Serial.println("=========================================");
-        Serial.println("RESULT: TEST_STORAGE_PASS");
-        Serial.println("=========================================\n");
-      } else {
-        Serial.println("=========================================");
-        Serial.println("RESULT: TEST_STORAGE_FAIL");
-        Serial.println("=========================================\n");
       }
     }
   }

@@ -5,6 +5,8 @@
 #include "ota.h"
 #include "file_storage.h"
 
+extern void toggleDlnaMode();
+
 // Pin mappings:
 // WIO_LED (green, active-HIGH) is on GPIO 48, unshared (primary status LED)
 // XIAO_LED (yellow, active-LOW) is on GPIO 21, shared with Wio button (active-LOW) (secondary status LED)
@@ -175,17 +177,8 @@ void onButtonSingleClick() {
 }
 
 void onButtonDoubleClick() {
-  float curVol = getTargetVolume_log();
-  if (curVol < 0.05f) setTargetVolume_log(0.05f);
-  else if (curVol < 0.10f) setTargetVolume_log(0.10f);
-  else if (curVol < 0.20f) setTargetVolume_log(0.20f);
-  else if (curVol < 0.50f) setTargetVolume_log(0.50f);
-  else setTargetVolume_log(VOLUME_LOG_MIN);
-  
-  if (out) {
-    out->SetVolumeGain(getTargetVolume_log());
-  }
-  Serial.printf("[Button] Cycled Volume Gain to: %.3f\n", getTargetVolume_log());
+  Serial.println("[Button] Double-press: Toggling DLNA Mode...");
+  toggleDlnaMode();
 }
 
 void onButtonLongPress() {

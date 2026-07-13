@@ -4,6 +4,7 @@
 #include <AudioFileSource.h>
 #include <AudioFileSourceLittleFS.h>
 #include <AudioFileSourceBuffer.h>
+#include <AudioFileSourceHTTPStream.h>
 #include "file_storage.h"
 #include "adc.h"
 
@@ -323,3 +324,47 @@ void cleanupAudioSources() {
     fileSource = nullptr;
   }
 }
+
+void playSoundFromUrl(const String& url) {
+  Serial.print("[Playback] Starting URL Stream: ");
+  Serial.println(url);
+  currentPlayingFile = url;
+  
+  if (currentPlaybackState != PLAYSTATE_IDLE) {
+    muteAmplifier();
+    stopAudioStreams();
+    currentPlaybackState = PLAYSTATE_IDLE;
+  }
+  
+  cleanupAudioSources();
+  
+  fileSource = new AudioFileSourceHTTPStream(url.c_str());
+  if (!fileSource || !fileSource->isOpen()) {
+    Serial.println("[Playback] Error: Failed to open HTTP stream!");
+    if (fileSource) {
+      delete fileSource;
+      fileSource = nullptr;
+    }
+    currentPlayingFile = "";
+    return;
+  }
+  
+  // Larger 8KB buffer for Wi-Fi latency
+  buff = new AudioFileSourceBuffer(fileSource, 8192);
+  
+  if (mp3->begin(buff, out)) {
+    Serial.println("[Playback] MP3 network decoder started.");
+  } else {
+    Serial.println("[Playback] Error: Failed to start MP3 network decoder!");
+    cleanupAudioSources();
+    currentPlayingFile = "";
+    return;
+  }
+  
+  unmuteAmplifier();
+  
+  stateTransitionTime = millis();
+  playStartTime = millis();
+  currentPlaybackState = PLAYSTATE_DECODING;
+}
+

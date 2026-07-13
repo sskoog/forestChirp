@@ -1,0 +1,379 @@
+#include "dlna_renderer.h"
+#include "config.h"
+#include "audio_utils.h"
+#include <WiFi.h>
+
+DlnaRenderer dlnaRenderer;
+
+String DlnaRenderer::currentUri = "";
+String DlnaRenderer::transportState = "STOPPED";
+
+static String unescapeXml(String str) {
+    str.replace("&amp;", "&");
+    str.replace("&lt;", "<");
+    str.replace("&gt;", ">");
+    str.replace("&quot;", "\"");
+    str.replace("&apos;", "'");
+    return str;
+}
+
+DlnaRenderer::DlnaRenderer() : _server(nullptr), _running(false), _lastAliveTime(0) {}
+
+bool DlnaRenderer::begin(WebServer* server) {
+    if (_running) return true;
+    _server = server;
+
+    // 1. Setup SSDP multicast UDP listener
+    if (!_udp.beginMulticast(IPAddress(239, 255, 255, 250), 1900)) {
+        Serial.println("[DLNA] Error: Failed to join multicast group!");
+        return false;
+    }
+
+    // 2. Setup WebServer URL endpoints
+    _server->on("/description.xml", HTTP_GET, handleDescription);
+    _server->on("/AVTransport.xml", HTTP_GET, handleAVTransportXML);
+    _server->on("/ConnectionManager.xml", HTTP_GET, handleConnectionManagerXML);
+    _server->on("/AVTransport/control", HTTP_POST, handleAVTransportControl);
+    _server->on("/ConnectionManager/control", HTTP_POST, handleConnectionManagerControl);
+
+    _running = true;
+    _lastAliveTime = millis();
+    
+    // Broadcast initial ALIVE notification
+    sendSsdpAlive();
+    Serial.println("[DLNA] Media Renderer successfully initialized and listening.");
+    return true;
+}
+
+void DlnaRenderer::end() {
+    if (!_running) return;
+
+    // Send SSDP BYEBYE broadcast
+    sendSsdpByeBye();
+
+    _udp.stop();
+    _running = false;
+    Serial.println("[DLNA] Media Renderer stopped.");
+}
+
+void DlnaRenderer::loop() {
+    if (!_running) return;
+
+    // Process incoming search requests
+    handleSsdpPackets();
+
+    // Periodically broadcast alive status (every 30 seconds)
+    if (millis() - _lastAliveTime > 30000) {
+        sendSsdpAlive();
+        _lastAliveTime = millis();
+    }
+}
+
+void DlnaRenderer::handleSsdpPackets() {
+    int packetSize = _udp.parsePacket();
+    if (packetSize) {
+        char buffer[512];
+        int len = _udp.read(buffer, sizeof(buffer) - 1);
+        if (len > 0) {
+            buffer[len] = '\0';
+            String req = String(buffer);
+            if (req.indexOf("M-SEARCH") != -1) {
+                if (req.indexOf("ssdp:all") != -1 ||
+                    req.indexOf("upnp:rootdevice") != -1 ||
+                    req.indexOf("urn:schemas-upnp-org:device:MediaRenderer:1") != -1) {
+                    
+                    // Reply to the requester's IP and port
+                    IPAddress remoteIp = _udp.remoteIP();
+                    uint16_t remotePort = _udp.remotePort();
+
+                    IPAddress localIp = WiFi.localIP();
+                    char response[512];
+                    snprintf(response, sizeof(response),
+                        "HTTP/1.1 200 OK\r\n"
+                        "CACHE-CONTROL: max-age=1800\r\n"
+                        "EXT:\r\n"
+                        "LOCATION: http://%s:80/description.xml\r\n"
+                        "SERVER: Arduino/1.0 UPnP/1.1 forestChirp/1.0\r\n"
+                        "ST: urn:schemas-upnp-org:device:MediaRenderer:1\r\n"
+                        "USN: uuid:forestChirp-Node-%c-1234::urn:schemas-upnp-org:device:MediaRenderer:1\r\n"
+                        "BOOTID.UPNP.ORG: 1\r\n"
+                        "\r\n",
+                        localIp.toString().c_str(),
+                        (char)('A' + NODE_ID)
+                    );
+
+                    _udp.beginPacket(remoteIp, remotePort);
+                    _udp.write((const uint8_t*)response, strlen(response));
+                    _udp.endPacket();
+                }
+            }
+        }
+    }
+}
+
+void DlnaRenderer::sendSsdpAlive() {
+    IPAddress localIp = WiFi.localIP();
+    char notify[512];
+    snprintf(notify, sizeof(notify),
+        "NOTIFY * HTTP/1.1\r\n"
+        "HOST: 239.255.255.250:1900\r\n"
+        "CACHE-CONTROL: max-age=1800\r\n"
+        "LOCATION: http://%s:80/description.xml\r\n"
+        "SERVER: Arduino/1.0 UPnP/1.1 forestChirp/1.0\r\n"
+        "NT: urn:schemas-upnp-org:device:MediaRenderer:1\r\n"
+        "NTS: ssdp:alive\r\n"
+        "USN: uuid:forestChirp-Node-%c-1234::urn:schemas-upnp-org:device:MediaRenderer:1\r\n"
+        "BOOTID.UPNP.ORG: 1\r\n"
+        "\r\n",
+        localIp.toString().c_str(),
+        (char)('A' + NODE_ID)
+    );
+
+    _udp.beginPacket(IPAddress(239, 255, 255, 250), 1900);
+    _udp.write((const uint8_t*)notify, strlen(notify));
+    _udp.endPacket();
+}
+
+void DlnaRenderer::sendSsdpByeBye() {
+    char notify[512];
+    snprintf(notify, sizeof(notify),
+        "NOTIFY * HTTP/1.1\r\n"
+        "HOST: 239.255.255.250:1900\r\n"
+        "NT: urn:schemas-upnp-org:device:MediaRenderer:1\r\n"
+        "NTS: ssdp:byebye\r\n"
+        "USN: uuid:forestChirp-Node-%c-1234::urn:schemas-upnp-org:device:MediaRenderer:1\r\n"
+        "BOOTID.UPNP.ORG: 1\r\n"
+        "\r\n",
+        (char)('A' + NODE_ID)
+    );
+
+    _udp.beginPacket(IPAddress(239, 255, 255, 250), 1900);
+    _udp.write((const uint8_t*)notify, strlen(notify));
+    _udp.endPacket();
+}
+
+void DlnaRenderer::handleDescription() {
+    char xml[1024];
+    snprintf(xml, sizeof(xml),
+        "<?xml version=\"1.0\"?>\r\n"
+        "<root xmlns=\"urn:schemas-upnp-org:device-1-0\">\r\n"
+        "  <specVersion><major>1</major><minor>0</minor></specVersion>\r\n"
+        "  <device>\r\n"
+        "    <deviceType>urn:schemas-upnp-org:device:MediaRenderer:1</deviceType>\r\n"
+        "    <friendlyName>forestChirp Node %c</friendlyName>\r\n"
+        "    <manufacturer>Borderland</manufacturer>\r\n"
+        "    <modelName>forestChirp Renderer</modelName>\r\n"
+        "    <UDN>uuid:forestChirp-Node-%c-1234</UDN>\r\n"
+        "    <serviceList>\r\n"
+        "      <service>\r\n"
+        "        <serviceType>urn:schemas-upnp-org:service:AVTransport:1</serviceType>\r\n"
+        "        <serviceId>urn:upnp-org:serviceId:AVTransport</serviceId>\r\n"
+        "        <SCPDURL>/AVTransport.xml</SCPDURL>\r\n"
+        "        <controlURL>/AVTransport/control</controlURL>\r\n"
+        "        <eventSubURL>/AVTransport/event</eventSubURL>\r\n"
+        "      </service>\r\n"
+        "      <service>\r\n"
+        "        <serviceType>urn:schemas-upnp-org:service:ConnectionManager:1</serviceType>\r\n"
+        "        <serviceId>urn:upnp-org:serviceId:ConnectionManager</serviceId>\r\n"
+        "        <SCPDURL>/ConnectionManager.xml</SCPDURL>\r\n"
+        "        <controlURL>/ConnectionManager/control</controlURL>\r\n"
+        "        <eventSubURL>/ConnectionManager/event</eventSubURL>\r\n"
+        "      </service>\r\n"
+        "    </serviceList>\r\n"
+        "  </device>\r\n"
+        "</root>\r\n",
+        (char)('A' + NODE_ID),
+        (char)('A' + NODE_ID)
+    );
+    dlnaRenderer._server->send(200, "text/xml", xml);
+}
+
+void DlnaRenderer::handleAVTransportXML() {
+    const char* xml = 
+        "<?xml version=\"1.0\"?>\r\n"
+        "<scpd xmlns=\"urn:schemas-upnp-org:service-1-0\">\r\n"
+        "  <specVersion><major>1</major><minor>0</minor></specVersion>\r\n"
+        "  <actionList>\r\n"
+        "    <action>\r\n"
+        "      <name>SetAVTransportURI</name>\r\n"
+        "      <argumentList>\r\n"
+        "        <argument><name>InstanceID</name><direction>in</direction><relatedStateVariable>A_ARG_TYPE_InstanceID</relatedStateVariable></argument>\r\n"
+        "        <argument><name>CurrentURI</name><direction>in</direction><relatedStateVariable>AVTransportURI</relatedStateVariable></argument>\r\n"
+        "        <argument><name>CurrentURIMetaData</name><direction>in</direction><relatedStateVariable>AVTransportURIMetaData</relatedStateVariable></argument>\r\n"
+        "      </argumentList>\r\n"
+        "    </action>\r\n"
+        "    <action>\r\n"
+        "      <name>Play</name>\r\n"
+        "      <argumentList>\r\n"
+        "        <argument><name>InstanceID</name><direction>in</direction><relatedStateVariable>A_ARG_TYPE_InstanceID</relatedStateVariable></argument>\r\n"
+        "        <argument><name>Speed</name><direction>in</direction><relatedStateVariable>TransportPlaySpeed</relatedStateVariable></argument>\r\n"
+        "      </argumentList>\r\n"
+        "    </action>\r\n"
+        "    <action>\r\n"
+        "      <name>Stop</name>\r\n"
+        "      <argumentList>\r\n"
+        "        <argument><name>InstanceID</name><direction>in</direction><relatedStateVariable>A_ARG_TYPE_InstanceID</relatedStateVariable></argument>\r\n"
+        "      </argumentList>\r\n"
+        "    </action>\r\n"
+        "    <action>\r\n"
+        "      <name>Pause</name>\r\n"
+        "      <argumentList>\r\n"
+        "        <argument><name>InstanceID</name><direction>in</direction><relatedStateVariable>A_ARG_TYPE_InstanceID</relatedStateVariable></argument>\r\n"
+        "      </argumentList>\r\n"
+        "    </action>\r\n"
+        "    <action>\r\n"
+        "      <name>GetTransportInfo</name>\r\n"
+        "      <argumentList>\r\n"
+        "        <argument><name>InstanceID</name><direction>in</direction><relatedStateVariable>A_ARG_TYPE_InstanceID</relatedStateVariable></argument>\r\n"
+        "        <argument><name>CurrentTransportState</name><direction>out</direction><relatedStateVariable>TransportState</relatedStateVariable></argument>\r\n"
+        "        <argument><name>CurrentTransportStatus</name><direction>out</direction><relatedStateVariable>TransportStatus</relatedStateVariable></argument>\r\n"
+        "        <argument><name>CurrentSpeed</name><direction>out</direction><relatedStateVariable>TransportPlaySpeed</relatedStateVariable></argument>\r\n"
+        "      </argumentList>\r\n"
+        "    </action>\r\n"
+        "  </actionList>\r\n"
+        "  <serviceStateTable>\r\n"
+        "    <stateVariable sendEvents=\"no\"><name>AVTransportURI</name><dataType>string</dataType></stateVariable>\r\n"
+        "    <stateVariable sendEvents=\"no\"><name>AVTransportURIMetaData</name><dataType>string</dataType></stateVariable>\r\n"
+        "    <stateVariable sendEvents=\"no\"><name>TransportState</name><dataType>string</dataType></stateVariable>\r\n"
+        "    <stateVariable sendEvents=\"no\"><name>TransportStatus</name><dataType>string</dataType></stateVariable>\r\n"
+        "    <stateVariable sendEvents=\"no\"><name>TransportPlaySpeed</name><dataType>string</dataType></stateVariable>\r\n"
+        "    <stateVariable sendEvents=\"no\"><name>A_ARG_TYPE_InstanceID</name><dataType>ui4</dataType></stateVariable>\r\n"
+        "  </serviceStateTable>\r\n"
+        "</scpd>\r\n";
+    dlnaRenderer._server->send(200, "text/xml", xml);
+}
+
+void DlnaRenderer::handleConnectionManagerXML() {
+    const char* xml = 
+        "<?xml version=\"1.0\"?>\r\n"
+        "<scpd xmlns=\"urn:schemas-upnp-org:service-1-0\">\r\n"
+        "  <specVersion><major>1</major><minor>0</minor></specVersion>\r\n"
+        "  <actionList>\r\n"
+        "    <action>\r\n"
+        "      <name>GetProtocolInfo</name>\r\n"
+        "      <argumentList>\r\n"
+        "        <argument>\r\n"
+        "          <name>Source</name>\r\n"
+        "          <direction>out</direction>\r\n"
+        "          <relatedStateVariable>SourceProtocolInfo</relatedStateVariable>\r\n"
+        "        </argument>\r\n"
+        "        <argument>\r\n"
+        "          <name>Sink</name>\r\n"
+        "          <direction>out</direction>\r\n"
+        "          <relatedStateVariable>SinkProtocolInfo</relatedStateVariable>\r\n"
+        "        </argument>\r\n"
+        "      </argumentList>\r\n"
+        "    </action>\r\n"
+        "  </actionList>\r\n"
+        "  <serviceStateTable>\r\n"
+        "    <stateVariable sendEvents=\"no\">\r\n"
+        "      <name>SourceProtocolInfo</name>\r\n"
+        "      <dataType>string</dataType>\r\n"
+        "    </stateVariable>\r\n"
+        "    <stateVariable sendEvents=\"no\">\r\n"
+        "      <name>SinkProtocolInfo</name>\r\n"
+        "      <dataType>string</dataType>\r\n"
+        "    </stateVariable>\r\n"
+        "  </serviceStateTable>\r\n"
+        "</scpd>\r\n";
+    dlnaRenderer._server->send(200, "text/xml", xml);
+}
+
+void DlnaRenderer::handleAVTransportControl() {
+    String body = dlnaRenderer._server->arg("plain");
+    String responseXml = "";
+
+    if (body.indexOf("SetAVTransportURI") != -1) {
+        int uriStart = body.indexOf("<CurrentURI>");
+        int uriEnd = body.indexOf("</CurrentURI>");
+        if (uriStart != -1 && uriEnd != -1) {
+            currentUri = body.substring(uriStart + 12, uriEnd);
+            currentUri = unescapeXml(currentUri);
+            Serial.printf("[DLNA] Set URI: %s\n", currentUri.c_str());
+        }
+        responseXml = 
+            "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\">\r\n"
+            "  <s:Body>\r\n"
+            "    <u:SetAVTransportURIResponse xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\" />\r\n"
+            "  </s:Body>\r\n"
+            "</s:Envelope>\r\n";
+        transportState = "STOPPED";
+    }
+    else if (body.indexOf("Play") != -1) {
+        Serial.println("[DLNA] Play command received.");
+        if (currentUri.length() > 0) {
+            playSoundFromUrl(currentUri);
+            transportState = "PLAYING";
+        }
+        responseXml = 
+            "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\">\r\n"
+            "  <s:Body>\r\n"
+            "    <u:PlayResponse xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\" />\r\n"
+            "  </s:Body>\r\n"
+            "</s:Envelope>\r\n";
+    }
+    else if (body.indexOf("Stop") != -1) {
+        Serial.println("[DLNA] Stop command received.");
+        stopAudioStreams();
+        muteAmplifier();
+        transportState = "STOPPED";
+        responseXml = 
+            "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\">\r\n"
+            "  <s:Body>\r\n"
+            "    <u:StopResponse xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\" />\r\n"
+            "  </s:Body>\r\n"
+            "</s:Envelope>\r\n";
+    }
+    else if (body.indexOf("Pause") != -1) {
+        Serial.println("[DLNA] Pause command received.");
+        stopAudioStreams();
+        muteAmplifier();
+        transportState = "PAUSED_PLAYBACK";
+        responseXml = 
+            "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\">\r\n"
+            "  <s:Body>\r\n"
+            "    <u:PauseResponse xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\" />\r\n"
+            "  </s:Body>\r\n"
+            "</s:Envelope>\r\n";
+    }
+    else if (body.indexOf("GetTransportInfo") != -1) {
+        // Match state to actual play state
+        if (mp3 && mp3->isRunning()) {
+            transportState = "PLAYING";
+        } else {
+            if (transportState == "PLAYING") {
+                transportState = "STOPPED"; // Playback finished
+            }
+        }
+        
+        char xml[512];
+        snprintf(xml, sizeof(xml),
+            "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\">\r\n"
+            "  <s:Body>\r\n"
+            "    <u:GetTransportInfoResponse xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\">\r\n"
+            "      <CurrentTransportState>%s</CurrentTransportState>\r\n"
+            "      <CurrentTransportStatus>OK</CurrentTransportStatus>\r\n"
+            "      <CurrentSpeed>1</CurrentSpeed>\r\n"
+            "    </u:GetTransportInfoResponse>\r\n"
+            "  </s:Body>\r\n"
+            "</s:Envelope>\r\n",
+            transportState.c_str()
+        );
+        responseXml = String(xml);
+    }
+
+    dlnaRenderer._server->send(200, "text/xml", responseXml);
+}
+
+void DlnaRenderer::handleConnectionManagerControl() {
+    const char* xml = 
+        "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\">\r\n"
+        "  <s:Body>\r\n"
+        "    <u:GetProtocolInfoResponse xmlns:u=\"urn:schemas-upnp-org:service:ConnectionManager:1\">\r\n"
+        "      <Source></Source>\r\n"
+        "      <Sink>http-get:*:audio/mpeg:*,http-get:*:audio/x-mpeg:*,http-get:*:audio/mp3:*,http-get:*:audio/wav:*,http-get:*:audio/x-wav:*</Sink>\r\n"
+        "    </u:GetProtocolInfoResponse>\r\n"
+        "  </s:Body>\r\n"
+        "</s:Envelope>\r\n";
+    dlnaRenderer._server->send(200, "text/xml", xml);
+}

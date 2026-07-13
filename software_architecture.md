@@ -466,5 +466,36 @@ Specific files are hardcoded as system sounds:
 
 These files are dynamically mapped to the `"system"` category. The random selector `getRandomNonSystemFile()` queries the file catalog and excludes files categorized as `"system"`, ensuring system warning signals and chime files are never played during random bird playback events.
 
+---
+
+## 8. On-Demand Wi-Fi DLNA/UPnP Audio Streaming
+
+To allow direct real-time audio casting from Android devices (e.g., using BubbleUPnP or AirMusic) while preserving battery power in the field, the firmware supports an on-demand **DLNA/UPnP Media Renderer Mode**.
+
+### A. Power-Saving Isolation & Mode-Shifting
+*   **Disabled by Default:** The ESP32-S3 Wi-Fi radio is kept **fully powered off** (`WIFI_OFF`) during normal LoRa operation, ensuring that nodes only draw power for the low-duty-cycle LoRa sync loop.
+*   **LoRa Suspension:** When DLNA mode is activated, the LoRa radio is placed into low-power sleep mode (`TimeSyncLoRa::sleep()`), and the background updates polling loop (`TimeSyncLoRa::update()`) is bypassed. This eliminates SPI conflicts between the LoRa module and other peripherals during Wi-Fi streaming.
+*   **Automatic Fallback:** If the node fails to connect to any configured Wi-Fi network within 8 seconds, it automatically disables the Wi-Fi radio and reverts to standard LoRa standby mode.
+
+### B. Mode Activation Triggers
+The node can be toggled between LoRa Standby Mode and DLNA Streaming Mode via two interfaces:
+1.  **Button Double-Click:** Tapping the physical on-board or external button twice triggers `toggleDlnaMode()`.
+2.  **Serial CLI Command:** Sending `dlna` via the serial console toggles the mode.
+
+### C. Safe Wi-Fi Credentials Storage
+*   **Git Exclusion:** SSIDs and passwords are saved in [src/wifi_credentials.h](file:///c:/Git_forestChirp/src/wifi_credentials.h). This file is ignored by the repository's `.gitignore` rules to prevent private credentials from being pushed to public source control.
+*   **Example Template:** A template file [src/wifi_credentials.h.example](file:///c:/Git_forestChirp/src/wifi_credentials.h.example) is provided to demonstrate the required SSID configuration array.
+
+### D. Lightweight DLNA & SSDP Implementation
+Rather than importing heavy external audio libraries that conflict with our existing audio decoder symbols, the node implements a lightweight, native DLNA stack:
+*   **SSDP Discovery (UDP 1900):** Listens on the multicast IP `239.255.255.250` port `1900` for search queries matching `urn:schemas-upnp-org:device:MediaRenderer:1`. It also broadcasts `ssdp:alive` notify messages upon connection, and `ssdp:byebye` messages when disconnecting.
+*   **HTTP SOAP Service:** Reuses the global `WebServer` on port 80 to parse AVTransport soap commands:
+    *   `SetAVTransportURI`: Extracts the target MP3/WAV streaming URL.
+    *   `Play`: Instructs the decoder to start playing the URL.
+    *   `Stop` / `Pause`: Suspends audio playback.
+    *   `GetTransportInfo`: Replies with the current playback status (`PLAYING` or `STOPPED`).
+*   **Network Jitter Buffering:** Streaming URLs are routed to `playSoundFromUrl(url)` which instantiates `AudioFileSourceHTTPStream` wrapped in an enlarged **8 KB** `AudioFileSourceBuffer`, isolating the real-time I2S DMA channel from Wi-Fi network latency spikes.
+
+
 
 
