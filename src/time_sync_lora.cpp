@@ -700,8 +700,8 @@ namespace TimeSyncLoRa {
         static uint8_t lastSentButton = 255; // Force initial send
         static unsigned long lastSentTime = 0;
 
-        uint8_t curPot1 = getPot1_uint8();
-        uint8_t curPot2 = getPot2_uint8();
+        uint8_t curPot1 = getPot_uint8(1);
+        uint8_t curPot2 = getPot_uint8(2);
 
         bool change = (abs((int)curPot1 - (int)lastSentPot1) >= 3) ||
                       (abs((int)curPot2 - (int)lastSentPot2) >= 3) ||

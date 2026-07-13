@@ -12,22 +12,15 @@
 
 
 // Exposed functions
-int getPot1_raw();
-int getPot2_raw();
-float getPot1_scaled();
-float getPot2_scaled();
-float getPot1_log();
-float getPot2_log();
-uint16_t getPot1_uint16();
-uint16_t getPot2_uint16();
-uint8_t getPot1_uint8();
-uint8_t getPot2_uint8();
-float getPot1_pct();
-float getPot2_pct();
-uint8_t getPot1_mode();
-uint8_t getPot2_mode();
-float getPot1_frequency();
-float getPot1_volume();
+int getPot_raw(int potNo);
+float getPot_scaled(int potNo);
+float getPot_pct(int potNo);
+float getPot_log(int potNo);
+uint16_t getPot_uint16(int potNo);
+uint8_t getPot_uint8(int potNo);
+uint8_t getPot_mode(int potNo);
+float getPot_frequency(int potNo);
+float getPot_volume(int potNo);
 float getVbat();
 const char* getBatteryChargeLevel();
 float readCPUTemperature();
@@ -37,7 +30,7 @@ void detect_potentiometers();
 void updateAdcReadings();
 void initAdcReadings();
 
-
+  
 #define ADC_RINGBUFFER_SIZE 21  // Number of elements (length) in backbone of ADC sampling ringbuffer
 #define ADC_TASK_FREQ_HZ 50     // (Hz) Execution frequency of ADC task
 

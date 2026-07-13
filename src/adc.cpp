@@ -33,102 +33,62 @@ AdcRingBuffer pot1Buffer;
 AdcRingBuffer pot2Buffer;
 AdcRingBuffer vbatBuffer;
 
-int getPot1_raw() {
-  // Return pot1 raw ADC value (average of last 11 samples)
-  // 12 bit resolution: Range 0 - 4095.
-  return pot1Buffer.getAverage();
-}
-float getPot1_scaled() {
-  // Return pot1 as float in range 0 .. 1
-  return constrain( pot1Buffer.getAverage() / 4095.0f, 0.0f, 1.0f);
-}
-float getPot1_pct() {
-  // Return pot1 as float in range 0-100%
-  return getPot1_scaled()*100;
-}
-float getPot1_log() {
-  // Return pot1 as float in range 0 .. 1, logarithmic scale
-  return log10( getPot1_scaled() );
-}
-uint16_t getPot1_uint16() {
-  // Return pot1 as uint16_t in range 0 .. 65535
-  return pot1Buffer.getAverage() * 16;
-}
-uint8_t getPot1_uint8() {
-  // Return pot1 as uint8_t in range 0 .. 255
-  // Scale from 14 bits to 8 bits
-  return (uint8_t)constrain(pot1Buffer.getAverage() / 16, 0, 255);
+int getPot_raw(int potNo) {
+  if (potNo == 1) return pot1Buffer.getAverage();
+  if (potNo == 2) return pot2Buffer.getAverage();
+  return 0;
 }
 
-uint8_t getPot1_mode() {
-  // Return a 'mode' 1..4 based on Pot1 position, 
-    float pot1 = getPot1_scaled();
-    const int N_MODES = 4;
-    int mode = (int)(pot1 * N_MODES) + 1;
-    if (mode < 1) mode = 1;
-    if (mode > N_MODES) mode = N_MODES;
-    return mode;
-}
-uint8_t getPot2_mode() {
-  // Return a 'mode' 1..5 based on Pot2 position, 
-    float pot2 = getPot2_scaled();
-    const int N_MODES = 4;
-    int mode = (int)(pot2 * N_MODES) + 1;
-    if (mode < 1) mode = 1;
-    if (mode > N_MODES) mode = N_MODES;
-    return mode;
+float getPot_scaled(int potNo) {
+  if (potNo == 1) return constrain(pot1Buffer.getAverage() / 4095.0f, 0.0f, 1.0f);
+  if (potNo == 2) return constrain(pot2Buffer.getAverage() / 4095.0f, 0.0f, 1.0f);
+  return 0.0f;
 }
 
-int getPot2_raw() {
-  // Return pot2 raw ADC value (average of last 11 samples)
-  return pot2Buffer.getAverage();
-}
-float getPot2_scaled() {
-  // Return pot2 as float in range 0 .. 1
-  return constrain( pot2Buffer.getAverage() / 4095.0f, 0.0f, 1.0f) ;
-}
-float getPot2_pct() {
-  // Return pot2 as float in 0-100%
-  return getPot2_scaled()*100;
-}
-float getPot2_log() {
-  // Return pot2 as float in range 0 .. 1, logarithmic scale
-  return log10( getPot2_scaled() );
-}
-uint16_t getPot2_uint16() {
-  // Return pot2 as uint16_t in range 0 .. 65535
-  return pot2Buffer.getAverage() * 16;
-}
-uint8_t getPot2_uint8() {
-  // Return pot2 as uint8_t in range 0 .. 255
-  // Scale from 14 bits to 8 bits
-  return (uint8_t)constrain(pot2Buffer.getAverage() / 16, 0, 255);
+float getPot_pct(int potNo) {
+  return getPot_scaled(potNo) * 100.0f;
 }
 
-float getPot1_frequency() {
-  // Return frequency from pot 1, in the range 30 Hz to 10 kHz, logarithmic scale.
-  // Useful for sine generator or filter calibration purposes
-  float pot1 = getPot1_log();
-  // Map 0..1 to target frequency range
+float getPot_log(int potNo) {
+  return log10(getPot_scaled(potNo));
+}
+
+uint16_t getPot_uint16(int potNo) {
+  if (potNo == 1) return pot1Buffer.getAverage() * 16;
+  if (potNo == 2) return pot2Buffer.getAverage() * 16;
+  return 0;
+}
+
+uint8_t getPot_uint8(int potNo) {
+  if (potNo == 1) return (uint8_t)constrain(pot1Buffer.getAverage() / 16, 0, 255);
+  if (potNo == 2) return (uint8_t)constrain(pot2Buffer.getAverage() / 16, 0, 255);
+  return 0;
+}
+
+uint8_t getPot_mode(int potNo) {
+  float pot = getPot_scaled(potNo);
+  const int N_MODES = 4;
+  int mode = (int)(pot * N_MODES) + 1;
+  if (mode < 1) mode = 1;
+  if (mode > N_MODES) mode = N_MODES;
+  return mode;
+}
+
+float getPot_frequency(int potNo) {
+  float pot = getPot_log(potNo);
   float f_min = 30.0f;
   float f_max = 10000.0f;
-  return pot1 * (f_max - f_min) + f_min;
+  return pot * (f_max - f_min) + f_min;
 }
 
-float getPot1_volume() {
-  // Read and constrain raw pot value (0-4095) for POT1 (wiper on D0)
-  float pot1 = getPot1_log();
-  // 5% deadband at the bottom of the pot rotation for mute
+float getPot_volume(int potNo) {
+  float pot = getPot_log(potNo);
   const float mute_threshold = 0.05f;
-  if (pot1 < mute_threshold) {
-      return 0.0f;
+  if (pot < mute_threshold) {
+    return 0.0f;
   }
-  
-  // Map the remaining 95% of pot rotation [0.05, 1.0] to [0.0, 1.0] for the active log scale
-  float z = (pot1 - mute_threshold) / (1.0f - mute_threshold);
+  float z = (pot - mute_threshold) / (1.0f - mute_threshold);
   z = constrain(z, 0.0f, 1.0f);
-
-  // Logarithmic volume scaling from VOLUME_LOG_MIN to VOLUME_LOG_MAX
   float vol = VOLUME_LOG_MIN * powf(VOLUME_LOG_MAX / VOLUME_LOG_MIN, z);
   return constrain(vol, VOLUME_LOG_MIN, VOLUME_LOG_MAX);
 }

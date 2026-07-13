@@ -199,7 +199,7 @@ void pot1_to_dqs(uint8_t node_ID) {
   // Apply pot1 to DQS to node_ID 
   // Audio phase delay through Hilbert transform
   // Output range 0 - 360 deg 
-  float p1 = getPot1_scaled();
+  float p1 = getPot_scaled(1);
   int16_t dqs = (int16_t)roundf(p1 * 360.0f);
   dqs = constrain(dqs, 0, 360);
   node_ID = nodeID_check(node_ID);
@@ -212,7 +212,7 @@ void pot2_to_dfs(uint8_t node_ID) {
   // Audio continuous frequency shit via Hilbert transform
   // Output range 0 - 2000 mHz
   const int16_t max_dfs = 2000; // 2.0 Hz 
-  float p2 = getPot2_scaled();
+  float p2 = getPot_scaled(2);
   int16_t dfs = (int16_t)roundf(p2 * max_dfs);
   dfs = constrain(dfs, 0, max_dfs);
   node_ID = nodeID_check(node_ID);
@@ -234,7 +234,7 @@ void applyADCvalues() {
   // Use pot1 to set volume (if connected)
   if (0) {  // DISABLED
     if (pot1Connected) {
-      setTargetVolume_log( getPot1_log() );
+      setTargetVolume_log( getPot_log(1) );
     }
   }
 
@@ -557,12 +557,12 @@ void printStatusSerial() {
   char p1Str[8];
   char p2Str[8];
   if (pot1Connected) {
-      sprintf(p1Str, "%3u", getPot1_uint8());
+      sprintf(p1Str, "%3u", getPot_uint8(1));
   } else {
       strcpy(p1Str, "N/A");
   }
   if (pot2Connected) {
-      sprintf(p2Str, "%3u", getPot2_uint8());
+      sprintf(p2Str, "%3u", getPot_uint8(2));
   } else {
       strcpy(p2Str, "N/A");
   }
