@@ -1,5 +1,9 @@
 #include "leds_buttons.h"
 #include "config.h"
+#include "time_sync_lora.h"
+#include "audio_utils.h"
+#include "ota.h"
+#include "fs_manager.h"
 
 // Pin mappings:
 // WIO_LED (green, active-HIGH) is on GPIO 48, unshared (primary status LED)
@@ -135,4 +139,73 @@ void updateLedsAndButtons() {
 
     // Read the External Button state (active-LOW)
     lastExtButtonState = digitalRead(EXT_BUTTON_PIN);
+}
+
+// Button instances
+ButtonDebouncer wioButton("WioButton");
+ButtonDebouncer extButton("ExtButton");
+
+// External configurations and state variables
+extern TimeSyncLoRa::NodeConfig targetNodeConfigs[5];
+extern uint32_t playStartTime;
+
+// Callback functions
+void onButtonSingleClick() {
+  if (TimeSyncLoRa::radioMode > 0) {
+    if (NODE_ID == NODE_A) {
+      if (!mp3Files.empty()) {
+        int idx = random(0, mp3Files.size());
+        String target = "/" + mp3Files[idx];
+        TimeSyncLoRa::broadcastPlayTrigger(target.c_str(), targetPlaybackDelayMs, targetNodeConfigs);
+      } else {
+        Serial.println("[Button] Master single-press: No MP3 files in LittleFS to broadcast!");
+      }
+    } else {
+      Serial.println("[Button] Slave single-press: Playing random bird sound...");
+      stopAudioStreams();
+      playRandomSound();
+      playStartTime = millis();
+    }
+  } else {
+    Serial.println("[Button] Single-press detected! Playing random bird sound...");
+    stopAudioStreams();
+    playRandomSound();
+    playStartTime = millis();
+  }
+}
+
+void onButtonDoubleClick() {
+  float curVol = getTargetVolume_log();
+  if (curVol < 0.05f) setTargetVolume_log(0.05f);
+  else if (curVol < 0.10f) setTargetVolume_log(0.10f);
+  else if (curVol < 0.20f) setTargetVolume_log(0.20f);
+  else if (curVol < 0.50f) setTargetVolume_log(0.50f);
+  else setTargetVolume_log(VOLUME_LOG_MIN);
+  
+  if (out) {
+    out->SetVolumeGain(getTargetVolume_log());
+  }
+  Serial.printf("[Button] Cycled Volume Gain to: %.3f\n", getTargetVolume_log());
+}
+
+void onButtonLongPress() {
+  Serial.println("[Button] Long press detected! Entering OTA Mode.");
+  for (int i = 0; i < 8; i++) {
+    digitalWrite(LED_PIN, HIGH);
+    delay(80);
+    digitalWrite(LED_PIN, LOW);
+    delay(80);
+  }
+  enterOTAMode();
+}
+
+void onButtonFiveClicks() {
+  Serial.println("[Button] Rapid 5-click toggle detected! Resetting ESP32...");
+  for (int i = 0; i < 6; i++) {
+    digitalWrite(LED_PIN, HIGH);
+    delay(50);
+    digitalWrite(LED_PIN, LOW);
+    delay(50);
+  }
+  ESP.restart();
 }

@@ -24,4 +24,77 @@ void triggerWioLoRaBlink();
 bool getWioButtonRawState();
 bool getExternalButtonRawState();
 
+// Button callbacks (internally triggered by debouncer)
+void onButtonSingleClick();
+void onButtonDoubleClick();
+void onButtonFiveClicks();
+void onButtonLongPress();
+
+class ButtonDebouncer {
+public:
+    bool debouncedState = HIGH;
+    bool lastRawState = HIGH;
+    uint32_t lastDebounceTime = 0;
+    
+    uint32_t pressTime = 0;
+    bool heldChecked = false;
+    uint32_t lastClickTime = 0;
+    int clickCount = 0;
+    bool clickTimerActive = false;
+    const char* name;
+
+    ButtonDebouncer(const char* btnName) : name(btnName) {}
+
+    void update(bool rawState, uint32_t debounceMs, uint32_t longPressMs) {
+        if (rawState != lastRawState) {
+            lastDebounceTime = millis();
+        }
+        lastRawState = rawState;
+        
+        if ((millis() - lastDebounceTime) >= debounceMs) {
+            if (rawState != debouncedState) {
+                debouncedState = rawState;
+                
+                if (debouncedState == LOW) {
+                    pressTime = millis();
+                    heldChecked = false;
+                } else {
+                    uint32_t holdDuration = millis() - pressTime;
+                    if (holdDuration < longPressMs) {
+                        clickCount++;
+                        lastClickTime = millis();
+                        clickTimerActive = true;
+                    }
+                }
+            }
+        }
+        
+        if (debouncedState == LOW && !heldChecked) {
+            if ((millis() - pressTime) >= longPressMs) {
+                heldChecked = true;
+                Serial.printf("[%s] Long press triggered.\n", name);
+                onButtonLongPress();
+            }
+        }
+        
+        if (clickTimerActive && (millis() - lastClickTime >= BUTTON_CLICK_TIMEOUT)) {
+            if (clickCount == 1) {
+                Serial.printf("[%s] Single click triggered.\n", name);
+                onButtonSingleClick();
+            } else if (clickCount == 2) {
+                Serial.printf("[%s] Double click triggered.\n", name);
+                onButtonDoubleClick();
+            } else if (clickCount >= 5) {
+                Serial.printf("[%s] Five clicks triggered.\n", name);
+                onButtonFiveClicks();
+            }
+            clickCount = 0;
+            clickTimerActive = false;
+        }
+    }
+};
+
+extern ButtonDebouncer wioButton;
+extern ButtonDebouncer extButton;
+
 #endif // LEDS_BUTTONS_H

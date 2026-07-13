@@ -72,84 +72,11 @@ void printStatusSerial();
 void printWelcomeMessage();
 void printResetStatus();
 
-// Forward declarations of button callbacks
-void onButtonSingleClick();
-void onButtonDoubleClick();
-void onButtonFiveClicks();
-void onButtonLongPress();
-
 // Global playback and timing variables (moved to top for scope visibility)
 unsigned long lastPlaybackTime = 0;
 static uint32_t scheduledPlayTime = 0;
 static bool playScheduled = false;
 static char scheduledPlayFile[64] = {0};
-
-class ButtonDebouncer {
-public:
-    bool debouncedState = HIGH;
-    bool lastRawState = HIGH;
-    uint32_t lastDebounceTime = 0;
-    
-    uint32_t pressTime = 0;
-    bool heldChecked = false;
-    uint32_t lastClickTime = 0;
-    int clickCount = 0;
-    bool clickTimerActive = false;
-    const char* name;
-
-    ButtonDebouncer(const char* btnName) : name(btnName) {}
-
-    void update(bool rawState, uint32_t debounceMs, uint32_t longPressMs) {
-        if (rawState != lastRawState) {
-            lastDebounceTime = millis();
-        }
-        lastRawState = rawState;
-        
-        if ((millis() - lastDebounceTime) >= debounceMs) {
-            if (rawState != debouncedState) {
-                debouncedState = rawState;
-                
-                if (debouncedState == LOW) {
-                    pressTime = millis();
-                    heldChecked = false;
-                } else {
-                    uint32_t holdDuration = millis() - pressTime;
-                    if (holdDuration < longPressMs) {
-                        clickCount++;
-                        lastClickTime = millis();
-                        clickTimerActive = true;
-                    }
-                }
-            }
-        }
-        
-        if (debouncedState == LOW && !heldChecked) {
-            if ((millis() - pressTime) >= longPressMs) {
-                heldChecked = true;
-                Serial.printf("[%s] Long press triggered.\n", name);
-                onButtonLongPress();
-            }
-        }
-        
-        if (clickTimerActive && (millis() - lastClickTime >= BUTTON_CLICK_TIMEOUT)) {
-            if (clickCount == 1) {
-                Serial.printf("[%s] Single click triggered.\n", name);
-                onButtonSingleClick();
-            } else if (clickCount == 2) {
-                Serial.printf("[%s] Double click triggered.\n", name);
-                onButtonDoubleClick();
-            } else if (clickCount >= 5) {
-                Serial.printf("[%s] Five clicks triggered.\n", name);
-                onButtonFiveClicks();
-            }
-            clickCount = 0;
-            clickTimerActive = false;
-        }
-    }
-};
-
-ButtonDebouncer wioButton("WioButton");
-ButtonDebouncer extButton("ExtButton");
 void task_lora(void *pvParameters);
 
 
@@ -254,66 +181,7 @@ void enterLightSleepIfNeeded() {
 }
 
 
-// ------------------- Button callback functions ------------------- //
-void onButtonSingleClick() {
-  if (TimeSyncLoRa::radioMode > 0) {
-    if (NODE_ID == NODE_A) {
-      if (!mp3Files.empty()) {
-        int idx = random(0, mp3Files.size());
-        String target = "/" + mp3Files[idx];
-        TimeSyncLoRa::broadcastPlayTrigger(target.c_str(), targetPlaybackDelayMs, targetNodeConfigs);
-      } else {
-        Serial.println("[Button] Master single-press: No MP3 files in LittleFS to broadcast!");
-      }
-    } else {
-      Serial.println("[Button] Slave single-press: Playing random bird sound...");
-      stopAudioStreams();
-      playRandomSound();
-      playStartTime = millis();
-    }
-  } else {
-    Serial.println("[Button] Single-press detected! Playing random bird sound...");
-    stopAudioStreams();
-    playRandomSound();
-    playStartTime = millis();
-  }
-}
 
-void onButtonDoubleClick() {
-  float curVol = getTargetVolume_log();
-  if (curVol < 0.05f) setTargetVolume_log(0.05f);
-  else if (curVol < 0.10f) setTargetVolume_log(0.10f);
-  else if (curVol < 0.20f) setTargetVolume_log(0.20f);
-  else if (curVol < 0.50f) setTargetVolume_log(0.50f);
-  else setTargetVolume_log(VOLUME_LOG_MIN);
-  
-  if (out) {
-    out->SetVolumeGain(getTargetVolume_log());
-  }
-  Serial.printf("[Button] Cycled Volume Gain to: %.3f\n", getTargetVolume_log());
-}
-
-void onButtonLongPress() {
-  Serial.println("[Button] Long press detected! Entering OTA Mode.");
-  for (int i = 0; i < 8; i++) {
-    digitalWrite(LED_PIN, HIGH);
-    delay(80);
-    digitalWrite(LED_PIN, LOW);
-    delay(80);
-  }
-  enterOTAMode();
-}
-
-void onButtonFiveClicks() {
-  Serial.println("[Button] Rapid 5-click toggle detected! Resetting ESP32...");
-  for (int i = 0; i < 6; i++) {
-    digitalWrite(LED_PIN, HIGH);
-    delay(50);
-    digitalWrite(LED_PIN, LOW);
-    delay(50);
-  }
-  ESP.restart();
-}
 
 
 

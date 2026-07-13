@@ -3,14 +3,6 @@
 #include <Arduino.h>
 #include "logger.h"
 
-
-// ---------------- Global function prototypes ---------------- //
-void muteAmplifier();
-void unmuteAmplifier();
-void printWelcomeMessage();
-
-
-
 // ---------------- Node ID ---------------- //
 // Mapping node names to physical location (for documentation)
 // Nodes are named "NODE_A", "NODE_B", "NODE_C", "NODE_D", "NODE_E"
