@@ -43,16 +43,30 @@ namespace TimeSyncLoRa {
         int16_t getDfsFreqMhz() const;
     };
 
-    struct __attribute__((packed)) SyncPacket {
-        PacketType type;
-        uint8_t target_node_id; // 0xFF = Broadcast, 0-4 = specific Node ID index (0=A, 1=B, etc.)
+    struct __attribute__((packed)) SyncRequestPacket {
+        PacketType type;      // SYNC_REQUEST
         uint32_t seq;
-        uint32_t t0;        // Client Tx Send Time
-        uint32_t t1;        // Master Rx Receive Time
-        uint32_t t2;        // Master Tx Reply Time
+        uint32_t t0;          // Client Tx Send Time
+    };
+
+    struct __attribute__((packed)) SyncResponsePacket {
+        PacketType type;      // SYNC_RESPONSE
+        uint32_t seq;
+        uint32_t t0;          // Client Tx Send Time
+        uint32_t t1;          // Master Rx Receive Time
+        uint32_t t2;          // Master Tx Reply Time
+    };
+
+    struct __attribute__((packed)) PlayTriggerPacket {
+        PacketType type;      // PLAY_TRIGGER
+        uint8_t target_node_id; // 0xFF = Broadcast, 0-4 = specific Node ID index (0=A, 1=B, etc.)
         uint32_t playTime;  // Master Playback Execution Time (for triggers)
         char filename[32];  // MP3 filename to play
         NodeConfig nodeConfigs[5]; // Spatial configurations for nodes A to E
+    };
+
+    struct __attribute__((packed)) WarmUpPacket {
+        PacketType type;      // WARM_UP
     };
 
     // Node A Custom Data Packet struct

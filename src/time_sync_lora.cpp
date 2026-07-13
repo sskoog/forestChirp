@@ -368,12 +368,12 @@ namespace TimeSyncLoRa {
         SpiLock lock;
         prepareSpiMiso();
 
-        SyncPacket request;
+        SyncRequestPacket request;
         request.type = PacketType::SYNC_REQUEST;
         request.seq = ++requestSequence;
         request.t0 = millis();
 
-        if (startNonBlockingTransmit((uint8_t*)&request, sizeof(SyncPacket))) {
+        if (startNonBlockingTransmit((uint8_t*)&request, sizeof(SyncRequestPacket))) {
             lastRequestTime = millis();
             slaveWaitingForResponse = true;
             Serial.printf("[LoRa] Slave sync request sent | Seq: %u | t0: %u\n", request.seq, request.t0);
@@ -398,31 +398,37 @@ namespace TimeSyncLoRa {
                 SpiLock lock;
                 prepareSpiMiso();
 
-                SyncPacket packet;
-                int state = radioModule.readData((uint8_t*)&packet, sizeof(SyncPacket));
-                if (state == RADIOLIB_ERR_NONE) {
-                    triggerWioLoRaBlink();
-                    lastMasterInteractionTime = millis();
+                size_t len = radioModule.getPacketLength();
+                if (len > 0 && len <= 64) {
+                    uint8_t rxBuf[64] = {0};
+                    int state = radioModule.readData(rxBuf, len);
+                    if (state == RADIOLIB_ERR_NONE) {
+                        triggerWioLoRaBlink();
+                        lastMasterInteractionTime = millis();
 
-                    if (packet.type == PacketType::SYNC_REQUEST) {
-                        SyncPacket response = {};
-                        response.type = PacketType::SYNC_RESPONSE;
-                        response.seq = packet.seq;
-                        response.t0 = packet.t0;
-                        response.t1 = t1;
-                        response.t2 = millis();
+                        PacketType type = (PacketType)rxBuf[0];
+                        if (type == PacketType::SYNC_REQUEST && len >= sizeof(SyncRequestPacket)) {
+                            SyncRequestPacket* req = (SyncRequestPacket*)rxBuf;
 
-                        if (startNonBlockingTransmit((uint8_t*)&response, sizeof(SyncPacket))) {
-                            Serial.printf("[LoRa] Received Slave sync request | Seq: %u | t0: %u. Sent response.\n", packet.seq, packet.t0);
+                            SyncResponsePacket response;
+                            response.type = PacketType::SYNC_RESPONSE;
+                            response.seq = req->seq;
+                            response.t0 = req->t0;
+                            response.t1 = t1;
+                            response.t2 = millis();
+
+                            if (startNonBlockingTransmit((uint8_t*)&response, sizeof(SyncResponsePacket))) {
+                                Serial.printf("[LoRa] Received Slave sync request | Seq: %u | t0: %u. Sent response.\n", req->seq, req->t0);
+                            }
+                        } else {
+                            if (!loraTxActive) {
+                                radioModule.startReceive();
+                            }
                         }
                     } else {
                         if (!loraTxActive) {
                             radioModule.startReceive();
                         }
-                    }
-                } else {
-                    if (!loraTxActive) {
-                        radioModule.startReceive();
                     }
                 }
 
@@ -474,86 +480,92 @@ namespace TimeSyncLoRa {
                 SpiLock lock;
                 prepareSpiMiso();
 
-                SyncPacket packet;
-                int state = radioModule.readData((uint8_t*)&packet, sizeof(SyncPacket));
-                if (state == RADIOLIB_ERR_NONE) {
-                    triggerWioLoRaBlink();
-                    if (packet.type != PacketType::SYNC_RESPONSE) {
-                        lastStandbyActivityTime = now;
-                    }
+                size_t len = radioModule.getPacketLength();
+                if (len > 0 && len <= 64) {
+                    uint8_t rxBuf[64] = {0};
+                    int state = radioModule.readData(rxBuf, len);
+                    if (state == RADIOLIB_ERR_NONE) {
+                        triggerWioLoRaBlink();
+                        PacketType type = (PacketType)rxBuf[0];
+                        if (type != PacketType::SYNC_RESPONSE) {
+                            lastStandbyActivityTime = now;
+                        }
 
-                    if (systemState == SystemState::IDLE) {
-                        setSystemState(SystemState::STANDBY);
-                    }
+                        if (systemState == SystemState::IDLE) {
+                            setSystemState(SystemState::STANDBY);
+                        }
 
-                    if (packet.type == PacketType::SYNC_RESPONSE) {
-                        if (packet.seq == requestSequence) {
-                            int32_t rtt = (int32_t)(t3 - packet.t0) - (int32_t)(packet.t2 - packet.t1);
-                            int32_t latency = rtt / 2;
-                            int32_t currentOffset = (int32_t)(packet.t2 + latency) - (int32_t)t3;
+                        if (type == PacketType::SYNC_RESPONSE && len >= sizeof(SyncResponsePacket)) {
+                            SyncResponsePacket* resp = (SyncResponsePacket*)rxBuf;
+                            if (resp->seq == requestSequence) {
+                                int32_t rtt = (int32_t)(t3 - resp->t0) - (int32_t)(resp->t2 - resp->t1);
+                                int32_t latency = rtt / 2;
+                                int32_t currentOffset = (int32_t)(resp->t2 + latency) - (int32_t)t3;
 
-                            if (!synchronized) {
-                                clockOffset = currentOffset;
-                                synchronized = true;
-                                static bool hasReceivedInitialSync = false;
-                                if (!hasReceivedInitialSync) {
-                                    hasReceivedInitialSync = true;
-                                    playSound("/lora_sync_ok.mp3");
+                                if (!synchronized) {
+                                    clockOffset = currentOffset;
+                                    synchronized = true;
+                                    static bool hasReceivedInitialSync = false;
+                                    if (!hasReceivedInitialSync) {
+                                        hasReceivedInitialSync = true;
+                                        playSound("/lora_sync_ok.mp3");
+                                    }
+                                } else {
+                                    clockOffset = (int32_t)(0.8f * clockOffset + 0.2f * currentOffset);
                                 }
+                                lastSyncTime = t3;
+                                Serial.printf("[LoRa] Received Master sync response | Seq: %u | RTT: %d ms | Clock Offset: %d ms | t0: %u, t1: %u, t2: %u, t3: %u\n", resp->seq, rtt, clockOffset, resp->t0, resp->t1, resp->t2, t3);
                             } else {
-                                clockOffset = (int32_t)(0.8f * clockOffset + 0.2f * currentOffset);
+                                Serial.printf("[LoRa] Warning: Received Master sync response with stale Seq: %u (expected: %u)\n", resp->seq, requestSequence);
                             }
-                            lastSyncTime = t3;
-                            Serial.printf("[LoRa] Received Master sync response | Seq: %u | RTT: %d ms | Clock Offset: %d ms | t0: %u, t1: %u, t2: %u, t3: %u\n", packet.seq, rtt, clockOffset, packet.t0, packet.t1, packet.t2, t3);
-                        } else {
-                            Serial.printf("[LoRa] Warning: Received Master sync response with stale Seq: %u (expected: %u)\n", packet.seq, requestSequence);
-                        }
 
-                        if (slaveWaitingForResponse) {
-                            slaveWaitingForResponse = false;
-                            radioModule.startReceive();
+                            if (slaveWaitingForResponse) {
+                                slaveWaitingForResponse = false;
+                                radioModule.startReceive();
+                            }
+                        } 
+                        else if (type == PacketType::WARM_UP) {
+                            Serial.println("[LoRa] Received Warm-Up packet. Transitioning to STANDBY.");
+                            setSystemState(SystemState::STANDBY);
+                            triggerImmediateSyncRequest();
                         }
-                    } 
-                    else if (packet.type == PacketType::WARM_UP) {
-                        Serial.println("[LoRa] Received Warm-Up packet. Transitioning to STANDBY.");
-                        setSystemState(SystemState::STANDBY);
-                        triggerImmediateSyncRequest();
-                    }
-                    else if (packet.type == PacketType::PLAY_TRIGGER) {
-                        // Check if the trigger is broadcast or targets this node directly
-                        if (packet.target_node_id == 0xFF || packet.target_node_id == NODE_ID) {
-                            static uint32_t lastReceivedPlayTime = 0;
-                            if (packet.playTime != lastReceivedPlayTime) {
-                                lastReceivedPlayTime = packet.playTime;
-                                strncpy(pendingPlayFile, packet.filename, sizeof(pendingPlayFile) - 1);
-                                pendingPlayMasterTime = packet.playTime;
-                                hasPendingPlay = true;
-                                
-                                int node_idx = NODE_ID;
-                                if (node_idx >= 0 && node_idx < 5) {
-                                    // Apply synchronized volume from target node config
-                                    setTargetVolume_log(packet.nodeConfigs[node_idx].getVolume());
+                        else if (type == PacketType::PLAY_TRIGGER && len >= sizeof(PlayTriggerPacket)) {
+                            PlayTriggerPacket* trigger = (PlayTriggerPacket*)rxBuf;
+                            // Check if the trigger is broadcast or targets this node directly
+                            if (trigger->target_node_id == 0xFF || trigger->target_node_id == NODE_ID) {
+                                static uint32_t lastReceivedPlayTime = 0;
+                                if (trigger->playTime != lastReceivedPlayTime) {
+                                    lastReceivedPlayTime = trigger->playTime;
+                                    strncpy(pendingPlayFile, trigger->filename, sizeof(pendingPlayFile) - 1);
+                                    pendingPlayMasterTime = trigger->playTime;
+                                    hasPendingPlay = true;
                                     
-                                    activeDqsDegrees = packet.nodeConfigs[node_idx].getDqsDegrees();
-                                    activeDfsFreqMh = packet.nodeConfigs[node_idx].getDfsFreqMhz();
-                                    Serial.printf("[LoRa] Applied config for targeted Node %d: Vol=%.3f, DQS=%d deg, DFS=%d mH\n", 
-                                                  node_idx, packet.nodeConfigs[node_idx].getVolume(), activeDqsDegrees, activeDfsFreqMh);
+                                    int node_idx = NODE_ID;
+                                    if (node_idx >= 0 && node_idx < 5) {
+                                        // Apply synchronized volume from target node config
+                                        setTargetVolume_log(trigger->nodeConfigs[node_idx].getVolume());
+                                        
+                                        activeDqsDegrees = trigger->nodeConfigs[node_idx].getDqsDegrees();
+                                        activeDfsFreqMh = trigger->nodeConfigs[node_idx].getDfsFreqMhz();
+                                        Serial.printf("[LoRa] Applied config for targeted Node %d: Vol=%.3f, DQS=%d deg, DFS=%d mH\n", 
+                                                      node_idx, trigger->nodeConfigs[node_idx].getVolume(), activeDqsDegrees, activeDfsFreqMh);
+                                    }
+                                    
+                                    Serial.printf("[LoRa] Play trigger received: %s at master time: %u\n", 
+                                                  pendingPlayFile, pendingPlayMasterTime);
+                                } else {
+                                    Serial.printf("[LoRa] Ignored duplicate play trigger for time: %u\n", trigger->playTime);
                                 }
-                                
-                                Serial.printf("[LoRa] Play trigger received: %s at master time: %u\n", 
-                                              pendingPlayFile, pendingPlayMasterTime);
                             } else {
-                                Serial.printf("[LoRa] Ignored duplicate play trigger for time: %u\n", packet.playTime);
+                                Serial.printf("[LoRa] Ignored play trigger targeted at Node: %d (this is Node: %d)\n", trigger->target_node_id, NODE_ID);
                             }
-                        } else {
-                            Serial.printf("[LoRa] Ignored play trigger targeted at Node: %d (this is Node: %d)\n", packet.target_node_id, NODE_ID);
                         }
+                        else if (type == PacketType::NODE_A_DATA && len >= sizeof(NodeADataPacket)) {
+                            Serial.printf("[LoRa] Received Master Pot1 update (DQS/DFS routing active): %d\n", ((NodeADataPacket*)rxBuf)->pot1);
+                        }
+                    } else {
+                        Serial.printf("[LoRa] Slave readData failed, code: %d\n", state);
                     }
-                    else if (packet.type == PacketType::NODE_A_DATA) {
-                        Serial.printf("[LoRa] Received Master Pot1 update (DQS/DFS routing active): %d\n", ((NodeADataPacket*)&packet)->pot1);
-                    }
-                } else {
-                    Serial.printf("[LoRa] Slave readData failed, code: %d\n", state);
                 }
                 
                 if (!loraTxActive) {
@@ -605,12 +617,10 @@ namespace TimeSyncLoRa {
             
             radioModule.setPreambleLength(LORA_IDLE_PREAMBLE_SYMS);
             
-            SyncPacket warmUp;
+            WarmUpPacket warmUp;
             warmUp.type = PacketType::WARM_UP;
-            warmUp.seq = 0;
-            warmUp.playTime = 0;
             
-            int state = radioModule.transmit((uint8_t*)&warmUp, sizeof(SyncPacket));
+            int state = radioModule.transmit((uint8_t*)&warmUp, sizeof(WarmUpPacket));
             if (state == RADIOLIB_ERR_NONE) {
                 Serial.println("[LoRa] Warm-Up packet transmission complete.");
             } else {
@@ -641,10 +651,9 @@ namespace TimeSyncLoRa {
         uint32_t targetMasterTime = getMasterTime() + triggerDelay;
         lastMasterInteractionTime = millis();
 
-        SyncPacket trigger;
+        PlayTriggerPacket trigger;
         trigger.type = PacketType::PLAY_TRIGGER;
         trigger.target_node_id = target_node_id;
-        trigger.seq = 0;
         trigger.playTime = targetMasterTime;
         strncpy(trigger.filename, filename, sizeof(trigger.filename) - 1);
 
@@ -662,11 +671,11 @@ namespace TimeSyncLoRa {
         }
 
         // Broadcast to all nodes (first copy)
-        startNonBlockingTransmit((uint8_t*)&trigger, sizeof(SyncPacket));
+        startNonBlockingTransmit((uint8_t*)&trigger, sizeof(PlayTriggerPacket));
 
         // Delay 10 ms and send duplicate copy to protect against active Slave sync request collisions
         delay(10);
-        startNonBlockingTransmit((uint8_t*)&trigger, sizeof(SyncPacket));
+        startNonBlockingTransmit((uint8_t*)&trigger, sizeof(PlayTriggerPacket));
 
         // Also schedule locally (using local Master config)
         if (nodeConfigs) {
