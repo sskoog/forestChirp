@@ -22,6 +22,8 @@ uint16_t getPot1_uint16();
 uint16_t getPot2_uint16();
 uint8_t getPot1_uint8();
 uint8_t getPot2_uint8();
+float getPot1_pct();
+float getPot2_pct();
 uint8_t getPot1_mode();
 uint8_t getPot2_mode();
 float getPot1_frequency();

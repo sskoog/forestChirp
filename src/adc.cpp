@@ -42,6 +42,10 @@ float getPot1_scaled() {
   // Return pot1 as float in range 0 .. 1
   return constrain( pot1Buffer.getAverage() / 4095.0f, 0.0f, 1.0f);
 }
+float getPot1_pct() {
+  // Return pot1 as float in range 0-100%
+  return getPot1_scaled()*100;
+}
 float getPot1_log() {
   // Return pot1 as float in range 0 .. 1, logarithmic scale
   return log10( getPot1_scaled() );
@@ -82,6 +86,10 @@ int getPot2_raw() {
 float getPot2_scaled() {
   // Return pot2 as float in range 0 .. 1
   return constrain( pot2Buffer.getAverage() / 4095.0f, 0.0f, 1.0f) ;
+}
+float getPot2_pct() {
+  // Return pot2 as float in 0-100%
+  return getPot2_scaled()*100;
 }
 float getPot2_log() {
   // Return pot2 as float in range 0 .. 1, logarithmic scale
