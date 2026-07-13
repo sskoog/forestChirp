@@ -524,10 +524,15 @@ namespace TimeSyncLoRa {
                                 radioModule.startReceive();
                             }
                         } 
-                        else if (type == PacketType::WARM_UP) {
-                            Serial.println("[LoRa] Received Warm-Up packet. Transitioning to STANDBY.");
-                            setSystemState(SystemState::STANDBY);
-                            triggerImmediateSyncRequest();
+                        else if (type == PacketType::WARM_UP && len >= sizeof(WarmUpPacket)) {
+                            WarmUpPacket* warm = (WarmUpPacket*)rxBuf;
+                            if (warm->target_node_id == 0xFF || warm->target_node_id == NODE_ID) {
+                                Serial.printf("[LoRa] Received Warm-Up packet targeted at Node: %d. Transitioning to STANDBY.\n", warm->target_node_id);
+                                setSystemState(SystemState::STANDBY);
+                                triggerImmediateSyncRequest();
+                            } else {
+                                Serial.printf("[LoRa] Ignored Warm-Up packet targeted at Node: %d (this is Node: %d)\n", warm->target_node_id, NODE_ID);
+                            }
                         }
                         else if (type == PacketType::PLAY_TRIGGER && len >= sizeof(PlayTriggerPacket)) {
                             PlayTriggerPacket* trigger = (PlayTriggerPacket*)rxBuf;
@@ -607,10 +612,10 @@ namespace TimeSyncLoRa {
         return millis() - lastSyncTime;
     }
 
-    static void sendWarmUpIfNeeded() {
+    static void sendWarmUpIfNeeded(uint8_t target_node_id) {
         uint32_t now = millis();
         if (now - lastMasterInteractionTime > LORA_STANDBY_TIMEOUT_MS) {
-            Serial.println("[LoRa] Slaves assumed in IDLE. Sending Warm-Up packet (long preamble)...");
+            Serial.printf("[LoRa] Slaves assumed in IDLE. Sending Warm-Up packet for Node %d (long preamble)...\n", target_node_id);
             
             SpiLock lock;
             prepareSpiMiso();
@@ -619,6 +624,7 @@ namespace TimeSyncLoRa {
             
             WarmUpPacket warmUp;
             warmUp.type = PacketType::WARM_UP;
+            warmUp.target_node_id = target_node_id;
             
             int state = radioModule.transmit((uint8_t*)&warmUp, sizeof(WarmUpPacket));
             if (state == RADIOLIB_ERR_NONE) {
@@ -640,7 +646,7 @@ namespace TimeSyncLoRa {
     void broadcastPlayTrigger(const char* filename, uint32_t delayMs, const NodeConfig* nodeConfigs, uint8_t target_node_id) {
         if (!isMasterNode) return;
 
-        sendWarmUpIfNeeded();
+        sendWarmUpIfNeeded(target_node_id);
 
         waitForTxComplete();
 

@@ -67,6 +67,7 @@ namespace TimeSyncLoRa {
 
     struct __attribute__((packed)) WarmUpPacket {
         PacketType type;      // WARM_UP
+        uint8_t target_node_id; // 0xFF = Broadcast, 0-4 = specific Node ID index
     };
 
     // Node A Custom Data Packet struct
