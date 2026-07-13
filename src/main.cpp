@@ -344,8 +344,28 @@ void loop() {
   }
   updateTestTone();
 
+  // If init sound has finished playing, automatically report the battery status
+  static bool wasInitSoundPlaying = false;
+  if (currentPlayingFile.endsWith("initialized.mp3")) {
+    wasInitSoundPlaying = true;
+  }
+
   // Poll non-blocking audio playback state machine transitions
   handleAudioState();
+
+  if (wasInitSoundPlaying && currentPlayingFile == "" && currentPlaybackState == PLAYSTATE_IDLE) {
+    wasInitSoundPlaying = false;
+    float voltage = getVbat();
+    const char* level = getBatteryChargeLevel();
+    String batFile = "/battery_medium.mp3";
+    if (strcmp(level, "HIGH") == 0) {
+      batFile = "/battery_high.mp3";
+    } else if (strcmp(level, "LOW") == 0) {
+      batFile = "/battery_low.mp3";
+    }
+    Serial.printf("[System] Battery voltage after init: %.3f V (%s). Playing: %s\n", voltage, level, batFile.c_str());
+    playSound(batFile);
+  }
 
   // Update SystemState based on audio activity
   if (TimeSyncLoRa::radioMode > 0) {
@@ -485,6 +505,104 @@ void handleSerialCommands() {
     }
     else if (cmd == "h" || cmd == "?" || cmd == "help") {
       printWelcomeMessage();
+    }
+    else if (cmd.startsWith("play ")) {
+      String filename = cmd.substring(5);
+      filename.trim();
+      if (hasFile(filename)) {
+        Serial.printf("[Serial] Starting playback of: %s\n", filename.c_str());
+        playSound(filename);
+      } else {
+        Serial.printf("[Serial] Error: File %s not found!\n", filename.c_str());
+      }
+    }
+    else if (cmd == "catalog" || cmd == "ls") {
+      printStorageCatalog();
+    }
+    else if (cmd == "test_storage") {
+      Serial.println("\n--- [STORAGE SELF-TEST START] ---");
+      bool success = true;
+      
+      // Test 1: Check LittleFS initialization
+      Serial.println("[Test 1] Checking LittleFS... ");
+      if (hasFile("battery_high.mp3")) {
+        Serial.println("  -> Pass: LittleFS flash file detected.");
+      } else {
+        Serial.println("  -> Fail: LittleFS flash file NOT detected.");
+        success = false;
+      }
+      
+      // Test 2: Write to PSRAM
+      Serial.println("[Test 2] Writing dummy file to PSRAM... ");
+      const char* dummyData = "This is a dummy MP3 data sequence for verification.";
+      size_t dummySize = strlen(dummyData);
+      if (writePsramFile("dummy_test.mp3", (const uint8_t*)dummyData, dummySize)) {
+        Serial.println("  -> Pass: Dummy file written to PSRAM.");
+      } else {
+        Serial.println("  -> Fail: Failed to write to PSRAM.");
+        success = false;
+      }
+      
+      // Test 3: Check existence and volume overriding
+      Serial.println("[Test 3] Checking if file exists in catalog... ");
+      if (hasFile("dummy_test.mp3")) {
+        Serial.println("  -> Pass: File detected in storage registry.");
+      } else {
+        Serial.println("  -> Fail: File NOT detected in storage registry.");
+        success = false;
+      }
+      
+      // Test 4: Validate PSRAM integrity
+      Serial.println("[Test 4] Validating PSRAM data integrity... ");
+      if (validatePsramIntegrity()) {
+        Serial.println("  -> Pass: Checksums and bounds validated.");
+      } else {
+        Serial.println("  -> Fail: Checksum mismatch or corruption detected.");
+        success = false;
+      }
+      
+      // Test 5: Open and verify contents
+      Serial.println("[Test 5] Opening and reading back file source... ");
+      AudioFileSource* source = openAudioFile("dummy_test.mp3");
+      if (source != nullptr) {
+        char readBuf[128] = {0};
+        uint32_t bytesRead = source->read((void*)readBuf, sizeof(readBuf) - 1);
+        readBuf[bytesRead] = '\0';
+        if (bytesRead == dummySize && strcmp(readBuf, dummyData) == 0) {
+          Serial.println("  -> Pass: Content read back matched exactly.");
+        } else {
+          Serial.printf("  -> Fail: Data mismatch! Read: '%s', Expected: '%s'\n", readBuf, dummyData);
+          success = false;
+        }
+        delete source;
+      } else {
+        Serial.println("  -> Fail: Failed to open file source.");
+        success = false;
+      }
+      
+      // Test 6: Deletion and Compaction
+      Serial.println("[Test 6] Deleting file from PSRAM... ");
+      if (deletePsramFile("dummy_test.mp3")) {
+        if (!hasFile("dummy_test.mp3")) {
+          Serial.println("  -> Pass: File deleted and registry updated.");
+        } else {
+          Serial.println("  -> Fail: File still reported as present after deletion.");
+          success = false;
+        }
+      } else {
+        Serial.println("  -> Fail: Failed to initiate delete.");
+        success = false;
+      }
+      
+      if (success) {
+        Serial.println("=========================================");
+        Serial.println("RESULT: TEST_STORAGE_PASS");
+        Serial.println("=========================================\n");
+      } else {
+        Serial.println("=========================================");
+        Serial.println("RESULT: TEST_STORAGE_FAIL");
+        Serial.println("=========================================\n");
+      }
     }
   }
 }

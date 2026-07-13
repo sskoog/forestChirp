@@ -229,64 +229,23 @@ void updateTestTone() {
 
 
 void handleAudioState() {
-  // Main function for managing the audio state machine.
-  
-  unsigned long now = millis();
-  
-  switch (currentPlaybackState) {
-    case PLAYSTATE_DECODING:
-      // Normal decoding of mp3 and streaming of I2S samples.
-      if (mp3 && mp3->isRunning()) {
-        if ( !mp3->loop() ) {
-          if (out) {
-            // Write silence only if output stream still exists. 
-            // This prevents writing to memory not assigned for playback (crash)
-            out->WriteSilence(AUDIO_POST_GRACETIME_MS);
-          }
-          stateTransitionTime = now;
-          currentPlaybackState = PLAYSTATE_AMP_MUTE;
-        }
-        yield(); // Yield to RTOS to prevent USB CDC serial task starvation
-      } else {
-        // The decoder was stopped from outside this state machine. Reset state.
-        currentPlaybackState = PLAYSTATE_AMP_MUTE;
-        currentPlayingFile = "";
-      }
-      break;
-      
-    case PLAYSTATE_AMP_MUTE:
-      // Transition gracefully from end of mp3-file to muted state, preventing pops and clicks.
-      if (now - stateTransitionTime >= AUDIO_POST_GRACETIME_MS) {
-        muteAmplifier();
-        mp3->stop();
-        setWioLedMode(LED_MODE_OFF);
-        Serial.printf("[Playback] Finished playing. Duration: %lu ms\n", 
-                      millis() - playStartTime);
-                      
-        bool wasInitSound = currentPlayingFile.endsWith("initialized.mp3");
-        currentPlayingFile = ""; // Clear active file
-        currentPlaybackState = PLAYSTATE_IDLE;
-        lastPlaybackTime = millis();
-        
-        if ( wasInitSound ) {
-          float voltage = getVbat();
-          const char* level = getBatteryChargeLevel();
-          String batFile = "/battery_medium.mp3";
-          if (strcmp(level, "HIGH") == 0) {
-            batFile = "/battery_high.mp3";
-          } else if (strcmp(level, "LOW") == 0) {
-            batFile = "/battery_low.mp3";
-          }
-          Serial.printf("[System] Battery voltage after init: %.3f V (%s). Playing: %s\n", voltage, level, batFile.c_str());
-          playSound(batFile);
-          playStartTime = millis();
-        }
-      }
-      break;
-      
-    case PLAYSTATE_IDLE:
-    default:
-      break;
+  if (mp3 && mp3->isRunning()) {
+    if (!mp3->loop()) {
+      mp3->stop();
+      muteAmplifier();
+      setWioLedMode(LED_MODE_OFF);
+      Serial.printf("[Playback] Finished playing. Duration: %lu ms\n", 
+                    millis() - playStartTime);
+      currentPlayingFile = "";
+      currentPlaybackState = PLAYSTATE_IDLE;
+      lastPlaybackTime = millis();
+    }
+    yield(); // Yield to RTOS to prevent USB CDC serial task starvation
+  } else {
+    if (currentPlaybackState == PLAYSTATE_DECODING) {
+      currentPlaybackState = PLAYSTATE_IDLE;
+      currentPlayingFile = "";
+    }
   }
 }
 

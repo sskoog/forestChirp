@@ -42,7 +42,7 @@ To build the 5 audio nodes, the following hardware components have been selected
     - Internal RTC SRAM: 16 KB
     - Internal 4096-bit eFuse memory, up to 1792 bits for users
   - Module flash: 8 MB flash (non-volatile memory)
-  - Module PSRAM: 8 or 16 MB PSRAM (volatile memory)
+  - Module PSRAM: 8 MB PSRAM (volatile memory)
   - Thumb-sized Compact Design: 21 x 18mm
   - 2.4GHz Wi-Fi and BLE 5.0 dual wireless communication
   - Native USB serial port emulator
