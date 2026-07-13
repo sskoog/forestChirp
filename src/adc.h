@@ -36,8 +36,8 @@ void updateAdcReadings();
 void initAdcReadings();
 
 
-#define ADC_RINGBUFFER_SIZE 21
-#define ADC_TASK_FREQ_HZ 50
+#define ADC_RINGBUFFER_SIZE 21  // Number of elements (length) in backbone of ADC sampling ringbuffer
+#define ADC_TASK_FREQ_HZ 50     // (Hz) Execution frequency of ADC task
 
 // Struct/buffer definitions so that main.cpp can access and pre-fill them
 struct AdcRingBuffer {

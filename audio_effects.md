@@ -62,7 +62,7 @@ $$\theta = \text{activeDqsDegrees} \cdot \frac{\pi}{180}$$
 
 ### DFS (Dynamic Frequency Shifter):
 Shifts the carrier frequency continuously by incrementing a phase accumulator ($\phi$) at every sample period:
-$$\Delta\phi = \frac{2\pi \cdot \text{activeDfsFreqMh}}{1000 \cdot f_s}$$
+$$\Delta\phi = \frac{2\pi \cdot \text{activeDfsFreqmHz}}{1000 \cdot f_s}$$
 $$\phi[n] = (\phi[n-1] + \Delta\phi) \pmod{2\pi}$$
 Where `activeDfsFreqMh` represents the frequency shift in millihertz (mapped from Potentiometer 2).
 
