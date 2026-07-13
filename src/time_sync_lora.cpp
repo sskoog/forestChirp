@@ -39,19 +39,19 @@ namespace TimeSyncLoRa {
     static Module* radioMod = new Module(LORA_NSS, LORA_DIO1, LORA_RST, LORA_BUSY);
     static SX1262 radioModule = radioMod;
     // Module internal state variables
-    static bool isMasterNode = false;
-    static bool synchronized = false;
-    static int32_t clockOffset = 0; // masterTime = localTime + clockOffset
-    static uint32_t lastSyncTime = 0;
-    static uint32_t lastRequestTime = 0;
-    static uint32_t requestSequence = 0;
-    static bool slaveWaitingForResponse = false;
-    static bool loraInitialized = false;
+    static volatile bool isMasterNode = false;
+    static volatile bool synchronized = false;
+    static volatile int32_t clockOffset = 0; // masterTime = localTime + clockOffset
+    static volatile uint32_t lastSyncTime = 0;
+    static volatile uint32_t lastRequestTime = 0;
+    static volatile uint32_t requestSequence = 0;
+    static volatile bool slaveWaitingForResponse = false;
+    static volatile bool loraInitialized = false;
 
     // Trigger state variables
     static char pendingPlayFile[32] = {0};
-    static uint32_t pendingPlayMasterTime = 0;
-    static bool hasPendingPlay = false;
+    static volatile uint32_t pendingPlayMasterTime = 0;
+    static volatile bool hasPendingPlay = false;
 
     // Forward declarations of SPI MISO helpers
     inline void prepareSpiMiso();

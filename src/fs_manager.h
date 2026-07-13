@@ -19,7 +19,7 @@ extern volatile PlaybackState currentPlaybackState;
 
 // Setup functions
 bool initFileSystem();
-void scanSoundFiles();
+void printSoundFiles();
 
 // Playback controls
 void playSound(const String& targetFile, uint8_t volume = 63);

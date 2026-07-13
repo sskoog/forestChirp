@@ -29,7 +29,9 @@ bool initFileSystem() {
   return true;
 }
 
-void scanSoundFiles() {
+
+void printSoundFiles() {
+  // Scan through all files in file system, and print out the filenames for all mp3-files.
   mp3Files.clear();
   File root = LittleFS.open("/");
   if (!root) {
@@ -38,6 +40,7 @@ void scanSoundFiles() {
   }
   
   File file = root.openNextFile();
+  int counter = 1;
   while (file) {
     if (!file.isDirectory()) {
       String name = String(file.name());
@@ -58,14 +61,15 @@ void scanSoundFiles() {
           Serial.print(name);
           Serial.print(" - ");
           Serial.print( file.size()/1024 );
-          Serial.println(" kb");
+          Serial.println(" kB");
         } else {
           mp3Files.push_back(name);
-          Serial.print("  [File] ");
+          Serial.printf("  [audio #%d]: ", counter);
           Serial.print(name);
           Serial.print(" - ");
           Serial.print( file.size()/1024 );
-          Serial.println(" kb");
+          Serial.println(" kB");
+          counter++;
         }
       }
     }

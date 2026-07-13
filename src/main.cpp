@@ -71,6 +71,7 @@ void handleSerialCommands();
 void printStatusSerial();
 void printWelcomeMessage();
 void printResetStatus();
+void task_lora(void *pvParameters);
 
 // Deep sleep transition helper
 void goToSleep() {
@@ -366,10 +367,6 @@ void setup() {
 
   // Mount LittleFS filesystem
   fileSystemOk = initFileSystem();
-  // Scan sound files in storage
-  if (fileSystemOk) {
-    scanSoundFiles();
-  }
 
   // Setup I2S audio pipeline
   audioLogger = &nullPrint;
@@ -387,6 +384,9 @@ void setup() {
 
   // Start the unified 50 Hz background hardware processing task on Core 1
   xTaskCreatePinnedToCore(task_buttons_leds, "hwTask", 4096, NULL, 1, NULL, 1);
+
+  // Start the background LoRa updates task on Core 0
+  xTaskCreatePinnedToCore(task_lora, "loraTask", 4096, NULL, 1, NULL, 0);
 }
 
 unsigned long lastPlaybackTime = 0;
@@ -475,9 +475,7 @@ void loop() {
     }
   }
 
-  if (TimeSyncLoRa::radioMode != 0) {
-    TimeSyncLoRa::update();
-  }
+
 
   if (TimeSyncLoRa::radioMode != 0) {
     char triggerFile[32] = {0};
@@ -766,4 +764,13 @@ void printResetStatus() {
   printPinStatus();
 
   Serial.flush(); // Block execution until Serial transmit buffer is emptied 
+}
+
+void task_lora(void *pvParameters) {
+  for (;;) {
+    if (TimeSyncLoRa::radioMode != 0) {
+      TimeSyncLoRa::update();
+    }
+    vTaskDelay(pdMS_TO_TICKS(1)); // Yield to prevent Watchdog starvation on Core 0
+  }
 }
