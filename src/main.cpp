@@ -328,31 +328,40 @@ void setup() {
 
 // ------------------- Main loop ------------------- //
 void loop() {
-  // MAIN LOOP
+  // 1. Process Logger Queue: Flush buffered circular log messages to the serial console
   myCustomLogger.process();
+
+  // 2. Serial Port Detection: Detect dynamic USB CDC connect events to re-print diagnostics
   checkSerialConnectionState();
+
+  // 3. Serial CLI Command Processor: Handle user configuration and diagnostic CLI commands
   handleSerialCommands();
+
+  // 4. OTA Firmware Bypass: If OTA update is active, yield control to the WebServer and bypass main loop
   if (otaModeActive) {
     handleOTAServer();
     checkOtaTimeout();
     return;
   }
 
+  // 5. Volume Gain Update: Apply the latest log-scaled potentiometer level to the physical I2S output driver
   if (out) {
-    // An audio stream is ongoing, set the target volume and apply it to the audio output
-      out->SetVolumeGain( getTargetVolume_log() );
+    out->SetVolumeGain( getTargetVolume_log() );
   }
+
+  // 6. Test Tone Oscillator: Drive/update the non-blocking sine-wave generator if tone test is running
   updateTestTone();
 
-  // If init sound has finished playing, automatically report the battery status
+  // 7. Startup Sequence Tracking: Monitor if the initialization sound is currently playing
   static bool wasInitSoundPlaying = false;
   if (currentPlayingFile.endsWith("initialized.mp3")) {
     wasInitSoundPlaying = true;
   }
 
-  // Poll non-blocking audio playback state machine transitions
+  // 8. Audio Decoding Poll: Poll the MP3 decoding loop to stream active samples to I2S
   handleAudioState();
 
+  // 9. Startup Sound Transition: Once initialization chime ends, trigger the battery level voice report
   if (wasInitSoundPlaying && currentPlayingFile == "" && currentPlaybackState == PLAYSTATE_IDLE) {
     wasInitSoundPlaying = false;
     float voltage = getVbat();
@@ -367,7 +376,7 @@ void loop() {
     playSound(batFile);
   }
 
-  // Update SystemState based on audio activity
+  // 10. LoRa Power State Sync: Switch system state to PLAY during playback to inhibit SPI conflicts
   if (TimeSyncLoRa::radioMode > 0) {
     bool isAudioActive = (mp3 && mp3->isRunning()) || (wavGen && wavGen->isRunning());
     if (isAudioActive) {
@@ -381,8 +390,7 @@ void loop() {
     }
   }
 
-
-  // Handle scheduled playback triggered by LoRa
+  // 11. LoRa Scheduled Playback: Check for synchronized playback time markers sent over LoRa
   if (TimeSyncLoRa::radioMode != 0) {
     char triggerFile[32] = {0};
     uint32_t triggerTime = 0;
@@ -390,6 +398,7 @@ void loop() {
     
     hasTrigger = TimeSyncLoRa::checkPlayTrigger(triggerFile, triggerTime);
 
+    // If a new trigger arrives, register the target file and network playback time
     if (hasTrigger) {
       strncpy(scheduledPlayFile, triggerFile, sizeof(scheduledPlayFile) - 1);
       scheduledPlayTime = triggerTime;
@@ -398,23 +407,20 @@ void loop() {
                     scheduledPlayFile, scheduledPlayTime, millis(), (int32_t)(scheduledPlayTime - millis()));
     }
 
+    // Trigger scheduled playbacks synchronously across the network when the target timestamp is crossed
     if (playScheduled && (millis() >= scheduledPlayTime)) {
       playScheduled = false;
       
       stopAudioStreams();
-      // DO NOT UNMUTE AMPLIFIER HERE! 
-      // It's dealt with intelligently in playSound()!
       setWioLedMode(LED_MODE_ON); // Turn green LED ON
       
       Serial.printf("[Sync] Triggering play of: %s\n", scheduledPlayFile);
       playSound(scheduledPlayFile);
       playStartTime = millis();
     }
-
   }
 
-  
-  // Update XIAO_LED based on audio playback state
+  // 12. Status Indicator: Fast-blink the secondary status LED during active playback
   bool isAudioActive = (mp3 && mp3->isRunning()) || (wavGen && wavGen->isRunning());
   if (isAudioActive) {
     setXiaoLedMode(LED_MODE_BLINK_FAST);
@@ -422,17 +428,15 @@ void loop() {
     setXiaoLedMode(LED_MODE_OFF);
   }
 
-  // Print out general status on serial port, once per second
-  static unsigned long lastDebugPrintSecond = 0;  // Static timeprint
-  // Get synchronized time via LoRa (or local fallback)
+  // 13. Synchronized 1Hz Logger: Print the diagnostic table once per master second
+  static unsigned long lastDebugPrintSecond = 0;
   unsigned long currentMasterSecond = TimeSyncLoRa::getMasterTime() / 1000;
   if (currentMasterSecond != lastDebugPrintSecond) {
-    // Only make printout if time is mature enough for it (e.g. once per second)
     lastDebugPrintSecond = currentMasterSecond;
     printStatusSerial();
   }
 
-
+  // 14. Power Management: Transition node to Wake-on-Radio Light-Sleep mode if inactivity limits allow
   if (TimeSyncLoRa::radioMode != 0) {
     enterLightSleepIfNeeded();
   }
