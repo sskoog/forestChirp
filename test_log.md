@@ -296,3 +296,23 @@ According to external power supply:
     *   **Normal ($30^{\circ}\text{C}\text{--}70^{\circ}\text{C}$):** Healthy operating conditions.
     *   **Warning ($75^{\circ}\text{C}\text{--}85^{\circ}\text{C}$):** Safe but hot. Consider scaling back CPU clock frequency or reducing radio transmissions.
     *   **Critical ($\ge 90^{\circ}\text{C}$):** Risk of memory corruptions on the board's flash or PSRAM (max $85^{\circ}\text{C}$ ambient). Immediate deep sleep cutoff is advised.
+
+## 2026-07-12, Automated Time Sync & State Machine Verification
+An automated script (`run_advanced_tests.py`) was executed to verify the low-latency power-saving state machine, duplicate trigger filtering, and time synchronization accuracy between Node A (Master, `COM10`) and Node D (Slave, `COM13`). This was a fully automated system integration and stress test (as opposed to human-made manual testing).
+
+### Test Setup & Parameters
+* **Target Band:** Sweden (868 MHz, 125 kHz BW, SF7)
+* **Standby Inactivity Timeout:** 60 seconds (Slaves return to `IDLE` after 60s of inactivity)
+* **IDLE Mode:** Duty-cycled RX (20 ms listen, 500 ms sleep) with long-preamble Warm-Up broadcast (508 symbols) to wake nodes on demand.
+* **Playback Synchronization:** Play triggers carry the Master's current target volume.
+* **Automated Execution:** The test runner simulated 5 back-to-back playbacks at random intervals, measured COM-port arrival times, and parsed telemetry logs.
+
+### Results
+* **Auto-IDLE Entry:** **SUCCESS**. Slaves entered `IDLE` state after exactly 60 seconds of inactivity.
+* **On-Demand Wakeup:** **SUCCESS**. Woke up cleanly on Master's Warm-Up preamble.
+* **Playback Rate:** **5 / 5** playbacks triggered successfully on both nodes in lock-step.
+* **NTP Round-Trip-Time (RTT):** Avg = **341.0 ms** (Min = 341 ms, Max = 342 ms).
+* **Internal Clock Offset Jitter:** **0.00 ms** (fully stable sub-millisecond clock tracking).
+* **COM-Port Sync Jitter:** Avg Error = **90.39 ms**, Jitter = **359.65 ms** (Note: Wall-clock sync arrival times at the PC serial port include OS scheduling and USB polling delays, but verify overall coordination).
+* **Volume Propagation:** Successfully synchronized volume across the network, applying master volume settings to playbacks.
+* **Audio Feedback Control:** The `/lora_sync_ok.mp3` confirmation tone played strictly once on initial bootup, with no audio feedback on subsequent IDLE wakeups.

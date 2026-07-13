@@ -145,6 +145,33 @@ Instead of keeping the SX1262 receiver on continuously (which draws ~4.5 mA), th
 
 ---
 
+### 3.2.1 Implemented Hybrid Low-Power State Machine (IDLE / STANDBY / PLAY)
+
+To avoid the ~1 second bootup latency and memory wipes associated with raw Deep Sleep (which would break real-time, low-latency audio triggers), the system implements a hybrid low-power state machine:
+
+1. **`IDLE` (Low Power Mode):**
+   - The ESP32-S3 remains active but places the SX1262 LoRa module in an automatic **Rx Duty Cycle** state (listening for `20 ms` and sleeping for `500 ms`).
+   - Clock synchronization requests are paused. The average power draw is minimized while maintaining readiness.
+   - Preamble size is configured to **508 symbols** (~520 ms ToA) to guarantee overlapping the receiver's sleep cycles.
+
+2. **`STANDBY` (Low-Latency Active Mode):**
+   - Woken up on-demand from `IDLE` when the Master broadcasts a `WARM_UP` packet with a long preamble.
+   - The Slave transitions to continuous receive mode (`RX_CONTINUOUS`) and dials down its preamble symbols to **32 symbols** (~32 ms ToA) to allow low-latency, real-time trigger commands.
+   - Conducts background NTP-style time synchronization requests to continuously calibrate clock drift relative to the Master.
+   - **Standby Inactivity Timeout:** If no playback trigger or master interaction is received for **60 seconds**, the Slave automatically drops back to `IDLE` state to conserve power.
+
+3. **`PLAY` (Playback Active Mode):**
+   - Active audio decoding and playback window.
+   - All background LoRa time synchronization traffic is completely paused. This ensures the ESP32-S3 CPU and SPI bus are fully dedicated to I2S DMA streaming, preventing buffer underruns, clicks, or pops.
+   - The synchronization status is explicitly protected from timing out during playback.
+
+### 3.2.2 Network-Wide Volume Propagation
+- Master volume updates (configured via the serial command `v[0-100]` or external potentiometers) are stored locally on the Master.
+- When the next `PLAY_TRIGGER` packet is sent to play a sound, the Master packs the current target volume gain into the payload.
+- Slaves extract this volume value from the incoming LoRa packet and dynamically apply it to their audio output before decoding starts.
+
+---
+
 ### 3.3 Measured System Energy Budget & Battery Lifetime (12.0 V Input)
 
 To ensure the forest installation can run autonomously for at least a week, the system's power consumption has been measured and modeled using the 12.0 V battery input rail.
