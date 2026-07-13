@@ -431,5 +431,32 @@ Writing output directly to the native USB CDC serial port (`Serial.print`) block
 *   **Non-Blocking Logic:** Messages are written asynchronously to RAM. If the buffer fills, a single `\n[OVF]\n` marker is prepended and old logs are overwritten.
 *   **Deferred Flushing & USB CDC Connection Latency:** The buffer is flushed to the physical USB CDC console on Core 1 when `(bool)::Serial` returns true. Because native USB CDC connection requires the host OS to detect the device and negotiate a virtual COM port handshake upon reset/boot, there is a connection latency of several hundred milliseconds to a few seconds. The circular buffer ensures early boot messages (such as filesystem initialization, sensor status, or initial potentiometer diagnostic readings) are preserved in RAM and successfully dumped once the monitor connects, preventing data loss before the connection is established.
 
+---
+
+## 7. Virtual File System, Hybrid Storage, and File Categorization
+
+To support dynamic audio uploads without dynamic memory fragmentation or wearing out internal flash write cycles, the firmware integrates a hybrid abstraction layer over Flash and PSRAM storage volumes.
+
+### A. Hybrid Storage Architecture
+The nodes utilize a unified virtual file layer through the `file_storage` module:
+*   **Flash Partition (LittleFS):** Built-in 8 MB flash houses a ~4.8 MB LittleFS partition. This partition holds default diagnostic warning tracks, boot chimes, and preloaded baseline bird calls. Writing to this partition is read-only during normal runtime and is only flashed during firmware uploads.
+*   **PSRAM Arena (RAM Storage):** A dedicated 6 MB contiguous block of the on-board 8 MB Octal PSRAM acts as a volatile write-capable file storage volume. Audio files are dynamically written to this arena via the OTA web interface.
+*   **Shadowing & Overriding:** When checking for or playing a file (e.g. `playSound("/Bofink-01.mp3")`), the storage controller queries the PSRAM file index first. If found, it routes playback from PSRAM; otherwise, it falls back to the Flash (LittleFS) file. This allows dynamic OTA overrides of on-board assets without flash wearing.
+*   **Contiguous Compaction:** If a file is deleted from PSRAM, all subsequent file data blocks are shifted left in memory via a quick `memmove()`, keeping free space fully contiguous at the end of the block and preventing heap fragmentation.
+
+### B. Emulated Directory Structure & File Categorization
+To organize audio assets by theme or species, the system parses categories dynamically from the filename structure:
+1.  **Directory Paths (using Slashes):** File paths containing a slash (e.g. `Bofink/01.mp3` or `/Spov/forest-evening.mp3`) assign the folder prefix (`Bofink` or `Spov`) as the category/theme.
+2.  **Flat Filenames (using Hyphens):** Flat filenames containing a hyphen (e.g. `Bofink-01.mp3` or `Sommargylling-09.mp3`) parse the prefix before the hyphen as the category (e.g. `Bofink` or `Sommargylling`).
+3.  **Fallback:** Flat filenames without directories or hyphens default to the `"general"` category.
+
+### C. Special Case: System Sounds
+Specific files are hardcoded as system sounds:
+*   `initialized.mp3` (boot chime)
+*   `battery_high.mp3`, `battery_medium.mp3`, `battery_low.mp3` (battery status voice notifications)
+*   `lora_sync_ok.mp3`, `radio_failed.mp3` (connection indicators)
+
+These files are dynamically mapped to the `"system"` category. The random selector `getRandomNonSystemFile()` queries the file catalog and excludes files categorized as `"system"`, ensuring system warning signals and chime files are never played during random bird playback events.
+
 
 
