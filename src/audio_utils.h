@@ -36,6 +36,8 @@ void setTargetVolume_pct(int pct);
 void handleAudioState();
 
 // Playback controls
+void scanSoundFiles();
+void printSoundFiles();
 void playSound(const String& targetFile, uint8_t volume = 63);
 void playRandomSound();
 void cleanupAudioSources();

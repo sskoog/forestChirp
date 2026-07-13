@@ -71,103 +71,18 @@ void handleSerialCommands();
 void printStatusSerial();
 void printWelcomeMessage();
 void printResetStatus();
-void task_lora(void *pvParameters);
 
-// Deep sleep transition helper
-void goToSleep() {
-#if (DEBUG_NO_SLEEP == 1)
-  Serial.println("[Power] DEBUG_NO_SLEEP is active. Skipping deep sleep...");
-  return;
-#endif
+// Forward declarations of button callbacks
+void onButtonSingleClick();
+void onButtonDoubleClick();
+void onButtonFiveClicks();
+void onButtonLongPress();
 
-  Serial.println("[Power] Transitioning to Deep Sleep...");
-  
-  muteAmplifier();
-  setXiaoLedMode(LED_MODE_OFF);
-  setWioLedMode(LED_MODE_OFF);
-  
-  gpio_hold_en(GPIO_NUM_3); // D2 / GPIO 3
-  gpio_deep_sleep_hold_en();
-  
-  TimeSyncLoRa::sleep();
-
-  esp_sleep_enable_timer_wakeup(PLAY_INTERVAL * 1000ULL);
-  
-  rtc_gpio_init(GPIO_NUM_4);
-  rtc_gpio_set_direction(GPIO_NUM_4, RTC_GPIO_MODE_INPUT_ONLY);
-  rtc_gpio_pullup_en(GPIO_NUM_4);
-  rtc_gpio_pulldown_dis(GPIO_NUM_4);
-  
-  esp_sleep_enable_ext1_wakeup(1ULL << GPIO_NUM_4, ESP_EXT1_WAKEUP_ANY_LOW);
-
-  printPinStatus();
-
-  Serial.println("[Power] Deep Sleep active. Goodnight. Waiting 5s before shutting down USB...");
-  Serial.flush();
-  delay(5000);
-  
-  esp_deep_sleep_start();
-}
-
-void onButtonSingleClick() {
-  if (TimeSyncLoRa::radioMode > 0) {
-    if (NODE_ID == NODE_A) {
-      if (!mp3Files.empty()) {
-        int idx = random(0, mp3Files.size());
-        String target = "/" + mp3Files[idx];
-        TimeSyncLoRa::broadcastPlayTrigger(target.c_str(), targetPlaybackDelayMs, targetNodeConfigs);
-      } else {
-        Serial.println("[Button] Master single-press: No MP3 files in LittleFS to broadcast!");
-      }
-    } else {
-      Serial.println("[Button] Slave single-press: Playing random bird sound...");
-      stopAudioStreams();
-      playRandomSound();
-      playStartTime = millis();
-    }
-  } else {
-    Serial.println("[Button] Single-press detected! Playing random bird sound...");
-    stopAudioStreams();
-    playRandomSound();
-    playStartTime = millis();
-  }
-}
-
-void onButtonDoubleClick() {
-  float curVol = getTargetVolume_log();
-  if (curVol < 0.05f) setTargetVolume_log(0.05f);
-  else if (curVol < 0.10f) setTargetVolume_log(0.10f);
-  else if (curVol < 0.20f) setTargetVolume_log(0.20f);
-  else if (curVol < 0.50f) setTargetVolume_log(0.50f);
-  else setTargetVolume_log(VOLUME_LOG_MIN);
-  
-  if (out) {
-    out->SetVolumeGain(getTargetVolume_log());
-  }
-  Serial.printf("[Button] Cycled Volume Gain to: %.3f\n", getTargetVolume_log());
-}
-
-void onButtonLongPress() {
-  Serial.println("[Button] Long press detected! Entering OTA Mode.");
-  for (int i = 0; i < 8; i++) {
-    digitalWrite(LED_PIN, HIGH);
-    delay(80);
-    digitalWrite(LED_PIN, LOW);
-    delay(80);
-  }
-  enterOTAMode();
-}
-
-void onButtonFiveClicks() {
-  Serial.println("[Button] Rapid 5-click toggle detected! Resetting ESP32...");
-  for (int i = 0; i < 6; i++) {
-    digitalWrite(LED_PIN, HIGH);
-    delay(50);
-    digitalWrite(LED_PIN, LOW);
-    delay(50);
-  }
-  ESP.restart();
-}
+// Global playback and timing variables (moved to top for scope visibility)
+unsigned long lastPlaybackTime = 0;
+static uint32_t scheduledPlayTime = 0;
+static bool playScheduled = false;
+static char scheduledPlayFile[64] = {0};
 
 class ButtonDebouncer {
 public:
@@ -235,6 +150,172 @@ public:
 
 ButtonDebouncer wioButton("WioButton");
 ButtonDebouncer extButton("ExtButton");
+void task_lora(void *pvParameters);
+
+
+// ------------------- Task definitions ------------------- //
+
+// Lora task (Core 0)
+void task_lora(void *pvParameters) {
+  for (;;) {
+    if (TimeSyncLoRa::radioMode != 0) {
+      TimeSyncLoRa::update();
+    }
+    vTaskDelay(pdMS_TO_TICKS(1)); // Yield to prevent Watchdog starvation on Core 0
+  }
+}
+
+// Buttons and LEDs task (Core 1)
+void task_buttons_leds(void *pvParameters) {
+  TickType_t xLastWakeTime = xTaskGetTickCount();
+  const TickType_t xFrequency = pdMS_TO_TICKS(1000 / ADC_TASK_FREQ_HZ);
+  
+  for (;;) {
+    vTaskDelayUntil(&xLastWakeTime, xFrequency);
+    
+    // 1. Update LEDs and read raw button states
+    updateLedsAndButtons();
+    
+    // 2. Debounce and process buttons
+    wioButton.update(getWioButtonRawState(), BUTTON_DEBOUNCE_MS, BUTTON_LONG_PRESS_MS);
+    extButton.update(getExternalButtonRawState(), BUTTON_DEBOUNCE_MS, BUTTON_LONG_PRESS_MS);
+    
+    // 3. Update ADC readings
+    updateAdcReadings();
+  }
+}
+
+// ------------------- Sleep transition helpers ------------------- //
+void goToSleep() {
+#if (DEBUG_NO_SLEEP == 1)
+  Serial.println("[Power] DEBUG_NO_SLEEP is active. Skipping deep sleep...");
+  return;
+#endif
+
+  Serial.println("[Power] Transitioning to Deep Sleep...");
+  
+  muteAmplifier();
+  setXiaoLedMode(LED_MODE_OFF);
+  setWioLedMode(LED_MODE_OFF);
+  
+  gpio_hold_en(GPIO_NUM_3); // D2 / GPIO 3
+  gpio_deep_sleep_hold_en();
+  
+  TimeSyncLoRa::sleep();
+
+  esp_sleep_enable_timer_wakeup(PLAY_INTERVAL * 1000ULL);
+  
+  rtc_gpio_init(GPIO_NUM_4);
+  rtc_gpio_set_direction(GPIO_NUM_4, RTC_GPIO_MODE_INPUT_ONLY);
+  rtc_gpio_pullup_en(GPIO_NUM_4);
+  rtc_gpio_pulldown_dis(GPIO_NUM_4);
+  
+  esp_sleep_enable_ext1_wakeup(1ULL << GPIO_NUM_4, ESP_EXT1_WAKEUP_ANY_LOW);
+
+  printPinStatus();
+
+  Serial.println("[Power] Deep Sleep active. Goodnight. Waiting 5s before shutting down USB...");
+  Serial.flush();
+  delay(5000);
+  
+  esp_deep_sleep_start();
+}
+
+
+void enterLightSleepIfNeeded() {
+  // Go to sleep, if needed, depending on configuration.
+  return;
+#if (DEBUG_NO_SLEEP == 1 || NODE_ID == NODE_A)
+  return;
+#endif
+
+  // Only enter light sleep if not in OTA mode, no active audio, and no play scheduled
+  bool isAudioActive = (mp3 && mp3->isRunning()) || (wavGen && wavGen->isRunning());
+  if (!otaModeActive && !isAudioActive && !playScheduled) {
+    Serial.flush();
+    
+    // Lock AMP_SD_PIN LOW to mute amplifier during sleep
+    pinMode(AMP_SD_PIN, OUTPUT);
+    digitalWrite(AMP_SD_PIN, LOW);
+    gpio_hold_en((gpio_num_t)AMP_SD_PIN);
+    
+    // Enable wakeup on LoRa DIO1 (GPIO 39) going HIGH
+    gpio_wakeup_enable((gpio_num_t)LORA_DIO1, GPIO_INTR_HIGH_LEVEL);
+    esp_sleep_enable_gpio_wakeup();
+    
+    // Enable wakeup on Wio Button (GPIO 21) going LOW
+    esp_sleep_enable_ext1_wakeup(1ULL << 21, ESP_EXT1_WAKEUP_ANY_LOW);
+    
+    esp_light_sleep_start();
+    
+    // Release AMP_SD_PIN hold immediately upon waking up
+    gpio_hold_dis((gpio_num_t)AMP_SD_PIN);
+  }
+}
+
+
+// ------------------- Button callback functions ------------------- //
+void onButtonSingleClick() {
+  if (TimeSyncLoRa::radioMode > 0) {
+    if (NODE_ID == NODE_A) {
+      if (!mp3Files.empty()) {
+        int idx = random(0, mp3Files.size());
+        String target = "/" + mp3Files[idx];
+        TimeSyncLoRa::broadcastPlayTrigger(target.c_str(), targetPlaybackDelayMs, targetNodeConfigs);
+      } else {
+        Serial.println("[Button] Master single-press: No MP3 files in LittleFS to broadcast!");
+      }
+    } else {
+      Serial.println("[Button] Slave single-press: Playing random bird sound...");
+      stopAudioStreams();
+      playRandomSound();
+      playStartTime = millis();
+    }
+  } else {
+    Serial.println("[Button] Single-press detected! Playing random bird sound...");
+    stopAudioStreams();
+    playRandomSound();
+    playStartTime = millis();
+  }
+}
+
+void onButtonDoubleClick() {
+  float curVol = getTargetVolume_log();
+  if (curVol < 0.05f) setTargetVolume_log(0.05f);
+  else if (curVol < 0.10f) setTargetVolume_log(0.10f);
+  else if (curVol < 0.20f) setTargetVolume_log(0.20f);
+  else if (curVol < 0.50f) setTargetVolume_log(0.50f);
+  else setTargetVolume_log(VOLUME_LOG_MIN);
+  
+  if (out) {
+    out->SetVolumeGain(getTargetVolume_log());
+  }
+  Serial.printf("[Button] Cycled Volume Gain to: %.3f\n", getTargetVolume_log());
+}
+
+void onButtonLongPress() {
+  Serial.println("[Button] Long press detected! Entering OTA Mode.");
+  for (int i = 0; i < 8; i++) {
+    digitalWrite(LED_PIN, HIGH);
+    delay(80);
+    digitalWrite(LED_PIN, LOW);
+    delay(80);
+  }
+  enterOTAMode();
+}
+
+void onButtonFiveClicks() {
+  Serial.println("[Button] Rapid 5-click toggle detected! Resetting ESP32...");
+  for (int i = 0; i < 6; i++) {
+    digitalWrite(LED_PIN, HIGH);
+    delay(50);
+    digitalWrite(LED_PIN, LOW);
+    delay(50);
+  }
+  ESP.restart();
+}
+
+
 
 uint8_t nodeID_check(uint8_t node_ID) {
   // Sanity check node_ID and clamp to valid range
@@ -301,27 +382,8 @@ void applyADCvalues() {
 }
 
 
-void task_buttons_leds(void *pvParameters) {
-  TickType_t xLastWakeTime = xTaskGetTickCount();
-  const TickType_t xFrequency = pdMS_TO_TICKS(1000 / ADC_TASK_FREQ_HZ);
-  
-  for (;;) {
-    vTaskDelayUntil(&xLastWakeTime, xFrequency);
-    
-    // 1. Update LEDs and read raw button states
-    updateLedsAndButtons();
-    
-    // 2. Debounce and process buttons
-    wioButton.update(getWioButtonRawState(), BUTTON_DEBOUNCE_MS, BUTTON_LONG_PRESS_MS);
-    extButton.update(getExternalButtonRawState(), BUTTON_DEBOUNCE_MS, BUTTON_LONG_PRESS_MS);
-    
-    // 3. Update ADC readings
-    updateAdcReadings();
-  }
-}
 
-
-
+// ------------------- Main initialization function ------------------- //
 void setup() {
   // Save boot and reset reasons at the very beginning of setup
   bootWakeupCause = esp_sleep_get_wakeup_cause();
@@ -375,6 +437,9 @@ void setup() {
   out->SetPinout(I2S_BCLK, I2S_LRCK, I2S_DOUT);
   mp3 = new AudioGeneratorMP3();
   
+  // Open file system, scan for mp3-files, put in library
+  scanSoundFiles();
+
   // Populate initial readings to fill the ring buffers immediately
   initAdcReadings();
   
@@ -391,46 +456,9 @@ void setup() {
   xTaskCreatePinnedToCore(task_lora, "lora_task", 4096, NULL, 5, NULL, 0);
 }
 
-unsigned long lastPlaybackTime = 0;
-
-static uint32_t scheduledPlayTime = 0;
-static bool playScheduled = false;
-static char scheduledPlayFile[64] = {0};
 
 
 
-void enterLightSleepIfNeeded() {
-  // Go to sleep, if needed, depending on configuration.
-  return;
-#if (DEBUG_NO_SLEEP == 1 || NODE_ID == NODE_A)
-  return;
-#endif
-
-  // Only enter light sleep if not in OTA mode, no active audio, and no play scheduled
-  bool isAudioActive = (mp3 && mp3->isRunning()) || (wavGen && wavGen->isRunning());
-  if (!otaModeActive && !isAudioActive && !playScheduled) {
-    Serial.flush();
-    
-    // Lock AMP_SD_PIN LOW to mute amplifier during sleep
-    pinMode(AMP_SD_PIN, OUTPUT);
-    digitalWrite(AMP_SD_PIN, LOW);
-    gpio_hold_en((gpio_num_t)AMP_SD_PIN);
-    
-    // Enable wakeup on LoRa DIO1 (GPIO 39) going HIGH
-    gpio_wakeup_enable((gpio_num_t)LORA_DIO1, GPIO_INTR_HIGH_LEVEL);
-    esp_sleep_enable_gpio_wakeup();
-    
-    // Enable wakeup on Wio Button (GPIO 21) going LOW
-    esp_sleep_enable_ext1_wakeup(1ULL << 21, ESP_EXT1_WAKEUP_ANY_LOW);
-    
-    esp_light_sleep_start();
-    
-    // Release AMP_SD_PIN hold immediately upon waking up
-    gpio_hold_dis((gpio_num_t)AMP_SD_PIN);
-  }
-}
-
-void printWelcomeMessage();
 
 
 void loop() {
@@ -756,13 +784,4 @@ void printResetStatus() {
   printPinStatus();
 
   Serial.flush(); // Block execution until Serial transmit buffer is emptied 
-}
-
-void task_lora(void *pvParameters) {
-  for (;;) {
-    if (TimeSyncLoRa::radioMode != 0) {
-      TimeSyncLoRa::update();
-    }
-    vTaskDelay(pdMS_TO_TICKS(1)); // Yield to prevent Watchdog starvation on Core 0
-  }
 }

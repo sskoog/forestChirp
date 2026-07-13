@@ -19,7 +19,5 @@ extern volatile PlaybackState currentPlaybackState;
 
 // Setup functions
 bool initFileSystem();
-void printSoundFiles();
-
 
 #endif // FS_MANAGER_H

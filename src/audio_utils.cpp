@@ -291,6 +291,13 @@ void handleAudioState() {
 }
 
 
+void printSoundFiles() {
+  // Print all file names in the current mp3 library
+  Serial.printf("[Catalog] Total files found: %d\n", mp3Files.size());
+  for (int i = 0; i < mp3Files.size(); i++) {
+    Serial.printf("  [%d]: %s\n", i+1, mp3Files[i].c_str());
+  }
+}
 
 void playSound(const String& targetFile, uint8_t volume) {
   Serial.print("[Playback] Starting: /");
@@ -333,6 +340,47 @@ void playSound(const String& targetFile, uint8_t volume) {
   playStartTime = millis();
   currentPlaybackState = PLAYSTATE_DECODING;
 }
+
+
+void scanSoundFiles() {
+  // Scan through all files in file system, and print out the filenames for all mp3-files.
+  mp3Files.clear();
+  File root = LittleFS.open("/");
+  if (!root) {
+    Serial.println("[LittleFS] Failed to open root directory!");
+    return;
+  }
+  
+  File file = root.openNextFile();
+  while (file) {
+    if (!file.isDirectory()) {
+      String name = String(file.name());
+      if (name.endsWith(".mp3")) {
+        // Strip leading slash if present (LittleFS paths sometimes differ)
+        if (name.startsWith("/")) {
+          name = name.substring(1);
+        }
+        
+        // Exclude system sounds from random selection catalog
+        if (name == "initialized.mp3" ||
+            name == "battery_high.mp3" ||
+            name == "battery_medium.mp3" ||
+            name == "battery_low.mp3" ||
+            name == "lora_sync_ok.mp3" ||
+            name == "radio_failed.mp3") {
+              // Nothing, skip these files. 
+        } else {
+          // Add file to mp3 library
+          mp3Files.push_back(name);
+        }
+      }
+    }
+    file = root.openNextFile();
+  }
+  Serial.print("[Catalog] Scan complete. Total files found: ");
+  Serial.println(mp3Files.size());
+}
+
 
 void playRandomSound() {
   if (mp3Files.empty()) {
