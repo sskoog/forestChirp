@@ -62,7 +62,7 @@ namespace TimeSyncLoRa {
         uint8_t target_node_id; // 0xFF = Broadcast, 0-4 = specific Node ID index (0=A, 1=B, etc.)
         uint32_t playTime;  // Master Playback Execution Time (for triggers)
         char filename[32];  // MP3 filename to play
-        NodeConfig nodeConfigs[5]; // Spatial configurations for nodes A to E
+        NodeConfig nodeConfigs[4]; // Spatial configurations for nodes B to E
     };
 
     struct __attribute__((packed)) WarmUpPacket {

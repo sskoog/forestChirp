@@ -546,14 +546,15 @@ namespace TimeSyncLoRa {
                                     hasPendingPlay = true;
                                     
                                     int node_idx = NODE_ID;
-                                    if (node_idx >= 0 && node_idx < 5) {
-                                        // Apply synchronized volume from target node config
-                                        setTargetVolume_log(trigger->nodeConfigs[node_idx].getVolume());
+                                    if (node_idx >= 1 && node_idx < 5) {
+                                        int trigger_idx = node_idx - 1;
+                                        // Apply synchronized volume from target node config (offset by 1)
+                                        setTargetVolume_log(trigger->nodeConfigs[trigger_idx].getVolume());
                                         
-                                        activeDqsDegrees = trigger->nodeConfigs[node_idx].getDqsDegrees();
-                                        activeDfsFreqMh = trigger->nodeConfigs[node_idx].getDfsFreqMhz();
+                                        activeDqsDegrees = trigger->nodeConfigs[trigger_idx].getDqsDegrees();
+                                        activeDfsFreqMh = trigger->nodeConfigs[trigger_idx].getDfsFreqMhz();
                                         Serial.printf("[LoRa] Applied config for targeted Node %d: Vol=%.3f, DQS=%d deg, DFS=%d mH\n", 
-                                                      node_idx, trigger->nodeConfigs[node_idx].getVolume(), activeDqsDegrees, activeDfsFreqMh);
+                                                      node_idx, trigger->nodeConfigs[trigger_idx].getVolume(), activeDqsDegrees, activeDfsFreqMh);
                                     }
                                     
                                     Serial.printf("[LoRa] Play trigger received: %s at master time: %u\n", 
@@ -663,16 +664,16 @@ namespace TimeSyncLoRa {
         trigger.playTime = targetMasterTime;
         strncpy(trigger.filename, filename, sizeof(trigger.filename) - 1);
 
-        // Copy the configurations into the trigger payload
+        // Copy the configurations for Nodes B to E (indices 1 to 4) into the trigger payload (indices 0 to 3)
         if (nodeConfigs) {
-            memcpy(trigger.nodeConfigs, nodeConfigs, sizeof(trigger.nodeConfigs));
+            memcpy(trigger.nodeConfigs, &nodeConfigs[1], sizeof(trigger.nodeConfigs));
         } else {
             memset(trigger.nodeConfigs, 0, sizeof(trigger.nodeConfigs));
         }
 
         // Before sending, update the volume_gain inside nodeConfigs using the Master's current volume
         float curVol = getTargetVolume_log();
-        for (int i = 0; i < 5; i++) {
+        for (int i = 0; i < 4; i++) {
             trigger.nodeConfigs[i].setVolume(curVol);
         }
 
