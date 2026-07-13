@@ -39,7 +39,7 @@ bool initFileStorage() {
     // 2. Initialize PSRAM and allocate the dedicated audio arena
     if (psramInit()) {
         size_t totalPsram = ESP.getPsramSize();
-        Serial.printf("[FileStorage] PSRAM Detected: %u KB\n", totalPsram / 1024);
+        Serial.printf("[FileStorage] PSRAM Detected: %u kB\n", totalPsram / 1024);
         
         arena_base = (uint8_t*)heap_caps_malloc(PSRAM_ARENA_SIZE, MALLOC_CAP_SPIRAM);
         if (arena_base != nullptr) {
@@ -122,11 +122,8 @@ String getFileCategory(const String& filename) {
     if (name.startsWith("/")) {
         name = name.substring(1);
     }
-    int slashIdx = name.indexOf('/');
-    if (slashIdx != -1) {
-        return name.substring(0, slashIdx);
-    }
-    // Root files: check if they are system files
+    
+    // Check if it's a known system file first
     if (name == "initialized.mp3" ||
         name == "battery_high.mp3" ||
         name == "battery_medium.mp3" ||
@@ -135,6 +132,23 @@ String getFileCategory(const String& filename) {
         name == "radio_failed.mp3") {
         return "system";
     }
+
+    // 1. If it has a slash, use the directory structure (emulating folders)
+    int slashIdx = name.indexOf('/');
+    if (slashIdx != -1) {
+        return name.substring(0, slashIdx);
+    }
+
+    // 2. If it has a hyphen, use the prefix before the hyphen (emulating folders from flat naming)
+    int hyphenIdx = name.indexOf('-');
+    if (hyphenIdx != -1) {
+        String cat = name.substring(0, hyphenIdx);
+        cat.trim();
+        if (cat.length() > 0) {
+            return cat;
+        }
+    }
+
     return "general";
 }
 
