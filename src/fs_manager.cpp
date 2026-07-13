@@ -22,14 +22,11 @@ String currentPlayingFile = "";
 volatile PlaybackState currentPlaybackState = PLAYSTATE_IDLE;
 unsigned long stateTransitionTime = 0;
 
-void initFileSystem() {
-  Serial.print("[LittleFS] Mounting... ");
+bool initFileSystem() {
   if (!LittleFS.begin(false)) {
-    Serial.println("failed! Format and retry...");
-    LittleFS.begin(true);
-  } else {
-    Serial.println("mounted.");
+    return LittleFS.begin(true);
   }
+  return true;
 }
 
 void scanSoundFiles() {

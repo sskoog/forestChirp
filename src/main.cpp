@@ -26,6 +26,11 @@
 bool pot1Connected = false;
 bool pot2Connected = false;
 
+// Initialization status flags (diagnostics printed in Welcome message)
+bool tempSensorOk = false;
+bool loraInitOk = false;
+bool fileSystemOk = false;
+
 // DSP Mode state
 volatile int currentDspMode = 3; // Default to Mode 3 (1st-order HP filter) in sync mode
 // Class for dummy output (when no audio sink is connected)
@@ -374,26 +379,17 @@ void checkOtaAndResetTriggers() {
 
 
 void setup() {
-  Serial.begin(115200);
-  delay(10);
+  // Init serial port (virtual over native USB)
+  Serial.begin(SERIAL_BAUD_RATE);
   
   detect_potentiometers();
-  
-  Serial.println("\n=========================================");
-  Serial.println("forestChirp Node - Active Power-Managed Firmware");
-  Serial.println("=========================================");
-  Serial.println("[Test Mode] Initialized. Mode 1 (No filters, no dithering) active.");
 
   temp_sensor_config_t temp_sensor_config = TSENS_CONFIG_DEFAULT();
   temp_sensor_config.dac_offset = TSENS_DAC_L2; // range: -10C to 80C
   if (temp_sensor_set_config(temp_sensor_config) == ESP_OK) {
     if (temp_sensor_start() == ESP_OK) {
-      Serial.println("[TempSensor] On-board CPU temperature sensor enabled successfully.");
-    } else {
-      Serial.println("[TempSensor] Failed to start temperature sensor.");
+      tempSensorOk = true;
     }
-  } else {
-    Serial.println("[TempSensor] Failed to configure temperature sensor.");
   }
 
   randomSeed(esp_random());
@@ -408,9 +404,7 @@ void setup() {
   initLedsAndButtons();
   updateLedsAndButtons(); // Perform initial sample
 
-  if (!TimeSyncLoRa::init(NODE_ID == NODE_A)) {
-    Serial.println("[System] LoRa TimeSync Init Failed!");
-  }
+  loraInitOk = TimeSyncLoRa::init(NODE_ID == NODE_A);
 
   wioButton.debouncedState = getWioButtonRawState();
   wioButton.lastRawState = getWioButtonRawState();
@@ -418,10 +412,12 @@ void setup() {
   extButton.lastRawState = getExternalButtonRawState();
 
   // Mount LittleFS filesystem
-  initFileSystem();
+  fileSystemOk = initFileSystem();
   
   // Scan sounds in storage
-  scanSoundFiles();
+  if (fileSystemOk) {
+    scanSoundFiles();
+  }
 
   // Setup I2S Audio Pipeline
   audioLogger = &nullPrint;
@@ -584,6 +580,9 @@ void printWelcomeMessage() {
   Serial.printf("Battery Voltage:      %.2f V\n", getVbat());
   Serial.printf("CPU Temperature:      %.1f C\n", readCPUTemperature());
   Serial.printf("Pots Connected:       Pot1: %s, Pot2: %s\n", pot1Connected ? "YES" : "NO", pot2Connected ? "YES" : "NO");
+  Serial.printf("Temp Sensor Status:   %s\n", tempSensorOk ? "ENABLED" : "FAILED");
+  Serial.printf("Filesystem Mount:     %s\n", fileSystemOk ? "MOUNTED" : "FAILED");
+  Serial.printf("LoRa TimeSync Init:   %s\n", loraInitOk ? "SUCCESS" : "FAILED");
   Serial.printf("LoRa Radio Mode:      %d (%s)\n", TimeSyncLoRa::radioMode, TimeSyncLoRa::radioMode == 0 ? "OFF" : "ON");
   Serial.printf("System State:         %s\n", TimeSyncLoRa::systemStateToString(TimeSyncLoRa::systemState));
   Serial.printf("Sync Age:             %.2f s\n", (float)TimeSyncLoRa::getTimeSinceLastSyncMs() / 1000.0f);

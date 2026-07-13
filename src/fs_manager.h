@@ -18,7 +18,7 @@ enum PlaybackState {
 extern volatile PlaybackState currentPlaybackState;
 
 // Setup functions
-void initFileSystem();
+bool initFileSystem();
 void scanSoundFiles();
 
 // Playback controls

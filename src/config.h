@@ -62,24 +62,27 @@ void unmuteAmplifier();
 //   PLAYING: Active audio playback. Might be blocking LoRa RX/TX 
 //   STANDBY: Low-latency for synchronous audio playback. 
 //   IDLE:    Low-power (need to wake up from sleep before playback)
-#define LORA_STANDBY_TIMEOUT_MS       60000  // Slaves return to IDLE after 60 seconds of inactivity
-#define LORA_STANDBY_PREAMBLE_SYMS 32     // Preamble length/symbols for when (receiver) node is in standby (low-latency)
-#define LORA_IDLE_SLEEP_MS            500    // Radio duty cycle sleep in IDLE state (ms)
-#define LORA_IDLE_RX_MS               20     // Raidio duty cycle RX listen in IDLE state (ms)
-#define LORA_IDLE_PREAMBLE_SYMS  508    // Long preamble to wake nodes from IDLE (covers 500ms sleep)
+#define LORA_STANDBY_TIMEOUT_MS     60000  // Slaves return to IDLE after 60 seconds of inactivity
+#define LORA_STANDBY_PREAMBLE_SYMS  32     // Preamble length/symbols for when (receiver) node is in standby (low-latency)
+#define LORA_IDLE_SLEEP_MS          500    // Radio duty cycle sleep in IDLE state (ms)
+#define LORA_IDLE_RX_MS             20     // Raidio duty cycle RX listen in IDLE state (ms)
+#define LORA_IDLE_PREAMBLE_SYMS     508    // Long preamble to wake nodes from IDLE (covers 500ms sleep)
 
 
 // ---------------- Audio & playback settings ---------------- //
-// I2S audio and DAC configuration
-#define HIGH_PASS_FREQ  150.0f  // Configurable digital high-pass filter cutoff in Hz
-#define I2S_BIT_DEPTH   16      // Default I2S bit depth (16, 24, or 32 bits)
-#define PLAY_INTERVAL   15000   // (ms) Sleep interval between playbacks (15 seconds in ms)
-#define AUDIO_POST_GRACETIME_MS  30      // (ms) Trailing silence period before muting & stopping playback
-
-// Logarithmic Volume Bounds
-#define VOLUME_LOG_MIN         0.01f  // Minimum audible volume gain limit
+// Audio gain settings
+#define VOLUME_LOG_MIN         0.005f  // Minimum audible volume gain limit
 #define VOLUME_LOG_MAX         1.0f   // Maximum output volume gain limit
 #define VOLUME_DEFAULT         0.01f   // Default output volume gain (low for testing)
+// I2S audio and DAC configuration
+#define I2S_BIT_DEPTH   16      // Default I2S bit depth (16, 24, or 32 bits)
+// Digital filter settings
+#define HIGH_PASS_FREQ  150.0f  // Configurable digital high-pass filter cutoff in Hz
+// Anti-pop configuration
+#define AUDIO_POST_GRACETIME_MS  30      // (ms) Trailing silence period before muting & stopping playback
+// Auto-playback settings
+#define PLAY_INTERVAL   15000   // (ms) Sleep interval between playbacks (15 seconds in ms)
+
 
 // Onboard file to play during synchronized triggers (placed in LittleFS /data)
 #define SYNC_PLAY_FILE "/forest_sound.mp3"

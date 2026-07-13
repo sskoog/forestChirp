@@ -17,7 +17,7 @@ uint32_t playStartTime = 0;
 volatile float toneFrequency = 444.0f;
 volatile float targetVolume = VOLUME_DEFAULT;
 
-volatile int targetPlaybackDelayMs = 350;
+volatile int targetPlaybackDelayMs = 0;  // (ms) delay from LORA-trigger received to audio playback 
 volatile bool ampIsMuted = true;
 
 // Getter and Setter functions for volume management
