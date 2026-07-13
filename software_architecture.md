@@ -101,13 +101,15 @@ The network operates on a synchronized schedule where both the microcontroller a
 ---
 
 ### Strategy B: LoRa Wake-on-Radio (WOR) using SX1262 CAD / RxDutyCycle
-In this strategy, the **ESP32-S3 stays in Deep Sleep** indefinitely, while the **SX1262 LoRa chip remains partially active in a low-power listening state**. When a valid packet preamble is detected, the SX1262 wakes up the ESP32-S3 to parse the message and play the audio.
+In this strategy, the **ESP32-S3 enters Light-Sleep** to preserve its RAM state and eliminate bootup latency, while the **SX1262 LoRa chip remains partially active in a low-power listening state**. When a valid packet preamble is detected, the SX1262 triggers an interrupt to wake up the ESP32-S3.
 
-#### 1. Hardware Compatibility
-*   On the Seeed Studio XIAO ESP32-S3 with Wio-SX1262 kit, the **DIO1 interrupt pin** of the SX1262 is physically routed to **GPIO 1** of the ESP32-S3.
-*   **GPIO 1 is an RTC-capable pin (RTC_GPIO1)**. This means it remains active during Deep Sleep and can be configured as an external wakeup source:
+#### 1. Hardware Compatibility & Sleep Wakeup
+*   On the Seeed Studio XIAO ESP32-S3 with Wio-SX1262 kit, the **DIO1 interrupt pin** of the SX1262 is physically routed to **GPIO 39** (MTCK JTAG pad) of the ESP32-S3.
+*   **GPIO 39 is not an RTC-capable pin**, meaning it cannot wake the ESP32-S3 from Deep Sleep. Therefore, the system utilizes **Light-Sleep** mode which keeps the RAM powered and allows wakeup from any digital GPIO.
+*   *Implementation:* Wakeup on DIO1 going HIGH is configured using Espressif's GPIO wakeup APIs:
     ```cpp
-    esp_sleep_enable_ext0_wakeup(GPIO_NUM_1, 1); // Wake up when GPIO 1 goes HIGH
+    gpio_wakeup_enable((gpio_num_t)39, GPIO_INTR_HIGH_LEVEL);
+    esp_sleep_enable_gpio_wakeup();
     ```
 
 #### 2. SX1262 Low-Power Listening Modes
@@ -117,14 +119,14 @@ Instead of keeping the SX1262 receiver on continuously (which draws ~4.5 mA), th
 *   **Transmission Requirements:** To guarantee the sleeping Slaves detect the trigger, the Master must send a command packet with an **extended preamble** (at least 250 ms long) to bridge the 200 ms sleep gaps of the Slaves.
 *   **Wake-up Event Flow:**
     1.  The Master transmits a packet with a long preamble.
-    2.  The Slave SX1262 detects the preamble during a CAD check, receives the payload, and pulls its **DIO1 (GPIO 1)** line HIGH.
-    3.  The ESP32-S3 wakes up immediately (within 15 ms).
-    4.  The ESP32-S3 boots, reads the packet over SPI, unmutes the amplifier, plays the audio sequence, and then returns to Deep Sleep.
+    2.  The Slave SX1262 detects the preamble during a CAD check, receives the payload, and pulls its **DIO1 (GPIO 39)** line HIGH.
+    3.  The ESP32-S3 wakes up immediately (within 1 ms) from Light-Sleep.
+    4.  The ESP32-S3 resumes execution, reads the packet over SPI, unmutes the amplifier, plays the audio sequence, and then returns to Light-Sleep.
 
 #### 3. Power Consumption & Battery Life:
-*   Sleep State (Standby): 10 uA (ESP32 deep sleep) + 300 uA (SX1262 CAD duty cycle) + 1.0 mA (DC/DC buck converter quiescent current) ≈ 1.31 mA.
-*   Average Current Consumption (assuming sporadic sound playbacks): **~1.4 mA**.
-*   Runtime (3500 mAh battery): **~2500 hours (104 days / ~3.4 months)** of continuous 24/7 operation.
+*   Sleep State (Standby): ~15 mA (ESP32 light sleep) + 300 uA (SX1262 CAD duty cycle) + 1.0 mA (DC/DC buck converter quiescent current) ≈ 16.3 mA. (Note: Can be further reduced depending on configuration).
+*   Average Current Consumption (assuming sporadic sound playbacks): **~16.4 mA**.
+*   Runtime (3500 mAh battery): **~213 hours (~8.8 days)** of continuous 24/7 operation under Scenario B, or longer under low-duty cycle configurations.
 
 ---
 
@@ -132,16 +134,16 @@ Instead of keeping the SX1262 receiver on continuously (which draws ~4.5 mA), th
 
 | Criteria | Strategy A (Slotted Sync) | Strategy B (Wake-on-Radio / WOR) |
 |---|---|---|
-| **Average Sleep Current** | ~4.33 mA | **~1.40 mA** |
-| **Battery Life (24/7)** | ~33 days | **~104 days** |
+| **Average Sleep Current** | ~4.33 mA | **~16.4 mA** |
+| **Battery Life (24/7)** | **~33 days** | ~8.8 days |
 | **Latency** | Sleep interval (e.g. up to 5 min) | **Instant (< 250 ms)** |
 | **Code Complexity** | High (requires clock-drift tracking) | **Low (no clock sync required)** |
 | **Vulnerability** | Clock drift can cause missed windows | High-frequency noise or other LoRa nodes can trigger false wakeups |
 
 **Recommendation:**
-**Strategy B (Wake-on-Radio with CAD)** is the superior choice for this project. It is simpler to implement (since you do not need to maintain synchronous network time over long periods), reacts instantly to the Master's commands, and extends battery life from 1 month to **over 3 months**.
+**Strategy B (Wake-on-Radio with CAD / Light-Sleep)** is the superior choice for this project when real-time trigger responsiveness is required, as it preserves CPU RAM and executes triggers instantly without boot latency.
 
-*Note: To prevent false wakeups from other LoRa networks, the firmware should configure a unique **Sync Word** and use software ID validation immediately upon boot. If the packet is not addressed to the node, the ESP32 should go back to sleep in under 20 ms.*
+*Note: To prevent false wakeups from other LoRa networks, the firmware configures a unique **Sync Word** and uses software ID validation immediately upon wakeup. If the packet is not addressed to the node, the ESP32 returns to Light-Sleep in under 1 ms.*
 
 ---
 
@@ -412,6 +414,22 @@ Here's a summary of the assumed settings for other LoRa-WAN units:
   * Coding Rate (CR): 4/5
   * Preamble Length: 8 symbols
   * CRC: Enabled
+
+---
+
+## 6. Firmware & Performance Optimizations
+
+### A. Decoupled Dual-Core CPU Partitioning
+To maintain real-time audio playback without glitching (clicks/pops) during intensive wireless events, execution is split across the ESP32-S3's dual cores:
+*   **Core 0 (LoRa & Time Synchronization):** Runs the LoRa transceiver operations (`task_lora` at priority 5). This keeps synchronization beacons and clock offsets calculated with high temporal precision, unaffected by MP3 decoding or logging.
+*   **Core 1 (Audio & Main Logic):** Runs the main loop, MP3 software decoding, the high-frequency I2S DMA pipeline, serial console commands, and the button/LED polling loop (`task_buttons_leds` at priority 1).
+*   **Safety Guards:** Multi-core SPI access is serialized using a binary semaphore mutex (`SpiLock`). Shared state variables are marked `volatile` to prevent multi-core cache inconsistencies.
+
+### B. Non-Blocking Circular Log Buffer (RingBufferLogger)
+Writing output directly to the native USB CDC serial port (`Serial.print`) blocks execution for 10–20 ms per call if a host terminal is disconnected or slow to read. In real-time audio systems, this scheduling blockage starves the I2S DMA channel, causing stuttering.
+*   **Implementation:** The system wraps standard logs in an 8 KB circular buffer (`RingBufferLogger`).
+*   **Non-Blocking Logic:** Messages are written asynchronously to RAM. If the buffer fills, a single `\n[OVF]\n` marker is prepended and old logs are overwritten.
+*   **Deferred Flushing:** The buffer is flushed to the physical USB CDC console on Core 1 when `(bool)::Serial` returns true, eliminating playback-time blocking.
 
 
 

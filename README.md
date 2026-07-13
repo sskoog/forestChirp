@@ -136,11 +136,10 @@ flowchart TD
     R_ext -. GND .-> Buck
     Buck -. GND .-> ESP
     Buck -. GND .-> DAC
-    
     %% Signal Routing (Decoupled layout)
-    ESP -- "GPIO 5 (D4) -> BCLK" --> DAC
-    ESP -- "GPIO 44 (D7) -> LRCK" --> DAC
-    ESP -- "GPIO 43 (D6) -> DIN" --> DAC
+    ESP -- "GPIO 6 (D5) -> BCLK" --> DAC
+    ESP -- "GPIO 4 (D3) -> LRCK" --> DAC
+    ESP -- "GPIO 5 (D4) -> DIN" --> DAC
     
     %% LoRa is pre-wired on the XIAO kit, but we show logical connection
     ESP <-->|"Internal SPI (SCK, MISO, MOSI, NSS)"| LoRa
@@ -155,14 +154,14 @@ flowchart TD
     Amp --- R_ext
     
     %% User Interface Connections
-    Button -- "Button Press -> GPIO 4 (D3)" --> ESP
-    ESP -- "LED Drive -> GPIO 6 (D5)" --> LED
-
+    Button -- "Button Press -> GPIO 44 (D7)" --> ESP
+    ESP -- "LED Drive -> GPIO 43 (D6)" --> LED
+ 
     %% Potentiometers
     Power3V3[3.3V Rail] --> Pots[Pots VCC]
-    ESP -- "GPIO 2 (D1) <- DSP Wiper" --> ESP
-    ESP -- "GPIO 1 (D0) <- Vol Wiper" --> ESP
-
+    Pots -- "GPIO 1 (D0) -> Pot1 Wiper (DQS)" --> ESP
+    Pots -- "GPIO 2 (D1) -> Pot2 Wiper (DFS)" --> ESP
+ 
     classDef power fill:#f9d0c4,stroke:#333,stroke-width:2px;
     classDef logic fill:#d4e6f1,stroke:#333,stroke-width:2px;
     classDef audio fill:#d5f5e3,stroke:#333,stroke-width:2px;
@@ -179,7 +178,7 @@ flowchart TD
 
 ## Development challenges and notes
 
-* **Hands-Free Flashing:** The project is configured with `upload_flags = --no-stub` in `platformio.ini` to bypass conflicts between the esptool RAM helper stub and the DAC connections on GPIO 43/44, enabling 100% hands-free automatic flashing.
+* **Hands-Free Flashing:** The project is configured with `upload_flags = --no-stub` in `platformio.ini` to bypass conflicts between the esptool RAM helper stub and the DAC connections on GPIO 43/44 (old layout), enabling 100% hands-free automatic flashing.
 * **Decoupled Pin Design (B2B Underside Pins):** Stacking the XIAO ESP32-S3 on the Wio-SX1262 LoRa expansion board via the underside Board-to-Board (B2B) connector routes the radio's control lines directly to the underside GPIOs (GPIO 41 for NSS, GPIO 39 for DIO1, GPIO 42 for NRST, and GPIO 40 for BUSY). This decouples the radio from the side edge pins, leaving pins **D0, D1, D2, D3, and D4 completely free** for other functions on every node. It was initially believed that the pins on the WIO-board were 1:1 mapped to the XIAO-pins, which is not true at all. See "test_log.md" for correct pinout according to datasheets and schematics.
 
 ### Persistent audio distortion
@@ -188,7 +187,23 @@ It occurs across all DSP configurations (regardless of audio post-processing, fi
 **Debugging of distortion problem:**
 1. **Amplifier is Clean:** Head-to-head testing using headphones connected directly to the DAC's on-board 3.5 mm output jack confirms the distortion is present at the DAC's line out, ruling out the TPA3118 amplifier as the source of the distortion. 
 2. **Not a Hardware Defect:** Swapping the DAC module for an identical unit results in the exact same distortion.
-3. **I2S Pin Configuration:** Clocks and data are currently routed to digital-only pins **D6 (DIN)** and **D7 (LRCK)**, running in 3-wire PLL mode to completely free and reserve pins D8/D9/D10 for LoRa SPI.
+3. **I2S Pin Configuration:** Clocks and data are routed to pins **D5 (BCLK)**, **D3 (LRCK)**, and **D4 (DIN)**, running in 3-wire PLL mode to completely free and reserve pins D8/D9/D10 for LoRa SPI.
 4. **4-wire mode:** Connecting the DAC SCK to ESP32 did not alleviate the distortion: The DAC PLL seem to work.
 5. **DAC VNEG Sag:** The negative charge pump rail on the DAC (Pin 5) sags from -3.3 V during silence to -2.2 V during playback (under a light >1M Ohm load). This might introduce DC offset and distortion. 
 6. **I2C clocking**: The ESPAudio library has built-in support to package and clock the audio data through I2S. When bypassing this function, and manually packing and sending the data through Espressif's I2S-functions, the distortion disappeared. This was found when testing to change the DAC word-length from 16 bits to 24 or 32 bits (which is not inherently supported by ESP-audio library?).
+
+---
+
+## Recent Firmware & Performance Architectures
+
+### 1. Decoupled Dual-Core CPU Partitioning
+To prevent task starvation, latency jitters, and clock conflicts between high-bandwidth SPI transactions (LoRa) and intensive audio decoding, tasks are statically separated across the ESP32-S3's dual CPU cores:
+*   **Core 0:** Runs the dedicated LoRa communications and NTP-style sequencer time synchronization task (`task_lora` at priority 5). Isolating this loop to Core 0 guarantees sub-10 ms scheduling margins for synchronization beacons.
+*   **Core 1:** Runs the main thread, the high-frequency I2S DMA audio decoding and playback pipeline, user CLI commands, and the background UI button/LED loop (`task_buttons_leds` at priority 1).
+*   *Spinlock Protection:* Shared hardware buses are serialized via `SpiLock` mutex guards to prevent cross-core radio/SPI collision crashes. Critical state variables shared between cores are declared as `volatile` to prevent register caching optimizations.
+
+### 2. Non-Blocking Custom Logger
+Native USB CDC console writing block-stalls the execution threads for up to 10–20 ms per call if no terminal host is reading the serial buffer, leading to severe audio stutter and synchronization dropouts. 
+*   **Implementation:** Implemented an 8KB circular RAM ring buffer logger (`RingBufferLogger` which wraps the standard `Serial` prints).
+*   **Non-Blocking Overflow Prevention:** Prints are pushed asynchronously to RAM. If a message block would overflow the remaining buffer space, it prepends a single `\n[OVF]\n` sequence and writes circular-style, overwriting only the oldest data.
+*   **Flush Mechanism:** Flushing to the host is handled in the main loop on Core 1 only when a connection is actively detected (`(bool)::Serial`).

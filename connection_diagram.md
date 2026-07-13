@@ -99,13 +99,13 @@ The system runs on a **3S 18650 Li-ion battery pack (11.1V - 12.6V)**, which dir
 ## 4. Module-by-Module Connection Details
 
 ### A. PCM5102A I2S DAC Module
-The PCM5102A converts the digital audio stream to analog. Because I2S has been relocated to unshared pins, you can connect directly to D5, D6, and D7.
+The PCM5102A converts the digital audio stream to analog. Because I2S has been relocated to unshared pins, you can connect directly to D3, D4, and D5.
 
 *   **VCC** -> **5V** (from Buck Converter Vout+)
 *   **GND** -> **GND** (System Ground)
 *   **BCK** -> **D5** of XIAO
-*   **LCK** -> **D7** of XIAO
-*   **DIN** -> **D6** of XIAO
+*   **LCK** -> **D3** of XIAO
+*   **DIN** -> **D4** of XIAO
 *   **SCK** -> **GND** (Analog System Clock: **Must be connected to GND** to trigger the internal PLL for generating SCK from BCK. If left floating, the DAC will not output audio!)
 
 > [!IMPORTANT]

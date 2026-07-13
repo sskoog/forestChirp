@@ -39,6 +39,18 @@ int getPot_raw(int potNo) {
   return 0;
 }
 
+uint8_t getPot_uint8(int potNo) {
+  if (potNo == 1) return (uint8_t)constrain(pot1Buffer.getAverage() / 16, 0, 255);
+  if (potNo == 2) return (uint8_t)constrain(pot2Buffer.getAverage() / 16, 0, 255);
+  return 0;
+}
+
+uint16_t getPot_uint16(int potNo) {
+  if (potNo == 1) return pot1Buffer.getAverage() * 16;
+  if (potNo == 2) return pot2Buffer.getAverage() * 16;
+  return 0;
+}
+
 float getPot_scaled(int potNo) {
   if (potNo == 1) return constrain(pot1Buffer.getAverage() / 4095.0f, 0.0f, 1.0f);
   if (potNo == 2) return constrain(pot2Buffer.getAverage() / 4095.0f, 0.0f, 1.0f);
@@ -53,17 +65,6 @@ float getPot_log(int potNo) {
   return log10(getPot_scaled(potNo));
 }
 
-uint16_t getPot_uint16(int potNo) {
-  if (potNo == 1) return pot1Buffer.getAverage() * 16;
-  if (potNo == 2) return pot2Buffer.getAverage() * 16;
-  return 0;
-}
-
-uint8_t getPot_uint8(int potNo) {
-  if (potNo == 1) return (uint8_t)constrain(pot1Buffer.getAverage() / 16, 0, 255);
-  if (potNo == 2) return (uint8_t)constrain(pot2Buffer.getAverage() / 16, 0, 255);
-  return 0;
-}
 
 uint8_t getPot_mode(int potNo) {
   float pot = getPot_scaled(potNo);
