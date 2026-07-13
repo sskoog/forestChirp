@@ -496,6 +496,26 @@ Rather than importing heavy external audio libraries that conflict with our exis
     *   `GetTransportInfo`: Replies with the current playback status (`PLAYING` or `STOPPED`).
 *   **Network Jitter Buffering:** Streaming URLs are routed to `playSoundFromUrl(url)` which instantiates `AudioFileSourceHTTPStream` wrapped in an enlarged **8 KB** `AudioFileSourceBuffer`, isolating the real-time I2S DMA channel from Wi-Fi network latency spikes.
 
+---
+
+## 9. Stability, Clock, and Memory Self-Detection
+
+To ensure high reliability in field deployments under varying temperature, battery, and hardware variations, the software implements low-level clock and memory stability controls:
+
+### A. I2S Clock Optimization & Core 1 SIMD Exception Fix
+During real-time MP3 decoding on Core 1, the ESP32-S3 uses highly optimized assembly code utilizing its internal Vector Math Unit (SIMD instructions) for fast floating-point processing. 
+*   **The Conflict:** Enabling the Audio Phase-Locked Loop (APLL) clock for the I2S peripheral creates frequency conflicts on the internal PLL clock multiplexer when the CPU dynamically scales its frequency or executes concurrent background JTAG/LoRa operations. This multiplexer conflict triggers immediate hardware **illegal instruction / floating point exceptions** on Core 1, causing a processor freeze.
+*   **The Solution:** The system configures the I2S peripheral to run off the standard **XTAL (Crystal Oscillator) clock source** rather than the APLL clock. This guarantees stable, jitter-free I2S clock division and completely isolates the CPU's internal vector coprocessor from PLL clock-switching spikes, preventing decoding lockups.
+
+### B. Runtime PSRAM BIST (Built-In Self-Test) & SRAM Routing
+The ESP32-S3 features an internal memory controller that manages external Octal SPI (OPI) PSRAM at 80 MHz. Under maximum LoRa transmission load (+22 dBm) or due to manufacturing/thermal fatigue of the co-packaged silicon micro-bonds, the high-speed OPI bus can suffer from signal integrity issues or bit corruption.
+*   **BIST Sweep:** During boot, `file_storage.cpp` executes a non-destructive verification sequence by allocating a 4KB test block in `MALLOC_CAP_SPIRAM` and performing a sweep with alternating bit patterns (`0x55`, `0xAA`, `0x00`, `0xFF`).
+*   **Dynamic Heap Routing:** 
+    *   If the BIST passes, `psramOk` is set to `true`, mounting the 6 MB dynamic volatile storage volume and allocating the audio streaming buffers in PSRAM.
+    *   If the BIST fails, the 6 MB arena is skipped, and the audio streaming buffers are dynamically allocated in internal **SRAM** using standard `malloc()`, ensuring stable fallback operation.
+
+This runtime detection enables a **single unified firmware build** to run safely across all hardware variants, automatically adapting its memory footprint without custom compiler configurations.
+
 
 
 
