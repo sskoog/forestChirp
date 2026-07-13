@@ -429,7 +429,7 @@ To maintain real-time audio playback without glitching (clicks/pops) during inte
 Writing output directly to the native USB CDC serial port (`Serial.print`) blocks execution for 10–20 ms per call if a host terminal is disconnected or slow to read. In real-time audio systems, this scheduling blockage starves the I2S DMA channel, causing stuttering.
 *   **Implementation:** The system wraps standard logs in an 8 KB circular buffer (`RingBufferLogger`).
 *   **Non-Blocking Logic:** Messages are written asynchronously to RAM. If the buffer fills, a single `\n[OVF]\n` marker is prepended and old logs are overwritten.
-*   **Deferred Flushing:** The buffer is flushed to the physical USB CDC console on Core 1 when `(bool)::Serial` returns true, eliminating playback-time blocking.
+*   **Deferred Flushing & USB CDC Connection Latency:** The buffer is flushed to the physical USB CDC console on Core 1 when `(bool)::Serial` returns true. Because native USB CDC connection requires the host OS to detect the device and negotiate a virtual COM port handshake upon reset/boot, there is a connection latency of several hundred milliseconds to a few seconds. The circular buffer ensures early boot messages (such as filesystem initialization, sensor status, or initial potentiometer diagnostic readings) are preserved in RAM and successfully dumped once the monitor connects, preventing data loss before the connection is established.
 
 
 
