@@ -54,11 +54,11 @@ extern String currentPlayingFile;
 
 // Node spatial configurations array for LoRa broadcasts
 TimeSyncLoRa::NodeConfig targetNodeConfigs[5] = {
-  {0, 0},         // Node A (Master)
-  {0, 0},         // Dummy
-  {0, 0},         // Dummy
-  {0, 0},         // Dummy
-  {0, 0}          // Dummy
+  {255, 0, 0},         // Node A (Master)
+  {255, 0, 0},         // Dummy
+  {255, 0, 0},         // Dummy
+  {255, 0, 0},         // Dummy
+  {255, 0, 0}          // Dummy
 };
 
 
@@ -272,7 +272,7 @@ void pot1_to_dqs(uint8_t node_ID) {
   int16_t dqs = (int16_t)roundf(p1 * 360.0f);
   dqs = constrain(dqs, 0, 360);
   node_ID = nodeID_check(node_ID);
-  targetNodeConfigs[node_ID].dqs_degrees = dqs;
+  targetNodeConfigs[node_ID].setDqsDegrees(dqs);
   activeDqsDegrees = dqs;
 }
 
@@ -285,7 +285,7 @@ void pot2_to_dfs(uint8_t node_ID) {
   int16_t dfs = (int16_t)roundf(p2 * max_dfs);
   dfs = constrain(dfs, 0, max_dfs);
   node_ID = nodeID_check(node_ID);
-  targetNodeConfigs[node_ID].dfs_freq_mHz = dfs;
+  targetNodeConfigs[node_ID].setDfsFreqMhz(dfs);
   activeDfsFreqMh = dfs;
 }
 
@@ -660,8 +660,8 @@ void handleSerialCommands() {
       int dfs = 0;
       if (sscanf(cmd.c_str(), "c %d %d %d", &node_idx, &dqs, &dfs) == 3) {
         if (node_idx >= 0 && node_idx < 5) {
-          targetNodeConfigs[node_idx].dqs_degrees = (int16_t)dqs;
-          targetNodeConfigs[node_idx].dfs_freq_mHz = (int16_t)dfs;
+          targetNodeConfigs[node_idx].setDqsDegrees((int16_t)dqs);
+          targetNodeConfigs[node_idx].setDfsFreqMhz((int16_t)dfs);
           Serial.printf("\n[Serial] Node %d configuration updated: DQS=%d deg, DFS=%d mHz\n\n", 
                         node_idx, dqs, dfs);
           // If we updated the local node configuration, apply it immediately

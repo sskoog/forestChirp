@@ -29,19 +29,29 @@ namespace TimeSyncLoRa {
 
     // Node Configuration parameters for spatial rendering
     struct __attribute__((packed)) NodeConfig {
-        int16_t dqs_degrees;    // DQS phase shift or rotation in degrees (0 - 360)
-        int16_t dfs_freq_mHz;   // DFS frequency shift in milli-Hertz (0 - 2000)
+        uint8_t volume_gain;    // 0 = mute, 255 = 1.0f max gain (scaled linearly)
+        uint8_t dqs_phase;      // 0 - 255 maps to 0 - 360 degrees
+        uint8_t dfs_freq;       // 0 - 255 maps to 0 - 2048 mHz (1 unit = 8 mHz)
+
+        void setVolume(float vol);
+        float getVolume() const;
+
+        void setDqsDegrees(int16_t deg);
+        int16_t getDqsDegrees() const;
+
+        void setDfsFreqMhz(int16_t mHz);
+        int16_t getDfsFreqMhz() const;
     };
 
     struct __attribute__((packed)) SyncPacket {
         PacketType type;
+        uint8_t target_node_id; // 0xFF = Broadcast, 0-4 = specific Node ID index (0=A, 1=B, etc.)
         uint32_t seq;
         uint32_t t0;        // Client Tx Send Time
         uint32_t t1;        // Master Rx Receive Time
         uint32_t t2;        // Master Tx Reply Time
         uint32_t playTime;  // Master Playback Execution Time (for triggers)
         char filename[32];  // MP3 filename to play
-        float volume;       // Target playback volume gain
         NodeConfig nodeConfigs[5]; // Spatial configurations for nodes A to E
     };
 
@@ -79,7 +89,7 @@ namespace TimeSyncLoRa {
     uint32_t getTimeSinceLastSyncMs();
  
     // Playback Coordination and Data Broadcast
-    void broadcastPlayTrigger(const char* filename, uint32_t delayMs, const NodeConfig* nodeConfigs);
+    void broadcastPlayTrigger(const char* filename, uint32_t delayMs, const NodeConfig* nodeConfigs, uint8_t target_node_id = 0xFF);
     bool checkPlayTrigger(char* filenameOut, uint32_t& triggerTimeOut);
     void sendNodeAData(uint8_t buttonState);
     void sleep();
