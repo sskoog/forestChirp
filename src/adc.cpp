@@ -23,6 +23,11 @@ extern TimeSyncLoRa::NodeConfig targetNodeConfigs[5];
 extern bool pot1Connected;
 extern bool pot2Connected;
 
+int pot1_r1 = 0;
+int pot1_r2 = 0;
+int pot2_r1 = 0;
+int pot2_r2 = 0;
+
 // Define ring buffers (digital filter backbones) for all three ADC measurements.
 AdcRingBuffer pot1Buffer;
 AdcRingBuffer pot2Buffer;
@@ -199,8 +204,8 @@ void detect_potentiometers() {
   delay(10); // Settle voltages
   
   // Read first pass (no pull-up)
-  int r1_pot1 = analogRead(POT1_PIN);
-  int r1_pot2 = analogRead(POT2_PIN);
+  pot1_r1 = analogRead(POT1_PIN);
+  pot2_r1 = analogRead(POT2_PIN);
   
   // 3. Enable internal pull-ups
   pinMode(POT1_PIN, INPUT_PULLUP);
@@ -208,30 +213,27 @@ void detect_potentiometers() {
   delay(2); // Wait for value to stabilize
   
   // Read second pass (with pull-up)
-  int r2_pot1 = analogRead(POT1_PIN);
-  int r2_pot2 = analogRead(POT2_PIN);
+  pot1_r2 = analogRead(POT1_PIN);
+  pot2_r2 = analogRead(POT2_PIN);
   
   // 4. Determine connection status for POT1 (D0)
   // Pot is connected if it is not grounded (both readings < 500) and not floating (r1 < 300 && r2 > 3800)
-  if (r1_pot1 < 500 && r2_pot1 < 500) {
+  if (pot1_r1 < 500 && pot1_r2 < 500) {
     pot1Connected = false;
-  } else if (r1_pot1 < 300 && r2_pot1 > 3800) {
+  } else if (pot1_r1 < 300 && pot1_r2 > 3800) {
     pot1Connected = false;
   } else {
     pot1Connected = true;
   }
   
   // 5. Determine connection status for POT2 (D1)
-  if (r1_pot2 < 500 && r2_pot2 < 500) {
+  if (pot2_r1 < 500 && pot2_r2 < 500) {
     pot2Connected = false;
-  } else if (r1_pot2 < 300 && r2_pot2 > 3800) {
+  } else if (pot2_r1 < 300 && pot2_r2 > 3800) {
     pot2Connected = false;
   } else {
     pot2Connected = true;
   }
-  
-  Serial.printf("[Detect] POT1 (D0): R1=%d, R2=%d -> %s\n", r1_pot1, r2_pot1, pot1Connected ? "CONNECTED" : "NOT DETECTED");
-  Serial.printf("[Detect] POT2 (D1): R1=%d, R2=%d -> %s\n", r1_pot2, r2_pot2, pot2Connected ? "CONNECTED" : "NOT DETECTED");
   
   // 6. Finalize pin modes and hold state for low-power sleep
   if (TimeSyncLoRa::radioMode != 0) {

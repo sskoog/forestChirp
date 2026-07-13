@@ -553,7 +553,6 @@ void printStatusSerial() {
                 extButton.debouncedState
                 );
 
-
   // 7. Potentiometer (printed as uint8_t, after digital filtering)
   char p1Str[8];
   char p2Str[8];
@@ -575,6 +574,7 @@ void printStatusSerial() {
   // End long string with newline
   Serial.printf("\n");
 }
+
 
 void printPinStatus() {
   Serial.println("Pin States right before sleep (1=HIGH, 0=LOW):");
@@ -601,7 +601,9 @@ void printWelcomeMessage() {
   Serial.printf("Amplifier Muted:      %s\n", ampIsMuted ? "Yes" : "No");
   Serial.printf("Battery Voltage:      %.2f V\n", getVbat());
   Serial.printf("CPU Temperature:      %.1f C\n", readCPUTemperature());
-  Serial.printf("Pots Connected:       Pot1: %s, Pot2: %s\n", pot1Connected ? "YES" : "NO", pot2Connected ? "YES" : "NO");
+  Serial.printf("Pots Connected:       Pot1: %s (R1=%d, R2=%d), Pot2: %s (R1=%d, R2=%d)\n",
+                pot1Connected ? "YES" : "NO", pot1_r1, pot1_r2,
+                pot2Connected ? "YES" : "NO", pot2_r1, pot2_r2);
   Serial.printf("Temp Sensor Status:   %s\n", tempSensorOk ? "ENABLED" : "FAILED");
   Serial.printf("Filesystem Mount:     %s\n", fileSystemOk ? "MOUNTED" : "FAILED");
   Serial.printf("LoRa TimeSync Init:   %s\n", loraInitOk ? "SUCCESS" : "FAILED");
@@ -651,6 +653,5 @@ void printResetStatus() {
   }
   
   printPinStatus();
-
   Serial.flush(); // Block execution until Serial transmit buffer is emptied 
 }
