@@ -136,7 +136,7 @@ float readCPUTemperature() {
 void updateAdcReadings() {
   // Main task to read and process ADC measurements  
   // Run this as a periodic task or in tightly controlled main loop at 10-100 Hz.
-  if (TimeSyncLoRa::radioMode == 0 || NODE_ID == NODE_A) {
+  if (TimeSyncLoRa::radioMode <= 0 || NODE_ID == NODE_A) {
     // Potentiometer inputs are unshared, safe to read anytime
     if (pot1Connected) {
       analogSetPinAttenuation(POT1_PIN, ADC_11db);
@@ -153,6 +153,13 @@ void updateAdcReadings() {
     //  since the enable pin is shared with the V+ voltage divider in the amp.
     analogSetPinAttenuation(BATTERY_ADC_PIN, ADC_11db);
     vbatBuffer.push(analogRead(BATTERY_ADC_PIN));
+    // Restore output drive to avoid amplifier shutdown on battery-less nodes
+    pinMode(AMP_SD_PIN, OUTPUT);
+    if (getVbat() >= 2.0f) {
+        digitalWrite(AMP_SD_PIN, HIGH);
+    } else {
+        digitalWrite(AMP_SD_PIN, LOW);
+    }
   }
   
 }
@@ -241,7 +248,7 @@ void detect_potentiometers() {
 void initAdcReadings() {
   // Populate initial readings to fill the ring buffers immediately
   for (int i = 0; i < ADC_RINGBUFFER_SIZE; i++) {
-    if (TimeSyncLoRa::radioMode == 0 || NODE_ID == NODE_A) {
+    if (TimeSyncLoRa::radioMode <= 0 || NODE_ID == NODE_A) {
       if (pot1Connected) {
         analogSetPinAttenuation(POT1_PIN, ADC_11db);
         delay(1);

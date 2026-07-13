@@ -25,6 +25,37 @@ struct PsramHeader {
 std::vector<String> mp3Files;
 
 static uint8_t* arena_base = nullptr;
+bool psramOk = false;
+
+// Non-destructive memory verification (BIST)
+bool verifyPsramHardware() {
+    if (!psramInit()) {
+        return false;
+    }
+    
+    // Allocate small 4KB test block in PSRAM
+    uint8_t* test_ptr = (uint8_t*)heap_caps_malloc(4096, MALLOC_CAP_SPIRAM);
+    if (!test_ptr) {
+        return false;
+    }
+    
+    // Test write/read patterns to verify signal integrity
+    bool test_success = true;
+    uint8_t patterns[] = { 0x55, 0xAA, 0x00, 0xFF };
+    for (uint8_t pat : patterns) {
+        memset(test_ptr, pat, 4096);
+        for (int i = 0; i < 4096; i++) {
+            if (test_ptr[i] != pat) {
+                test_success = false;
+                break;
+            }
+        }
+        if (!test_success) break;
+    }
+    
+    heap_caps_free(test_ptr);
+    return test_success;
+}
 
 bool initFileStorage() {
     // 1. Initialize LittleFS flash filesystem
@@ -37,9 +68,10 @@ bool initFileStorage() {
     }
 
     // 2. Initialize PSRAM and allocate the dedicated audio arena
-    if (psramInit()) {
+    psramOk = verifyPsramHardware();
+    if (psramOk) {
         size_t totalPsram = ESP.getPsramSize();
-        Serial.printf("[FileStorage] PSRAM Detected: %u kB\n", totalPsram / 1024);
+        Serial.printf("[FileStorage] PSRAM Verified Healthy: %u kB\n", totalPsram / 1024);
         
         arena_base = (uint8_t*)heap_caps_malloc(PSRAM_ARENA_SIZE, MALLOC_CAP_SPIRAM);
         if (arena_base != nullptr) {

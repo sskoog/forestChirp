@@ -8,6 +8,7 @@
 // Catalog of sound files
 extern std::vector<String> mp3Files;
 extern String currentPlayingFile;
+extern bool psramOk;
 
 // Playback State Machine states
 enum PlaybackState {

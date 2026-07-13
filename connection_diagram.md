@@ -286,3 +286,23 @@ To prevent hardware conflicts and digital noise coupling into the audio path, th
 ### Software Transition Logic:
 1. **No SPI wrappers:** Because the SPI MISO line (D9) is now dedicated, there is no need for SPI wrapping or pin-mode flipping during LoRa transactions.
 2. **ADC wrapper:** Battery measurements are only executed during Audio Playback (`ampIsUnmuted == true`), ensuring the ADC does not sample the pin when held LOW.
+
+---
+
+## 9. PSRAM Runtime BIST (Built-In Self-Test) & Auto-Fallback
+
+To handle manufacturing variations, physical failures (e.g., solder fatigue/fractures on the internal QFN bonding wires of the ESP32-S3R8 package), or potential RF noise coupling from the SX1262 LoRa module under maximum transmission load, the firmware implements a unified runtime memory verification strategy:
+
+### Boot-Time BIST (Built-In Self-Test)
+During system boot, the storage initialization block in `file_storage.cpp` executes a non-destructive BIST:
+1. It initializes the PSRAM driver.
+2. It allocates a small 4KB validation buffer directly in external SPIRAM (`MALLOC_CAP_SPIRAM`).
+3. It performs a pattern verification sweep (alternating bit sequences `0x55`, `0xAA`, `0x00`, `0xFF`) to confirm raw signal integrity.
+
+### Runtime Auto-Fallback Strategy
+The self-test sets a global `psramOk` flag, allowing the firmware to automatically self-heal and adapt to the board's actual hardware state at runtime:
+* **If BIST passes:** The system allocates its 6 MB audio file caching arena in PSRAM, and the I2S streaming buffers are instantiated in PSRAM to conserve internal memory.
+* **If BIST fails (e.g., on Node A and Node C):** The system disables all PSRAM file caching APIs, logs a boot-time warning, and dynamically routes the streaming playback buffer into the internal static RAM (SRAM) at startup.
+
+This self-detecting strategy allows all nodes (A, B, C, D, etc.) to run on the **exact same compiled firmware binary configuration** without custom manual config overrides.
+

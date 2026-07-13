@@ -384,6 +384,7 @@ void setup() {
   setWioLedMode(LED_MODE_ON); // Turn green LED ON
   playSound("/initialized.mp3");
 
+
   // Start the unified 50 Hz background hardware processing task on Core 1
   // Priority 1 = Lowest
   xTaskCreatePinnedToCore(task_buttons_leds, "button_LED_task", 4096, NULL, 1, NULL, 1);
@@ -396,8 +397,6 @@ void setup() {
 
 
 void loop() {
-  myCustomLogger.process();
-
   // 1.5. DLNA Media Renderer Processing: Handle WiFi and UPnP requests if active
   if (dlnaModeActive) {
     server.handleClient();
@@ -686,6 +685,31 @@ void handleSerialCommands() {
         playSound(filename);
       } else {
         Serial.printf("[Serial] Error: File %s not found!\n", filename.c_str());
+      }
+    }
+    else if (cmd.startsWith("t ")) {
+      // Format: t <target_node_id_hex> [filename]
+      char target_hex[8] = {0};
+      char filename[64] = {0};
+      int parsed = sscanf(cmd.c_str(), "t %7s %63s", target_hex, filename);
+      if (parsed >= 1) {
+        uint8_t target_id = (uint8_t)strtol(target_hex, NULL, 16);
+        String fn = String(filename);
+        fn.trim();
+        if (fn.length() == 0) {
+          fn = getRandomNonSystemFile();
+          if (fn.length() == 0) {
+            fn = "/lora_sync_ok.mp3";
+          }
+        }
+        if (!fn.startsWith("/")) {
+          fn = "/" + fn;
+        }
+        
+        Serial.printf("[Serial] Triggering playback of %s to Target Node 0x%02X\n", fn.c_str(), target_id);
+        TimeSyncLoRa::broadcastPlayTrigger(fn.c_str(), targetPlaybackDelayMs, targetNodeConfigs, target_id);
+      } else {
+        Serial.println("[Serial] Error: Invalid format. Use 't <target_node_id_hex> [filename]'");
       }
     }
   }

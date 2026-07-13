@@ -90,14 +90,6 @@ public:
 
     void process() {
         #undef Serial
-        bool connected = (bool)::Serial;
-        #define Serial myCustomLogger
-        
-        if (!connected) {
-            return;
-        }
-
-        #undef Serial
         // Drain the buffer to the real Serial port
         while (tail != head) {
             ::Serial.write(buffer[tail]);
@@ -109,6 +101,8 @@ public:
         #define Serial myCustomLogger
     }
 };
+
+#undef Serial
 
 extern RingBufferLogger myCustomLogger;
 

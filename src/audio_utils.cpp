@@ -14,6 +14,35 @@ extern unsigned long lastPlaybackTime;
 // Audio sources
 AudioFileSource *fileSource = nullptr;
 AudioFileSourceBuffer *buff = nullptr;
+static uint8_t* audioBufferMem = nullptr;
+
+AudioFileSourceBuffer* createAudioBuffer(AudioFileSource* src, int size) {
+    if (audioBufferMem) {
+        free(audioBufferMem);
+        audioBufferMem = nullptr;
+    }
+    
+    if (psramOk) {
+        audioBufferMem = (uint8_t*)heap_caps_malloc(size, MALLOC_CAP_SPIRAM);
+        if (audioBufferMem) {
+            Serial.printf("[Playback] Allocated %d bytes in PSRAM for audio buffer\n", size);
+        }
+    }
+    
+    if (!audioBufferMem) {
+        audioBufferMem = (uint8_t*)malloc(size);
+        if (audioBufferMem) {
+            Serial.printf("[Playback] Allocated %d bytes in SRAM for audio buffer\n", size);
+        }
+    }
+    
+    if (audioBufferMem) {
+        return new AudioFileSourceBuffer(src, audioBufferMem, size);
+    } else {
+        Serial.println("[Playback] Warning: Failed to allocate memory for custom buffer, using default.");
+        return new AudioFileSourceBuffer(src, size);
+    }
+}
 
 String currentPlayingFile = "";
 volatile PlaybackState currentPlaybackState = PLAYSTATE_IDLE;
@@ -80,7 +109,12 @@ void muteAmplifier() {
 }
 
 void unmuteAmplifier() {
-    pinMode(AMP_SD_PIN, INPUT);
+    pinMode(AMP_SD_PIN, OUTPUT);
+    if (getVbat() >= 2.0f) {
+        digitalWrite(AMP_SD_PIN, HIGH);
+    } else {
+        digitalWrite(AMP_SD_PIN, LOW); // Keep muted on USB power to avoid transient brownouts
+    }
     ampIsMuted = false;
 }
 
@@ -281,7 +315,7 @@ void playSound(const String& targetFile, uint8_t volume) {
   }
   
   // Decouple flash reads from high-frequency I2S interrupts using 4KB buffer
-  buff = new AudioFileSourceBuffer(fileSource, 4096);
+  buff = createAudioBuffer(fileSource, 4096);
   
   // 1. Start the MP3 decoder (DAC starts outputting clocks)
   if (mp3->begin(buff, out)) {
@@ -319,6 +353,10 @@ void cleanupAudioSources() {
     delete buff;
     buff = nullptr;
   }
+  if (audioBufferMem) {
+    free(audioBufferMem);
+    audioBufferMem = nullptr;
+  }
   if (fileSource) {
     delete fileSource;
     fileSource = nullptr;
@@ -350,7 +388,7 @@ void playSoundFromUrl(const String& url) {
   }
   
   // Larger 8KB buffer for Wi-Fi latency
-  buff = new AudioFileSourceBuffer(fileSource, 8192);
+  buff = createAudioBuffer(fileSource, 8192);
   
   if (mp3->begin(buff, out)) {
     Serial.println("[Playback] MP3 network decoder started.");
