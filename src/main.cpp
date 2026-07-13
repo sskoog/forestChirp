@@ -383,10 +383,12 @@ void setup() {
   playSound("/initialized.mp3");
 
   // Start the unified 50 Hz background hardware processing task on Core 1
-  xTaskCreatePinnedToCore(task_buttons_leds, "hwTask", 4096, NULL, 1, NULL, 1);
+  // Priority 1 = Lowest
+  xTaskCreatePinnedToCore(task_buttons_leds, "button_LED_task", 4096, NULL, 1, NULL, 1);
 
   // Start the background LoRa updates task on Core 0
-  xTaskCreatePinnedToCore(task_lora, "loraTask", 4096, NULL, 1, NULL, 0);
+  // Priority 5 = Medium
+  xTaskCreatePinnedToCore(task_lora, "lora_task", 4096, NULL, 5, NULL, 0);
 }
 
 unsigned long lastPlaybackTime = 0;
