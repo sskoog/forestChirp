@@ -33,6 +33,7 @@ void detect_potentiometers();
 
 // Update ADC readings (called by hardware task)
 void updateAdcReadings();
+void initAdcReadings();
 
 
 // Struct/buffer definitions so that main.cpp can access and pre-fill them

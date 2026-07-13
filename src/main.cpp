@@ -382,8 +382,10 @@ void setup() {
   // Init serial port (virtual over native USB)
   Serial.begin(SERIAL_BAUD_RATE);
   
+  // Smart-detect if potentiometers are connected to D0, D1
   detect_potentiometers();
 
+  // Init internal CPU temperature sensor
   temp_sensor_config_t temp_sensor_config = TSENS_CONFIG_DEFAULT();
   temp_sensor_config.dac_offset = TSENS_DAC_L2; // range: -10C to 80C
   if (temp_sensor_set_config(temp_sensor_config) == ESP_OK) {
@@ -392,6 +394,7 @@ void setup() {
     }
   }
 
+  // Init random number generator
   randomSeed(esp_random());
 
   gpio_hold_dis((gpio_num_t)AMP_SD_PIN); // D2 / GPIO 3 (Mute / Vsense)
@@ -413,8 +416,7 @@ void setup() {
 
   // Mount LittleFS filesystem
   fileSystemOk = initFileSystem();
-  
-  // Scan sounds in storage
+  // Scan sound files in storage
   if (fileSystemOk) {
     scanSoundFiles();
   }
@@ -426,37 +428,11 @@ void setup() {
   out->SetPinout(I2S_BCLK, I2S_LRCK, I2S_DOUT);
   mp3 = new AudioGeneratorMP3();
 
+  // Check OTA and reset triggers
   checkOtaAndResetTriggers();
   
   // Populate initial readings to fill the ring buffers immediately
-  for (int i = 0; i < 21; i++) {
-    if (TimeSyncLoRa::radioMode == 0 || NODE_ID == NODE_A) {
-      if (pot1Connected) {
-        analogSetPinAttenuation(POT1_PIN, ADC_11db);
-        delay(1);
-        pot1Buffer.push(analogRead(POT1_PIN));
-      } else {
-        pot1Buffer.push(2048);
-      }
-      
-      if (pot2Connected) {
-        analogSetPinAttenuation(POT2_PIN, ADC_11db);
-        delay(1);
-        pot2Buffer.push(analogRead(POT2_PIN));
-      } else {
-        pot2Buffer.push(2048);
-      }
-    } else {
-      pot1Buffer.push(2048); // Dummy middle value
-      pot2Buffer.push(2048); // Dummy middle value
-    }
-    if (!ampIsMuted) {
-      analogSetPinAttenuation(BATTERY_ADC_PIN, ADC_11db);
-      delay(1);
-      vbatBuffer.push(analogRead(BATTERY_ADC_PIN));
-    }
-    delay(1);
-  }
+  initAdcReadings();
   
   // Start the unified 50 Hz background hardware processing task on Core 1
   xTaskCreatePinnedToCore(hardwareTimerTask, "hwTask", 4096, NULL, 1, NULL, 1);

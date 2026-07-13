@@ -266,3 +266,35 @@ void detect_potentiometers() {
   pinMode(EXT_LED_PIN, OUTPUT);
   digitalWrite(EXT_LED_PIN, LOW);
 }
+
+void initAdcReadings() {
+  // Populate initial readings to fill the ring buffers immediately
+  for (int i = 0; i < 21; i++) {
+    if (TimeSyncLoRa::radioMode == 0 || NODE_ID == NODE_A) {
+      if (pot1Connected) {
+        analogSetPinAttenuation(POT1_PIN, ADC_11db);
+        delay(1);
+        pot1Buffer.push(analogRead(POT1_PIN));
+      } else {
+        pot1Buffer.push(2048);
+      }
+      
+      if (pot2Connected) {
+        analogSetPinAttenuation(POT2_PIN, ADC_11db);
+        delay(1);
+        pot2Buffer.push(analogRead(POT2_PIN));
+      } else {
+        pot2Buffer.push(2048);
+      }
+    } else {
+      pot1Buffer.push(2048); // Dummy middle value
+      pot2Buffer.push(2048); // Dummy middle value
+    }
+    if (!ampIsMuted) {
+      analogSetPinAttenuation(BATTERY_ADC_PIN, ADC_11db);
+      delay(1);
+      vbatBuffer.push(analogRead(BATTERY_ADC_PIN));
+    }
+    delay(1);
+  }
+}
