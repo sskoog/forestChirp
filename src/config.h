@@ -71,18 +71,17 @@ void unmuteAmplifier();
 
 // ---------------- Audio & playback settings ---------------- //
 // Audio gain settings
-#define VOLUME_LOG_MIN         0.005f  // Minimum audible volume gain limit
-#define VOLUME_LOG_MAX         1.0f   // Maximum output volume gain limit
-#define VOLUME_DEFAULT         0.01f   // Default output volume gain (low for testing)
+#define VOLUME_LOG_MIN          0.005f  // Minimum audible volume gain limit
+#define VOLUME_LOG_MAX          1.0f    // Maximum output volume gain limit
+#define VOLUME_DEFAULT          0.01f   // Default output volume gain (low for testing)
 // I2S audio and DAC configuration
-#define I2S_BIT_DEPTH   16      // Default I2S bit depth (16, 24, or 32 bits)
+#define I2S_BIT_DEPTH           16      // Default I2S bit depth (16, 24, or 32 bits)
 // Digital filter settings
-#define HIGH_PASS_FREQ  150.0f  // Configurable digital high-pass filter cutoff in Hz
+#define HIGH_PASS_FREQ          150.0f  // Configurable digital high-pass filter cutoff in Hz
 // Anti-pop configuration
-#define AUDIO_POST_GRACETIME_MS  30      // (ms) Trailing silence period before muting & stopping playback
+#define AUDIO_POST_GRACETIME_MS 30      // (ms) Trailing silence period before muting & stopping playback
 // Auto-playback settings
-#define PLAY_INTERVAL   15000   // (ms) Sleep interval between playbacks (15 seconds in ms)
-
+#define PLAY_INTERVAL           15000   // (ms) Sleep interval between playbacks (15 seconds in ms)
 
 // Onboard file to play during synchronized triggers (placed in LittleFS /data)
 #define SYNC_PLAY_FILE "/forest_sound.mp3"
@@ -94,7 +93,7 @@ void unmuteAmplifier();
 
 // ---------------- XIAO communication ---------------- //
 #define SERIAL_BAUD_RATE   115200
-#define OTA_TIMEOUT         900000  // (ms) OTA mode inactive timeout (15 minutes in ms)
+#define OTA_TIMEOUT        900000  // (ms) OTA mode inactive timeout (15 minutes in ms)
 
 
 // ---------------- XIAO-S3 (ESP32) pin layout ---------------- //

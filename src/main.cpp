@@ -31,6 +31,11 @@ bool tempSensorOk = false;
 bool loraInitOk = false;
 bool fileSystemOk = false;
 
+// Saved boot/reset states for deferred diagnostic reporting
+esp_sleep_wakeup_cause_t bootWakeupCause;
+esp_reset_reason_t bootResetReason;
+bool bootTriggeredByButton = false;
+
 // DSP Mode state
 volatile int currentDspMode = 3; // Default to Mode 3 (1st-order HP filter) in sync mode
 // Class for dummy output (when no audio sink is connected)
@@ -320,19 +325,13 @@ void hardwareTimerTask(void *pvParameters) {
     
     // 3. Update ADC readings
     updateAdcReadings();
-
-
   }
 }
 
-void checkOtaAndResetTriggers() {
-  esp_sleep_wakeup_cause_t wakeup_cause = esp_sleep_get_wakeup_cause();
-  esp_reset_reason_t reset_reason = esp_reset_reason();
-  delay(500); // Give USB CDC serial monitor extra time to connect and display boot logs
-  
+void printResetStatus() {
   Serial.println("\n--- [DIAGNOSTIC BOOT REPORT] ---");
   Serial.print("Wakeup Cause: ");
-  switch (wakeup_cause) {
+  switch (bootWakeupCause) {
     case ESP_SLEEP_WAKEUP_UNDEFINED: Serial.println("UNDEFINED (Power-on Reset / Crash)"); break;
     case ESP_SLEEP_WAKEUP_ALL: Serial.println("ALL"); break;
     case ESP_SLEEP_WAKEUP_EXT0: Serial.println("EXT0"); break;
@@ -342,11 +341,11 @@ void checkOtaAndResetTriggers() {
     case ESP_SLEEP_WAKEUP_ULP: Serial.println("ULP"); break;
     case ESP_SLEEP_WAKEUP_GPIO: Serial.println("GPIO"); break;
     case ESP_SLEEP_WAKEUP_UART: Serial.println("UART"); break;
-    default: Serial.println(wakeup_cause); break;
+    default: Serial.println(bootWakeupCause); break;
   }
   
   Serial.print("Reset Reason: ");
-  switch (reset_reason) {
+  switch (bootResetReason) {
     case ESP_RST_POWERON:   Serial.println("POWERON (Normal Power-on)"); break;
     case ESP_RST_EXT:       Serial.println("EXT (External Pin Reset / Reset Button)"); break;
     case ESP_RST_SW:        Serial.println("SW (Software Reset / esp_restart)"); break;
@@ -357,28 +356,26 @@ void checkOtaAndResetTriggers() {
     case ESP_RST_DEEPSLEEP: Serial.println("DEEPSLEEP"); break;
     case ESP_RST_BROWNOUT:  Serial.println("BROWNOUT (Voltage Sag / Brownout Detector)"); break;
     case ESP_RST_SDIO:      Serial.println("SDIO"); break;
-    default:                Serial.println(reset_reason); break;
+    default:                Serial.println(bootResetReason); break;
+  }
+  
+  if (bootTriggeredByButton) {
+    Serial.println("[Button] Boot/Wakeup triggered by Button.");
+  } else {
+    Serial.println("[System] Timer wakeup. Triggering playback...");
   }
   
   printPinStatus();
-
   Serial.flush();
-  
-  bool buttonState = (getWioButtonRawState() == LOW);
-  
-  if (wakeup_cause == ESP_SLEEP_WAKEUP_EXT0 || wakeup_cause == ESP_SLEEP_WAKEUP_EXT1 || buttonState) {
-    Serial.println("[Button] Boot/Wakeup triggered by Button.");
-    setWioLedMode(LED_MODE_ON); // Turn green LED ON
-    playSound("/initialized.mp3");
-  } else {
-    Serial.println("[System] Timer wakeup. Triggering playback...");
-    setWioLedMode(LED_MODE_ON); // Turn green LED ON
-    playSound("/initialized.mp3");
-  }
 }
 
 
 void setup() {
+  // Save boot and reset reasons at the very beginning of setup
+  bootWakeupCause = esp_sleep_get_wakeup_cause();
+  bootResetReason = esp_reset_reason();
+  bootTriggeredByButton = (bootWakeupCause == ESP_SLEEP_WAKEUP_EXT0 || bootWakeupCause == ESP_SLEEP_WAKEUP_EXT1 || (getWioButtonRawState() == LOW));
+
   // Init serial port (virtual over native USB)
   Serial.begin(SERIAL_BAUD_RATE);
   
@@ -428,8 +425,9 @@ void setup() {
   out->SetPinout(I2S_BCLK, I2S_LRCK, I2S_DOUT);
   mp3 = new AudioGeneratorMP3();
 
-  // Check OTA and reset triggers
-  checkOtaAndResetTriggers();
+  // Trigger initialized sound
+  setWioLedMode(LED_MODE_ON); // Turn green LED ON
+  playSound("/initialized.mp3");
   
   // Populate initial readings to fill the ring buffers immediately
   initAdcReadings();
@@ -570,6 +568,7 @@ void checkSerialConnectionState() {
   static bool lastSerialConnected = false;
   bool currentSerialConnected = (bool)Serial;
   if (currentSerialConnected && !lastSerialConnected) {
+    printResetStatus();
     printWelcomeMessage();
   }
   lastSerialConnected = currentSerialConnected;
