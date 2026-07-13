@@ -65,21 +65,12 @@ WebServer server(80);
 
 // Forward declarations
 void goToSleep();
-
-void printPinStatus() {
-  Serial.println("Pin States right before sleep (1=HIGH, 0=LOW):");
-  Serial.print("  D0 (GPIO 1 ):   "); Serial.println(digitalRead(D0));
-  Serial.print("  D1 (GPIO 2 ):   "); Serial.println(digitalRead(D1));
-  Serial.print("  D2 (GPIO 3 ):   "); Serial.println(digitalRead(D2));
-  Serial.print("  D3 (GPIO 4 ):   "); Serial.println(digitalRead(D3));
-  Serial.print("  D4 (GPIO 5 ):   "); Serial.println(digitalRead(D4));
-  Serial.print("  D5 (GPIO 6 ):   "); Serial.println(digitalRead(D5));
-  Serial.print("  D6 (GPIO 43 ):  "); Serial.println(digitalRead(D6));
-  Serial.print("  D7 (GPIO 44 ):  "); Serial.println(digitalRead(D7));
-  Serial.print("  D8 (GPIO 7 ):   "); Serial.println(digitalRead(D8));
-  Serial.print("  D9 (GPIO 8 ):   "); Serial.println(digitalRead(D9));
-  Serial.print("  D10 (GPIO 9 ):  "); Serial.println(digitalRead(D10));
-}
+void printPinStatus();
+void checkSerialConnectionState();
+void handleSerialCommands();
+void printStatusSerial();
+void printWelcomeMessage();
+void printResetStatus();
 
 // Deep sleep transition helper
 void goToSleep() {
@@ -309,7 +300,7 @@ void applyADCvalues() {
 }
 
 
-void hardwareTimerTask(void *pvParameters) {
+void task_buttons_leds(void *pvParameters) {
   TickType_t xLastWakeTime = xTaskGetTickCount();
   const TickType_t xFrequency = pdMS_TO_TICKS(1000 / ADC_TASK_FREQ_HZ);
   
@@ -328,46 +319,6 @@ void hardwareTimerTask(void *pvParameters) {
   }
 }
 
-void printResetStatus() {
-  Serial.println("\n--- [DIAGNOSTIC BOOT REPORT] ---");
-  Serial.print("Wakeup Cause: ");
-  switch (bootWakeupCause) {
-    case ESP_SLEEP_WAKEUP_UNDEFINED: Serial.println("UNDEFINED (Power-on Reset / Crash)"); break;
-    case ESP_SLEEP_WAKEUP_ALL: Serial.println("ALL"); break;
-    case ESP_SLEEP_WAKEUP_EXT0: Serial.println("EXT0"); break;
-    case ESP_SLEEP_WAKEUP_EXT1: Serial.println("EXT1 (Button Wakeup)"); break;
-    case ESP_SLEEP_WAKEUP_TIMER: Serial.println("TIMER (60s Sleep)"); break;
-    case ESP_SLEEP_WAKEUP_TOUCHPAD: Serial.println("TOUCHPAD"); break;
-    case ESP_SLEEP_WAKEUP_ULP: Serial.println("ULP"); break;
-    case ESP_SLEEP_WAKEUP_GPIO: Serial.println("GPIO"); break;
-    case ESP_SLEEP_WAKEUP_UART: Serial.println("UART"); break;
-    default: Serial.println(bootWakeupCause); break;
-  }
-  
-  Serial.print("Reset Reason: ");
-  switch (bootResetReason) {
-    case ESP_RST_POWERON:   Serial.println("POWERON (Normal Power-on)"); break;
-    case ESP_RST_EXT:       Serial.println("EXT (External Pin Reset / Reset Button)"); break;
-    case ESP_RST_SW:        Serial.println("SW (Software Reset / esp_restart)"); break;
-    case ESP_RST_PANIC:     Serial.println("PANIC (Software Crash)"); break;
-    case ESP_RST_INT_WDT:   Serial.println("INT_WDT (Interrupt Watchdog)"); break;
-    case ESP_RST_TASK_WDT:  Serial.println("TASK_WDT (Task Watchdog)"); break;
-    case ESP_RST_WDT:       Serial.println("WDT (Other Watchdog)"); break;
-    case ESP_RST_DEEPSLEEP: Serial.println("DEEPSLEEP"); break;
-    case ESP_RST_BROWNOUT:  Serial.println("BROWNOUT (Voltage Sag / Brownout Detector)"); break;
-    case ESP_RST_SDIO:      Serial.println("SDIO"); break;
-    default:                Serial.println(bootResetReason); break;
-  }
-  
-  if (bootTriggeredByButton) {
-    Serial.println("[Button] Boot/Wakeup triggered by Button.");
-  } else {
-    Serial.println("[System] Timer wakeup. Triggering playback...");
-  }
-  
-  printPinStatus();
-  Serial.flush();
-}
 
 
 void setup() {
@@ -394,22 +345,24 @@ void setup() {
   // Init random number generator
   randomSeed(esp_random());
 
+  // Disable sleep-permanent pins
   gpio_hold_dis((gpio_num_t)AMP_SD_PIN); // D2 / GPIO 3 (Mute / Vsense)
   gpio_hold_dis(GPIO_NUM_8);             // D9 / GPIO 8 (LoRa MISO)
   rtc_gpio_deinit(GPIO_NUM_4);           // D3 / GPIO 4
 
-  // Amplifier should be muted as default
+  // Set amplifier to default muted state
   muteAmplifier();
 
   initLedsAndButtons();
   updateLedsAndButtons(); // Perform initial sample
 
-  loraInitOk = TimeSyncLoRa::init(NODE_ID == NODE_A);
-
+  // Init button states
   wioButton.debouncedState = getWioButtonRawState();
   wioButton.lastRawState = getWioButtonRawState();
   extButton.debouncedState = getExternalButtonRawState();
   extButton.lastRawState = getExternalButtonRawState();
+
+  loraInitOk = TimeSyncLoRa::init(NODE_ID == NODE_A);
 
   // Mount LittleFS filesystem
   fileSystemOk = initFileSystem();
@@ -418,22 +371,22 @@ void setup() {
     scanSoundFiles();
   }
 
-  // Setup I2S Audio Pipeline
+  // Setup I2S audio pipeline
   audioLogger = &nullPrint;
   out = new FilteredAudioOutputI2S();
   out->SetVolumeGain(getTargetVolume_log());
   out->SetPinout(I2S_BCLK, I2S_LRCK, I2S_DOUT);
   mp3 = new AudioGeneratorMP3();
-
-  // Trigger initialized sound
-  setWioLedMode(LED_MODE_ON); // Turn green LED ON
-  playSound("/initialized.mp3");
   
   // Populate initial readings to fill the ring buffers immediately
   initAdcReadings();
   
+  // Trigger initialized sound
+  setWioLedMode(LED_MODE_ON); // Turn green LED ON
+  playSound("/initialized.mp3");
+
   // Start the unified 50 Hz background hardware processing task on Core 1
-  xTaskCreatePinnedToCore(hardwareTimerTask, "hwTask", 4096, NULL, 1, NULL, 1);
+  xTaskCreatePinnedToCore(task_buttons_leds, "hwTask", 4096, NULL, 1, NULL, 1);
 }
 
 unsigned long lastPlaybackTime = 0;
@@ -473,6 +426,103 @@ void enterLightSleepIfNeeded() {
 }
 
 void printWelcomeMessage();
+
+
+void loop() {
+  // MAIN LOOP
+  checkSerialConnectionState();
+  handleSerialCommands();
+  if (otaModeActive) {
+    handleOTAServer();
+    checkOtaTimeout();
+    return;
+  }
+
+  if (out) {
+    // An audio stream is ongoing, set the target volume and apply it to the audio output
+      out->SetVolumeGain( getTargetVolume_log() );
+  }
+  if (wavGen && wavGen->isRunning()) {
+    if (millis() - playStartTime > 5000) {
+      Serial.println("[Playback] Test tone finished (5 second limit reached).");
+      wavGen->stop();
+      muteAmplifier();
+      setWioLedMode(LED_MODE_OFF);
+    } else if (!wavGen->loop()) {
+      Serial.println("[Playback] Test tone finished.");
+      wavGen->stop();
+      muteAmplifier();
+      setWioLedMode(LED_MODE_OFF);
+    }
+    yield(); // Yield to prevent USB CDC serial task starvation
+  }
+
+  // Poll non-blocking audio playback state machine transitions
+  handleAudioState();
+
+  // Update SystemState based on audio activity
+  if (TimeSyncLoRa::radioMode > 0) {
+    bool isAudioActive = (mp3 && mp3->isRunning()) || (wavGen && wavGen->isRunning());
+    if (isAudioActive) {
+      if (TimeSyncLoRa::systemState != TimeSyncLoRa::SystemState::PLAY) {
+        TimeSyncLoRa::setSystemState(TimeSyncLoRa::SystemState::PLAY);
+      }
+    } else {
+      if (TimeSyncLoRa::systemState == TimeSyncLoRa::SystemState::PLAY) {
+        TimeSyncLoRa::setSystemState(TimeSyncLoRa::SystemState::STANDBY);
+      }
+    }
+  }
+
+  if (TimeSyncLoRa::radioMode != 0) {
+    TimeSyncLoRa::update();
+  }
+
+  if (TimeSyncLoRa::radioMode != 0) {
+    char triggerFile[32] = {0};
+    uint32_t triggerTime = 0;
+    bool hasTrigger = false;
+    
+    hasTrigger = TimeSyncLoRa::checkPlayTrigger(triggerFile, triggerTime);
+
+    if (hasTrigger) {
+      strncpy(scheduledPlayFile, triggerFile, sizeof(scheduledPlayFile) - 1);
+      scheduledPlayTime = triggerTime;
+      playScheduled = true;
+      Serial.printf("[Sync] Scheduled playback of %s at local time: %u (now: %u, delta: %d ms)\n", 
+                    scheduledPlayFile, scheduledPlayTime, millis(), (int32_t)(scheduledPlayTime - millis()));
+    }
+
+    if (playScheduled && (millis() >= scheduledPlayTime)) {
+      playScheduled = false;
+      
+      stopAudioStreams();
+      // DO NOT UNMUTE AMPLIFIER HERE! 
+      // It's dealt with intelligently in playSound()!
+      setWioLedMode(LED_MODE_ON); // Turn green LED ON
+      
+      Serial.printf("[Sync] Triggering play of: %s\n", scheduledPlayFile);
+      playSound(scheduledPlayFile);
+      playStartTime = millis();
+    }
+  }
+
+  printStatusSerial();
+
+  // Update XIAO_LED based on audio playback state
+  bool isAudioActive = (mp3 && mp3->isRunning()) || (wavGen && wavGen->isRunning());
+  if (isAudioActive) {
+    setXiaoLedMode(LED_MODE_BLINK_FAST);
+  } else {
+    setXiaoLedMode(LED_MODE_OFF);
+  }
+
+  if (TimeSyncLoRa::radioMode != 0) {
+    enterLightSleepIfNeeded();
+  }
+}
+
+// ------------------ Misc serial and printout functions ------------------  //
 
 void handleSerialCommands() {
   if (Serial.available()) {
@@ -543,26 +593,6 @@ void handleSerialCommands() {
   }
 }
 
-
-void printWelcomeMessage() {
-  Serial.println("\n=========================================");
-  Serial.printf("forestChirp Node %c - Diagnostic Dashboard\n", 'A' + NODE_ID);
-  Serial.println("=========================================");
-  Serial.printf("DSP Mode:             %d\n", currentDspMode);
-  Serial.printf("Volume (Log / Pct):   %.2f (%d%%)\n", getTargetVolume_log(), getTargetVolume_pct());
-  Serial.printf("Amplifier Muted:      %s\n", ampIsMuted ? "Yes" : "No");
-  Serial.printf("Battery Voltage:      %.2f V\n", getVbat());
-  Serial.printf("CPU Temperature:      %.1f C\n", readCPUTemperature());
-  Serial.printf("Pots Connected:       Pot1: %s, Pot2: %s\n", pot1Connected ? "YES" : "NO", pot2Connected ? "YES" : "NO");
-  Serial.printf("Temp Sensor Status:   %s\n", tempSensorOk ? "ENABLED" : "FAILED");
-  Serial.printf("Filesystem Mount:     %s\n", fileSystemOk ? "MOUNTED" : "FAILED");
-  Serial.printf("LoRa TimeSync Init:   %s\n", loraInitOk ? "SUCCESS" : "FAILED");
-  Serial.printf("LoRa Radio Mode:      %d (%s)\n", TimeSyncLoRa::radioMode, TimeSyncLoRa::radioMode == 0 ? "OFF" : "ON");
-  Serial.printf("System State:         %s\n", TimeSyncLoRa::systemStateToString(TimeSyncLoRa::systemState));
-  Serial.printf("Sync Age:             %.2f s\n", (float)TimeSyncLoRa::getTimeSinceLastSyncMs() / 1000.0f);
-  Serial.printf("Total Sound Files:    %d\n", (int)mp3Files.size());
-  Serial.println("=========================================\n");
-}
 
 void checkSerialConnectionState() {
   static bool lastSerialConnected = false;
@@ -658,96 +688,81 @@ void printStatusSerial() {
   }
 }
 
-void loop() {
-  // MAIN LOOP
-  checkSerialConnectionState();
-  handleSerialCommands();
-  if (otaModeActive) {
-    handleOTAServer();
-    checkOtaTimeout();
-    return;
+void printPinStatus() {
+  Serial.println("Pin States right before sleep (1=HIGH, 0=LOW):");
+  Serial.print("  D0 (GPIO 1 ):   "); Serial.println(digitalRead(D0));
+  Serial.print("  D1 (GPIO 2 ):   "); Serial.println(digitalRead(D1));
+  Serial.print("  D2 (GPIO 3 ):   "); Serial.println(digitalRead(D2));
+  Serial.print("  D3 (GPIO 4 ):   "); Serial.println(digitalRead(D3));
+  Serial.print("  D4 (GPIO 5 ):   "); Serial.println(digitalRead(D4));
+  Serial.print("  D5 (GPIO 6 ):   "); Serial.println(digitalRead(D5));
+  Serial.print("  D6 (GPIO 43 ):  "); Serial.println(digitalRead(D6));
+  Serial.print("  D7 (GPIO 44 ):  "); Serial.println(digitalRead(D7));
+  Serial.print("  D8 (GPIO 7 ):   "); Serial.println(digitalRead(D8));
+  Serial.print("  D9 (GPIO 8 ):   "); Serial.println(digitalRead(D9));
+  Serial.print("  D10 (GPIO 9 ):  "); Serial.println(digitalRead(D10));
+}
+
+
+void printWelcomeMessage() {
+  Serial.println("\n=========================================");
+  Serial.printf("forestChirp Node %c - Diagnostic Dashboard\n", 'A' + NODE_ID);
+  Serial.println("=========================================");
+  Serial.printf("DSP Mode:             %d\n", currentDspMode);
+  Serial.printf("Volume (Log / Pct):   %.2f (%d%%)\n", getTargetVolume_log(), getTargetVolume_pct());
+  Serial.printf("Amplifier Muted:      %s\n", ampIsMuted ? "Yes" : "No");
+  Serial.printf("Battery Voltage:      %.2f V\n", getVbat());
+  Serial.printf("CPU Temperature:      %.1f C\n", readCPUTemperature());
+  Serial.printf("Pots Connected:       Pot1: %s, Pot2: %s\n", pot1Connected ? "YES" : "NO", pot2Connected ? "YES" : "NO");
+  Serial.printf("Temp Sensor Status:   %s\n", tempSensorOk ? "ENABLED" : "FAILED");
+  Serial.printf("Filesystem Mount:     %s\n", fileSystemOk ? "MOUNTED" : "FAILED");
+  Serial.printf("LoRa TimeSync Init:   %s\n", loraInitOk ? "SUCCESS" : "FAILED");
+  Serial.printf("LoRa Radio Mode:      %d (%s)\n", TimeSyncLoRa::radioMode, TimeSyncLoRa::radioMode == 0 ? "OFF" : "ON");
+  Serial.printf("System State:         %s\n", TimeSyncLoRa::systemStateToString(TimeSyncLoRa::systemState));
+  Serial.printf("Sync Age:             %.2f s\n", (float)TimeSyncLoRa::getTimeSinceLastSyncMs() / 1000.0f);
+  Serial.printf("Total Sound Files:    %d\n", (int)mp3Files.size());
+  Serial.println("=========================================\n");
+}
+
+
+void printResetStatus() {
+  Serial.println("\n--- [DIAGNOSTIC BOOT REPORT] ---");
+  Serial.print("Wakeup Cause: ");
+  switch (bootWakeupCause) {
+    case ESP_SLEEP_WAKEUP_UNDEFINED: Serial.println("UNDEFINED (Power-on Reset / Crash)"); break;
+    case ESP_SLEEP_WAKEUP_ALL: Serial.println("ALL"); break;
+    case ESP_SLEEP_WAKEUP_EXT0: Serial.println("EXT0"); break;
+    case ESP_SLEEP_WAKEUP_EXT1: Serial.println("EXT1 (Button Wakeup)"); break;
+    case ESP_SLEEP_WAKEUP_TIMER: Serial.println("TIMER (60s Sleep)"); break;
+    case ESP_SLEEP_WAKEUP_TOUCHPAD: Serial.println("TOUCHPAD"); break;
+    case ESP_SLEEP_WAKEUP_ULP: Serial.println("ULP"); break;
+    case ESP_SLEEP_WAKEUP_GPIO: Serial.println("GPIO"); break;
+    case ESP_SLEEP_WAKEUP_UART: Serial.println("UART"); break;
+    default: Serial.println(bootWakeupCause); break;
   }
-
-  if (out) {
-    // An audio stream is ongoing, set the target volume and apply it to the audio output
-      out->SetVolumeGain( getTargetVolume_log() );
+  
+  Serial.print("Reset Reason: ");
+  switch (bootResetReason) {
+    case ESP_RST_POWERON:   Serial.println("POWERON (Normal Power-on)"); break;
+    case ESP_RST_EXT:       Serial.println("EXT (External Pin Reset / Reset Button)"); break;
+    case ESP_RST_SW:        Serial.println("SW (Software Reset / esp_restart)"); break;
+    case ESP_RST_PANIC:     Serial.println("PANIC (Software Crash)"); break;
+    case ESP_RST_INT_WDT:   Serial.println("INT_WDT (Interrupt Watchdog)"); break;
+    case ESP_RST_TASK_WDT:  Serial.println("TASK_WDT (Task Watchdog)"); break;
+    case ESP_RST_WDT:       Serial.println("WDT (Other Watchdog)"); break;
+    case ESP_RST_DEEPSLEEP: Serial.println("DEEPSLEEP"); break;
+    case ESP_RST_BROWNOUT:  Serial.println("BROWNOUT (Voltage Sag / Brownout Detector)"); break;
+    case ESP_RST_SDIO:      Serial.println("SDIO"); break;
+    default:                Serial.println(bootResetReason); break;
   }
-  if (wavGen && wavGen->isRunning()) {
-    if (millis() - playStartTime > 5000) {
-      Serial.println("[Playback] Test tone finished (5 second limit reached).");
-      wavGen->stop();
-      muteAmplifier();
-      setWioLedMode(LED_MODE_OFF);
-    } else if (!wavGen->loop()) {
-      Serial.println("[Playback] Test tone finished.");
-      wavGen->stop();
-      muteAmplifier();
-      setWioLedMode(LED_MODE_OFF);
-    }
-    yield(); // Yield to prevent USB CDC serial task starvation
-  }
-
-  // Poll non-blocking audio playback state machine transitions
-  handleAudioState();
-
-  // Update SystemState based on audio activity
-  if (TimeSyncLoRa::radioMode > 0) {
-    bool isAudioActive = (mp3 && mp3->isRunning()) || (wavGen && wavGen->isRunning());
-    if (isAudioActive) {
-      if (TimeSyncLoRa::systemState != TimeSyncLoRa::SystemState::PLAY) {
-        TimeSyncLoRa::setSystemState(TimeSyncLoRa::SystemState::PLAY);
-      }
-    } else {
-      if (TimeSyncLoRa::systemState == TimeSyncLoRa::SystemState::PLAY) {
-        TimeSyncLoRa::setSystemState(TimeSyncLoRa::SystemState::STANDBY);
-      }
-    }
-  }
-
-  if (TimeSyncLoRa::radioMode != 0) {
-    TimeSyncLoRa::update();
-  }
-
-  if (TimeSyncLoRa::radioMode != 0) {
-    char triggerFile[32] = {0};
-    uint32_t triggerTime = 0;
-    bool hasTrigger = false;
-    
-    hasTrigger = TimeSyncLoRa::checkPlayTrigger(triggerFile, triggerTime);
-
-    if (hasTrigger) {
-      strncpy(scheduledPlayFile, triggerFile, sizeof(scheduledPlayFile) - 1);
-      scheduledPlayTime = triggerTime;
-      playScheduled = true;
-      Serial.printf("[Sync] Scheduled playback of %s at local time: %u (now: %u, delta: %d ms)\n", 
-                    scheduledPlayFile, scheduledPlayTime, millis(), (int32_t)(scheduledPlayTime - millis()));
-    }
-
-    if (playScheduled && (millis() >= scheduledPlayTime)) {
-      playScheduled = false;
-      
-      stopAudioStreams();
-      // DO NOT UNMUTE AMPLIFIER HERE! 
-      // It's dealt with intelligently in playSound()!
-      setWioLedMode(LED_MODE_ON); // Turn green LED ON
-      
-      Serial.printf("[Sync] Triggering play of: %s\n", scheduledPlayFile);
-      playSound(scheduledPlayFile);
-      playStartTime = millis();
-    }
-  }
-
-  printStatusSerial();
-
-  // Update XIAO_LED based on audio playback state
-  bool isAudioActive = (mp3 && mp3->isRunning()) || (wavGen && wavGen->isRunning());
-  if (isAudioActive) {
-    setXiaoLedMode(LED_MODE_BLINK_FAST);
+  
+  if (bootTriggeredByButton) {
+    Serial.println("[Button] Boot/Wakeup triggered by Button.");
   } else {
-    setXiaoLedMode(LED_MODE_OFF);
+    Serial.println("[System] Timer wakeup. Triggering playback...");
   }
+  
+  printPinStatus();
 
-  if (TimeSyncLoRa::radioMode != 0) {
-    enterLightSleepIfNeeded();
-  }
+  Serial.flush(); // Block execution until Serial transmit buffer is emptied 
 }
