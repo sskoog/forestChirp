@@ -8,7 +8,7 @@ This document describes the digital signal processing (DSP) pipeline implemented
 To protect the class-D amplifier (TPA3118) and speaker coils from low-frequency saturation, and to remove DC offsets that cause clicks and pops, a digital **1st-order High-Pass Filter (HPF)** is applied to the audio samples before spatial rendering.
 
 ### Implementation Details:
-* **Cutoff Frequency ($f_c$):** Configured to **200 Hz** (`HIGH_PASS_FREQ`).
+* **Cutoff Frequency ($f_c$):** Configured to **150 Hz** (`HIGH_PASS_FREQ`).
 * **Design Type:** Bilinear transform first-order high-pass.
 * **Math and Coefficients:**
   The digital coefficient $\alpha$ is calculated in `CalculateFilterCoefficients()` using:

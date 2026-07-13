@@ -3,6 +3,11 @@
 
 #include <Arduino.h>
 
+// Button Debounce & Timing Configs
+#define BUTTON_DEBOUNCE_MS     100   // Debounce filter time in ms
+#define BUTTON_CLICK_TIMEOUT   400   // Multiple clicks collection window in ms
+#define BUTTON_LONG_PRESS_MS   3000  // Duration required for a long-press in ms
+
 enum LedMode {
     LED_MODE_OFF,
     LED_MODE_ON,

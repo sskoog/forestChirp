@@ -2,6 +2,13 @@
 #define CONFIG_H
 #include <Arduino.h>
 
+
+// ---------------- Global function prototypes ---------------- //
+void muteAmplifier();
+void unmuteAmplifier();
+
+
+// ---------------- Node ID ---------------- //
 // Mapping node names to physical location (for documentation)
 // Nodes are named "NODE_A", "NODE_B", "NODE_C", "NODE_D", "NODE_E"
 // Mapping of function, and what COM-port on SS-S9 to expect them:
@@ -22,33 +29,12 @@
 #define NODE_ID         NODE_A
 #endif
 
-// Set to 1 to disable deep sleep and enable active serial debugging
-#define DEBUG_NO_SLEEP 1 
-
-
-
-// LoRa RF Settings (Sweden Deployment / Coexistence Config)
-#define LORA_FREQUENCY        868.0   // Center carrier frequency in MHz (EU868 band)
-#define LORA_BANDWIDTH        125.0   // Channel bandwidth in kHz (125, 250, 500)
-#define LORA_SF               7       // Spreading Factor (5 to 12)
-#define LORA_CR               5       // Coding Rate (5 = CR 4/5, 6 = CR 4/6, 7 = CR 4/7, 8 = CR 4/8)
-#define LORA_SYNC_WORD        0x42    // Custom private sync word (0x42) to isolate from LoRaWAN/Meshtastic
-#define LORA_POWER            10      // Output TX power in dBm (-9 to 22)
-#define LORA_SLEEP_MS         80      // Sleep time (ms) in duty cycle
-#define LORA_RX_MS            20      // Receive/listen time (ms) in duty cycle
-#define LORA_TX_TIMEOUT_MS    300     // Timeout guard in ms to detect missed DIO1 transitions
-#define LORA_TX_BLOCK_MAX_MS  250     // Maximum blocking wait time for critical broadcasts (must be > ToA of ~129ms)
-
-// LoRa State Machine & Preamble Tuning
-#define LORA_STANDBY_TIMEOUT_MS       60000  // Slaves return to IDLE after 60 seconds of inactivity
-#define LORA_IDLE_SLEEP_MS            500    // Duty cycle sleep in IDLE state (ms)
-#define LORA_IDLE_RX_MS               20     // Duty cycle RX listen in IDLE state (ms)
-#define LORA_PREAMBLE_STANDBY_SYMBOLS 32      // 32 symbols preamble for TCXO startup margin and reliability
-#define LORA_PREAMBLE_WARMUP_SYMBOLS  508    // Long preamble to wake nodes from IDLE (covers 500ms sleep)
-
-
 // Node Role for Synchronization (derived automatically from NODE_ID)
 #define TIME_SYNC_MASTER (NODE_ID == NODE_A)
+
+// ---------------- Sleep and power save settings ---------------- //
+// Set to 1 to disable deep sleep and enable active serial debugging
+#define DEBUG_NO_SLEEP 1 
 
 // Battery SOC Thresholds for 3S Li-ion Pack (open-circuit voltage)
 #define BATTERY_MAX_VOLTAGE 12.75f      // == 100% SOC (4.25V per cell)
@@ -56,12 +42,59 @@
 #define BATTERY_LOW_SOC_VOLTAGE  11.10f // < 25% SOC (3.70V per cell)
 #define BATTERY_MIN_VOLTAGE 10.50f      // == 0% SOC (3.50V per cell)
 
+
+// ---------------- LORA radio & com settings ---------------- //
+// LoRa RF Settings (Sweden Deployment / Coexistence Config)
+#define LORA_FREQUENCY        868.0   // Center carrier frequency in MHz (EU868 band)
+#define LORA_BANDWIDTH        125.0   // Channel bandwidth in kHz (125, 250, 500)
+#define LORA_SF               7       // Spreading Factor (5 to 12)
+#define LORA_CR               5       // Coding Rate (5 = CR 4/5, 6 = CR 4/6, 7 = CR 4/7, 8 = CR 4/8)
+#define LORA_SYNC_WORD        0x42    // Custom private sync word (0x42) to isolate from LoRaWAN/Meshtastic
+#define LORA_POWER            10      // Output TX power in dBm (-9 to 22)
+// Lora power-save and timings
+#define LORA_SLEEP_MS         80      // Sleep time (ms) in duty cycle
+#define LORA_RX_MS            20      // Receive/listen time (ms) in duty cycle
+#define LORA_TX_TIMEOUT_MS    300     // Timeout guard in ms to detect missed DIO1 transitions
+#define LORA_TX_BLOCK_MAX_MS  250     // Maximum blocking wait time for critical broadcasts (must be > ToA of ~129ms)
+
+// LoRa State Machine & Preamble Tuning
+// LoRa states:
+//   PLAYING: Active audio playback. Might be blocking LoRa RX/TX 
+//   STANDBY: Low-latency for synchronous audio playback. 
+//   IDLE:    Low-power (need to wake up from sleep before playback)
+#define LORA_STANDBY_TIMEOUT_MS       60000  // Slaves return to IDLE after 60 seconds of inactivity
+#define LORA_STANDBY_PREAMBLE_SYMS 32     // Preamble length/symbols for when (receiver) node is in standby (low-latency)
+#define LORA_IDLE_SLEEP_MS            500    // Radio duty cycle sleep in IDLE state (ms)
+#define LORA_IDLE_RX_MS               20     // Raidio duty cycle RX listen in IDLE state (ms)
+#define LORA_IDLE_PREAMBLE_SYMS  508    // Long preamble to wake nodes from IDLE (covers 500ms sleep)
+
+
+// ---------------- Audio & playback settings ---------------- //
+// I2S audio and DAC configuration
+#define HIGH_PASS_FREQ  150.0f  // Configurable digital high-pass filter cutoff in Hz
+#define I2S_BIT_DEPTH   16      // Default I2S bit depth (16, 24, or 32 bits)
+#define PLAY_INTERVAL   15000   // (ms) Sleep interval between playbacks (15 seconds in ms)
+#define AUDIO_POST_GRACETIME_MS  30      // (ms) Trailing silence period before muting & stopping playback
+
+// Logarithmic Volume Bounds
+#define VOLUME_LOG_MIN         0.01f  // Minimum audible volume gain limit
+#define VOLUME_LOG_MAX         1.0f   // Maximum output volume gain limit
+#define VOLUME_DEFAULT         0.01f   // Default output volume gain (low for testing)
+
 // Onboard file to play during synchronized triggers (placed in LittleFS /data)
 #define SYNC_PLAY_FILE "/forest_sound.mp3"
 
 // Synchronized playback scheduling delay from Master button trigger (in ms)
-#define LORA_PLAYBACK_DELAY_MS 300  // Safe margin covering Time-on-Air (~130ms) + buffer setup time
+// --> This needs to be higher than the worst-case LORA sync time, covering Time-on-Air (~130ms) and node wake-up from sleep
+//#define LORA_PLAYBACK_DELAY_MS 300  // Not used after code revision 2026-07-12
 
+
+// ---------------- XIAO communication ---------------- //
+#define SERIAL_BAUD_RATE   115200
+#define OTA_TIMEOUT         900000  // (ms) OTA mode inactive timeout (15 minutes in ms)
+
+
+// ---------------- XIAO-S3 (ESP32) pin layout ---------------- //
 // ESP32-S3 Pin Definitions (Seeed Studio XIAO ESP32-S3 Pinout)
 // Note: Pins D8 (SCK/GPIO 7), D9 (MISO/GPIO 8), and D10 (MOSI/GPIO 9) are fully reserved for LoRa SPI.
 #define I2S_BCLK      D5  // GPIO 6 (Silkscreen D5)
@@ -90,33 +123,7 @@
 #define LORA_MISO     D9   // GPIO 8 (Pin 5 of J2)
 #define LORA_MOSI     D10  // GPIO 9 (Pin 4 of J2)
 
-// I2S audio and DAC configuration
-#define HIGH_PASS_FREQ  200.0f  // Configurable digital high-pass filter cutoff in Hz (set to 150 Hz)
-#define I2S_BIT_DEPTH   16      // Default I2S bit depth (16, 24, or 32 bits)
-#define PLAY_INTERVAL   15000   // (ms) Sleep interval between playbacks (15 seconds in ms)
-#define OTA_TIMEOUT     900000  // (ms) OTA mode inactive timeout (15 minutes in ms)
-extern volatile int audioPostGraceTimeMs;
-#define AUDIO_POST_GRACETIME_MS  audioPostGraceTimeMs   // (ms) Trailing silence period before muting & stopping playback
 
-// Logarithmic Volume Bounds
-#define VOLUME_LOG_MIN         0.01f  // Minimum audible volume gain limit
-#define VOLUME_LOG_MAX         1.0f   // Maximum output volume gain limit
-#define VOLUME_DEFAULT         0.01f   // Default output volume gain (low for testing)
 
-// Button Debounce & Timing Configs
-#define BUTTON_DEBOUNCE_MS     100   // Debounce filter time in ms
-#define BUTTON_CLICK_TIMEOUT   400   // Multiple clicks collection window in ms
-#define BUTTON_LONG_PRESS_MS   3000  // Duration required for a long-press in ms
-
-// Battery Divider Constants (Dual-Use Telemetry)
-// PCBA has a 100k pull-up (R23) and 1k series resistor (R26) in series.
-// We permanently connect a 22k pull-down to Ground from the Mute header.
-#define BATTERY_R_UP    101000.0f   // 100k (R23) + 1k (R26) = 101k Ohm
-#define BATTERY_R_DOWN  22000.0f    // 22k Ohm external pull-down
-#define BATTERY_DIVIDER_RATIO ((BATTERY_R_UP + BATTERY_R_DOWN) / BATTERY_R_DOWN) // (101 + 22) / 22 = 5.5909 ratio
-
-// Global Function Prototypes
-void muteAmplifier();
-void unmuteAmplifier();
 
 #endif // CONFIG_H

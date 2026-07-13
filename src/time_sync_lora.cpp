@@ -218,13 +218,13 @@ namespace TimeSyncLoRa {
         prepareSpiMiso();
 
         if (state == SystemState::IDLE) {
-            radioModule.setPreambleLength(LORA_PREAMBLE_WARMUP_SYMBOLS);
+            radioModule.setPreambleLength(LORA_IDLE_PREAMBLE_SYMS);
             radioModule.startReceiveDutyCycle(LORA_IDLE_RX_MS * 1000, LORA_IDLE_SLEEP_MS * 1000);
             radioMode = 3;
         } 
         else if (state == SystemState::STANDBY) {
             radioModule.standby();
-            radioModule.setPreambleLength(LORA_PREAMBLE_STANDBY_SYMBOLS);
+            radioModule.setPreambleLength(LORA_STANDBY_PREAMBLE_SYMS);
             radioModule.startReceive();
             radioMode = 3;
             lastStandbyActivityTime = millis();
@@ -310,7 +310,7 @@ namespace TimeSyncLoRa {
         }
 
         // Configure short standby preamble
-        state = radioModule.setPreambleLength(LORA_PREAMBLE_STANDBY_SYMBOLS);
+        state = radioModule.setPreambleLength(LORA_STANDBY_PREAMBLE_SYMS);
         if (state != RADIOLIB_ERR_NONE) {
             Serial.printf("[LoRa] setPreambleLength failed, code: %d\n", state);
             radioMode = -1;
@@ -335,7 +335,7 @@ namespace TimeSyncLoRa {
 
         radioMode = 3; // RX
         Serial.printf("[LoRa] Initialized successfully. Role: %s | Freq: %.1f MHz | BW: %.1f kHz | SF: %d | CR: %d | Sync: 0x%02X | Power: %d dBm | Preamble: %d syms\n",
-                      isMaster ? "MASTER" : "SLAVE", LORA_FREQUENCY, LORA_BANDWIDTH, LORA_SF, LORA_CR, LORA_SYNC_WORD, LORA_POWER, LORA_PREAMBLE_STANDBY_SYMBOLS);
+                      isMaster ? "MASTER" : "SLAVE", LORA_FREQUENCY, LORA_BANDWIDTH, LORA_SF, LORA_CR, LORA_SYNC_WORD, LORA_POWER, LORA_STANDBY_PREAMBLE_SYMS);
         loraInitialized = true;
         return true;
     }
@@ -573,7 +573,7 @@ namespace TimeSyncLoRa {
             SpiLock lock;
             prepareSpiMiso();
             
-            radioModule.setPreambleLength(LORA_PREAMBLE_WARMUP_SYMBOLS);
+            radioModule.setPreambleLength(LORA_IDLE_PREAMBLE_SYMS);
             
             SyncPacket warmUp;
             warmUp.type = PacketType::WARM_UP;
@@ -587,7 +587,7 @@ namespace TimeSyncLoRa {
                 Serial.printf("[LoRa] Warm-Up transmission failed, code: %d\n", state);
             }
             
-            radioModule.setPreambleLength(LORA_PREAMBLE_STANDBY_SYMBOLS);
+            radioModule.setPreambleLength(LORA_STANDBY_PREAMBLE_SYMS);
             radioModule.startReceive();
             radioMode = 3;
             

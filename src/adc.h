@@ -3,6 +3,14 @@
 
 #include <Arduino.h>
 
+// Battery Divider Constants (Dual-Use Telemetry)
+// PCBA has a 100k pull-up (R23) and 1k series resistor (R26) in series.
+// We permanently connect a 22k pull-down to Ground from the Mute header.
+#define BATTERY_R_UP    101000.0f   // 100k (R23) + 1k (R26) = 101k Ohm
+#define BATTERY_R_DOWN  22000.0f    // 22k Ohm external pull-down
+#define BATTERY_DIVIDER_RATIO ((BATTERY_R_UP + BATTERY_R_DOWN) / BATTERY_R_DOWN) // (101 + 22) / 22 = 5.5909 ratio
+
+
 // Exposed functions
 int getPot1_raw();
 int getPot2_raw();
@@ -25,6 +33,7 @@ void detect_potentiometers();
 
 // Update ADC readings (called by hardware task)
 void updateAdcReadings();
+
 
 // Struct/buffer definitions so that main.cpp can access and pre-fill them
 struct AdcRingBuffer {
