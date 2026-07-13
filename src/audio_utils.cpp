@@ -191,40 +191,37 @@ void stopAudioStreams() {
 }
 
 void playTestTone() {
-    stopAudioStreams();
-    
-    if (!sineSource) {
-        sineSource = new EndlessSineSource();
-    }
-    if (!wavGen) {
-        wavGen = new AudioGeneratorWAV();
-    }
-    
-    unmuteAmplifier();
-    setWioLedMode(LED_MODE_ON);
-    
-    Serial.println("[Playback] Starting continuous sine wave generator...");
-    playStartTime = millis();
-    out->SetVolumeGain(1.0f); // Force unity gain
-    wavGen->begin(sineSource, (AudioOutput*)out);
-    delay(50);
+  stopAudioStreams();
+  
+  if (!sineSource) {
+      sineSource = new EndlessSineSource();
+  }
+  if (!wavGen) {
+      wavGen = new AudioGeneratorWAV();
+  }
+  
+  unmuteAmplifier();
+  setWioLedMode(LED_MODE_ON);
+  
+  Serial.println("[Playback] Starting continuous sine wave generator...");
+  playStartTime = millis();
+  out->SetVolumeGain(1.0f); // Force unity gain
+  wavGen->begin(sineSource, (AudioOutput*)out);
+  delay(50);
 }
 
 void updateTestTone() {
-    if (wavGen && wavGen->isRunning()) {
-        if (millis() - playStartTime > 5000) {
-            Serial.println("[Playback] Test tone finished (5 second limit reached).");
-            wavGen->stop();
-            muteAmplifier();
-            setWioLedMode(LED_MODE_OFF);
-        } else if (!wavGen->loop()) {
-            Serial.println("[Playback] Test tone finished.");
-            wavGen->stop();
-            muteAmplifier();
-            setWioLedMode(LED_MODE_OFF);
-        }
-        yield(); // Yield to prevent USB CDC serial task starvation
-    }
+  if (millis() - playStartTime > 5000) {
+      Serial.println("[Playback] Test tone finished (5 second limit reached).");
+      wavGen->stop();
+      muteAmplifier();
+      setWioLedMode(LED_MODE_OFF);
+  } else if (!wavGen->loop()) {
+      Serial.println("[Playback] Test tone finished.");
+      wavGen->stop();
+      muteAmplifier();
+      setWioLedMode(LED_MODE_OFF);
+  }
 }
 
 
@@ -308,12 +305,12 @@ void playSound(const String& targetFile, uint8_t volume) {
 
 
 void playRandomSound() {
-  if (mp3Files.empty()) {
-    Serial.println("[Playback] No MP3 files in memory!");
-    return;
+  String target = getRandomNonSystemFile();
+  if (target != "") {
+    playSound(target);
+  } else {
+    Serial.println("[Playback] No non-system MP3 files in library!");
   }
-  int idx = random(0, mp3Files.size());
-  playSound(mp3Files[idx]);
 }
 
 void cleanupAudioSources() {

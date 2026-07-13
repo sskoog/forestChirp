@@ -153,12 +153,12 @@ extern uint32_t playStartTime;
 void onButtonSingleClick() {
   if (TimeSyncLoRa::radioMode > 0) {
     if (NODE_ID == NODE_A) {
-      if (!mp3Files.empty()) {
-        int idx = random(0, mp3Files.size());
-        String target = "/" + mp3Files[idx];
+      String target = getRandomNonSystemFile();
+      if (target != "") {
+        target = "/" + target;
         TimeSyncLoRa::broadcastPlayTrigger(target.c_str(), targetPlaybackDelayMs, targetNodeConfigs);
       } else {
-        Serial.println("[Button] Master single-press: No MP3 files in LittleFS to broadcast!");
+        Serial.println("[Button] Master single-press: No non-system MP3 files to broadcast!");
       }
     } else {
       Serial.println("[Button] Slave single-press: Playing random bird sound...");

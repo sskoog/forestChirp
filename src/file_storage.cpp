@@ -99,26 +99,16 @@ void scanSoundFiles() {
                         name = name.substring(1);
                     }
                     
-                    // Exclude system sounds from random selection catalog
-                    if (name == "initialized.mp3" ||
-                        name == "battery_high.mp3" ||
-                        name == "battery_medium.mp3" ||
-                        name == "battery_low.mp3" ||
-                        name == "lora_sync_ok.mp3" ||
-                        name == "radio_failed.mp3") {
-                        // Skip system files
-                    } else {
-                        // Prevent duplicate entries (PSRAM files override/shadow Flash ones)
-                        bool duplicate = false;
-                        for (const auto& existing : mp3Files) {
-                            if (existing.equals(name)) {
-                                duplicate = true;
-                                break;
-                            }
+                    // Prevent duplicate entries (PSRAM files override/shadow Flash ones)
+                    bool duplicate = false;
+                    for (const auto& existing : mp3Files) {
+                        if (existing.equals(name)) {
+                            duplicate = true;
+                            break;
                         }
-                        if (!duplicate) {
-                            mp3Files.push_back(name);
-                        }
+                    }
+                    if (!duplicate) {
+                        mp3Files.push_back(name);
                     }
                 }
             }
@@ -127,35 +117,110 @@ void scanSoundFiles() {
     }
 }
 
+String getFileCategory(const String& filename) {
+    String name = filename;
+    if (name.startsWith("/")) {
+        name = name.substring(1);
+    }
+    int slashIdx = name.indexOf('/');
+    if (slashIdx != -1) {
+        return name.substring(0, slashIdx);
+    }
+    // Root files: check if they are system files
+    if (name == "initialized.mp3" ||
+        name == "battery_high.mp3" ||
+        name == "battery_medium.mp3" ||
+        name == "battery_low.mp3" ||
+        name == "lora_sync_ok.mp3" ||
+        name == "radio_failed.mp3") {
+        return "system";
+    }
+    return "general";
+}
+
+String getRandomNonSystemFile() {
+    std::vector<String> candidates;
+    for (const auto& file : mp3Files) {
+        if (getFileCategory(file) != "system") {
+            candidates.push_back(file);
+        }
+    }
+    if (candidates.empty()) {
+        return "";
+    }
+    int idx = random(0, candidates.size());
+    return candidates[idx];
+}
+
 void printStorageCatalog() {
     Serial.println("\n=========================================");
-    Serial.println("           STORAGE CATALOG STATUS        ");
+    Serial.println("           AUDIO STORAGE CATALOG         ");
     Serial.println("=========================================");
-    
-    if (arena_base != nullptr) {
-        PsramHeader* header = (PsramHeader*)arena_base;
-        PsramFileEntry* fileTable = (PsramFileEntry*)(arena_base + sizeof(PsramHeader));
-        Serial.printf("[PSRAM Volume] Size: %u KB used / %u KB free | Files: %d / %d\n",
-                      header->usedBytes / 1024, (PSRAM_ARENA_SIZE - header->usedBytes) / 1024,
-                      header->count, MAX_PSRAM_FILES);
-        for (uint32_t i = 0; i < header->count; i++) {
-            Serial.printf("  - %s (%d bytes, checksum: 0x%08X)\n",
-                          fileTable[i].filename, fileTable[i].size, fileTable[i].checksum);
+
+    // Group files by category
+    std::vector<String> categories;
+    for (const auto& file : mp3Files) {
+        String cat = getFileCategory(file);
+        bool exists = false;
+        for (const auto& c : categories) {
+            if (c.equals(cat)) {
+                exists = true;
+                break;
+            }
         }
-    } else {
-        Serial.println("[PSRAM Volume] Offline/Not Initialized");
+        if (!exists) {
+            categories.push_back(cat);
+        }
     }
 
-    Serial.println("\n[Flash (LittleFS) Volume]");
-    File root = LittleFS.open("/");
-    if (root) {
-        File file = root.openNextFile();
-        while (file) {
-            if (!file.isDirectory()) {
-                Serial.printf("  - /%s (%d bytes)\n", file.name(), (int)file.size());
+    // Print files by category
+    for (const auto& cat : categories) {
+        Serial.printf("\n--- Folder/Theme: [%s] ---\n", cat.c_str());
+        for (const auto& file : mp3Files) {
+            if (getFileCategory(file).equals(cat)) {
+                String sourceStr = "Flash";
+                String standardized = file.startsWith("/") ? file : "/" + file;
+                if (arena_base != nullptr) {
+                    PsramHeader* header = (PsramHeader*)arena_base;
+                    PsramFileEntry* fileTable = (PsramFileEntry*)(arena_base + sizeof(PsramHeader));
+                    for (uint32_t i = 0; i < header->count; i++) {
+                        if (standardized.equals(fileTable[i].filename)) {
+                            sourceStr = "PSRAM";
+                            break;
+                        }
+                    }
+                }
+                
+                size_t fileSize = 0;
+                if (sourceStr == "PSRAM") {
+                    PsramHeader* header = (PsramHeader*)arena_base;
+                    PsramFileEntry* fileTable = (PsramFileEntry*)(arena_base + sizeof(PsramHeader));
+                    for (uint32_t i = 0; i < header->count; i++) {
+                        if (standardized.equals(fileTable[i].filename)) {
+                            fileSize = fileTable[i].size;
+                            break;
+                        }
+                    }
+                } else {
+                    File f = LittleFS.open(standardized, "r");
+                    if (f) {
+                        fileSize = f.size();
+                        f.close();
+                    }
+                }
+                
+                Serial.printf("  - %s (%d bytes) [%s]\n", file.c_str(), (int)fileSize, sourceStr.c_str());
             }
-            file = root.openNextFile();
         }
+    }
+    
+    Serial.println("\n-----------------------------------------");
+    if (arena_base != nullptr) {
+        PsramHeader* header = (PsramHeader*)arena_base;
+        Serial.printf("PSRAM Volume: %u KB used / %u KB free\n",
+                      header->usedBytes / 1024, (PSRAM_ARENA_SIZE - header->usedBytes) / 1024);
+    } else {
+        Serial.println("PSRAM Volume: Offline/Not Initialized");
     }
     Serial.println("=========================================\n");
 }

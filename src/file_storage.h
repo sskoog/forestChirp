@@ -31,7 +31,7 @@ bool initFileStorage();
 // Scan files from both Flash and PSRAM into the global mp3Files catalog
 void scanSoundFiles();
 
-// Prints catalog of files in both storages to Serial console
+// Prints catalog of files in both storages to Serial console, grouped by category/theme
 void printStorageCatalog();
 
 // Checks if a file exists on either storage
@@ -40,6 +40,12 @@ bool hasFile(const String& filename);
 // Open file source for playback, automatically locating the file in PSRAM or Flash.
 // Return pointer to AudioFileSource (caller is responsible for deleting it) or nullptr if not found or invalid.
 AudioFileSource* openAudioFile(const String& filename);
+
+// Returns the category/theme folder name parsed from the file path
+String getFileCategory(const String& filename);
+
+// Returns a random file filename that does not belong to the "system" category
+String getRandomNonSystemFile();
 
 // Dynamic PSRAM file operations
 bool writePsramFile(const String& filename, const uint8_t* data, size_t size);

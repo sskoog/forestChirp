@@ -182,9 +182,6 @@ void enterLightSleepIfNeeded() {
 
 
 
-
-
-
 uint8_t nodeID_check(uint8_t node_ID) {
   // Sanity check node_ID and clamp to valid range
   if (node_ID > 5) {
@@ -350,7 +347,9 @@ void loop() {
   }
 
   // 6. Test Tone Oscillator: Drive/update the non-blocking sine-wave generator if tone test is running
-  updateTestTone();
+  if (wavGen && wavGen->isRunning()) {
+   updateTestTone();
+  }
 
   // 7. Startup Sequence Tracking: Monitor if the initialization sound is currently playing
   static bool wasInitSoundPlaying = false;
@@ -361,7 +360,7 @@ void loop() {
   // 8. Audio Decoding Poll: Poll the MP3 decoding loop to stream active samples to I2S
   handleAudioState();
 
-  // 9. Startup Sound Transition: Once initialization chime ends, trigger the battery level voice report
+  // 9. Play battery status directly after init-sound
   if (wasInitSoundPlaying && currentPlayingFile == "" && currentPlaybackState == PLAYSTATE_IDLE) {
     wasInitSoundPlaying = false;
     float voltage = getVbat();
@@ -470,7 +469,7 @@ void handleSerialCommands() {
         Serial.println("[Serial] Error: Delay must be between 0 and 1000 ms");
       }
     } 
-    else if (cmd.startsWith("p")) {
+    else if (cmd == "p") {
       Serial.println("\n[Serial] Simulating Master single-press button click...\n");
       onButtonSingleClick();
     }
@@ -483,7 +482,7 @@ void handleSerialCommands() {
         Serial.println("[Serial] Error: DSP Mode must be 1 to 5");
       }
     }
-    else if (cmd.startsWith("c")) {
+    else if (cmd.startsWith("c ")) {
       int node_idx = 0;
       int dqs = 0;
       int dfs = 0;
