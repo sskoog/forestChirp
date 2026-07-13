@@ -430,6 +430,7 @@ void printWelcomeMessage();
 
 void loop() {
   // MAIN LOOP
+  myCustomLogger.process();
   checkSerialConnectionState();
   handleSerialCommands();
   if (otaModeActive) {
