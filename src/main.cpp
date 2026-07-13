@@ -306,7 +306,7 @@ void applyADCvalues() {
 
 void hardwareTimerTask(void *pvParameters) {
   TickType_t xLastWakeTime = xTaskGetTickCount();
-  const TickType_t xFrequency = pdMS_TO_TICKS(20); // 20 ms = 50 Hz
+  const TickType_t xFrequency = pdMS_TO_TICKS(1000 / ADC_TASK_FREQ_HZ);
   
   for (;;) {
     vTaskDelayUntil(&xLastWakeTime, xFrequency);

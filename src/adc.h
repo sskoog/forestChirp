@@ -37,6 +37,7 @@ void initAdcReadings();
 
 
 #define ADC_RINGBUFFER_SIZE 21
+#define ADC_TASK_FREQ_HZ 50
 
 // Struct/buffer definitions so that main.cpp can access and pre-fill them
 struct AdcRingBuffer {
