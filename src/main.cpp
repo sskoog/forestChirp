@@ -326,9 +326,7 @@ void setup() {
 
 
 
-
-
-
+// ------------------- Main loop ------------------- //
 void loop() {
   // MAIN LOOP
   myCustomLogger.process();
@@ -364,7 +362,7 @@ void loop() {
   }
 
 
-
+  // Handle scheduled playback triggered by LoRa
   if (TimeSyncLoRa::radioMode != 0) {
     char triggerFile[32] = {0};
     uint32_t triggerTime = 0;
@@ -392,10 +390,10 @@ void loop() {
       playSound(scheduledPlayFile);
       playStartTime = millis();
     }
+
   }
 
-  printStatusSerial();
-
+  
   // Update XIAO_LED based on audio playback state
   bool isAudioActive = (mp3 && mp3->isRunning()) || (wavGen && wavGen->isRunning());
   if (isAudioActive) {
@@ -403,6 +401,17 @@ void loop() {
   } else {
     setXiaoLedMode(LED_MODE_OFF);
   }
+
+  // Print out general status on serial port, once per second
+  static unsigned long lastDebugPrintSecond = 0;  // Static timeprint
+  // Get synchronized time via LoRa (or local fallback)
+  unsigned long currentMasterSecond = TimeSyncLoRa::getMasterTime() / 1000;
+  if (currentMasterSecond != lastDebugPrintSecond) {
+    // Only make printout if time is mature enough for it (e.g. once per second)
+    lastDebugPrintSecond = currentMasterSecond;
+    printStatusSerial();
+  }
+
 
   if (TimeSyncLoRa::radioMode != 0) {
     enterLightSleepIfNeeded();
@@ -493,86 +502,78 @@ void checkSerialConnectionState() {
 
 
 void printStatusSerial() {
-  static unsigned long lastDebugPrintSecond = 0;
+  // Print out regular status on serial. Run this at max 4 Hz to prevent serial overflow.
   
-  // Get synchronized time via LoRa (or local fallback)
-  unsigned long currentMasterSecond = TimeSyncLoRa::getMasterTime() / 1000;
-  
-  if (currentMasterSecond != lastDebugPrintSecond) {
-    // Only make printout if time is mature enough for it (e.g. once per second)
-    lastDebugPrintSecond = currentMasterSecond;
-    
-    float cpuTemperature = readCPUTemperature();
-    float batVoltage = getVbat();
-    bool loraStatus = (TimeSyncLoRa::radioMode != 0) && TimeSyncLoRa::checkHardwareConnection();
+  float cpuTemperature = readCPUTemperature();
+  float batVoltage = getVbat();
+  bool loraStatus = (TimeSyncLoRa::radioMode != 0) && TimeSyncLoRa::checkHardwareConnection();
 
-    uint32_t tsyncMs = TimeSyncLoRa::getTimeSinceLastSyncMs();
-    char syncStr[16];
-    if (tsyncMs == 999999) {
-        strcpy(syncStr, "  never");
-    } else {
-        sprintf(syncStr, "%7.2f", (float)tsyncMs / 1000.0f);
-    }
-
-    // 1. Header with Node letter
-    Serial.printf("[Node %c] | ", 
-                  'A' + NODE_ID
-                  );
-    
-    // 2. Up-time, Master-time, and Sync-time in seconds (2 decimals, total 7 characters)
-    Serial.printf("Time: %7.2f %7.2f %7s | ",
-                  (float)millis() / 1000.0f,
-                  (float)TimeSyncLoRa::getMasterTime() / 1000.0f,
-                  syncStr
-                  );
-
-    // 3. LoRa radio status and system state
-    Serial.printf("LoRa: %s (%s) | ", 
-                  TimeSyncLoRa::radioMode == 0 ? "OFF" : "ON",
-                  TimeSyncLoRa::systemStateToString(TimeSyncLoRa::systemState)
-                  );
-
-    // 4. Audio status (DSP Mode, Volume, Mute state)
-    Serial.printf("Audio: %d %0.2f %s | ",
-                  currentDspMode,
-                  getTargetVolume_log(),
-                  !ampIsMuted ? " ON" : "OFF"
-                  );
-
-    // 5. Battery voltage and CPU temperature
-    Serial.printf("Bat: %.1f V | CPU: %.0f C | ",
-                  batVoltage,
-                  cpuTemperature
-                  );
-
-    // 6. Button status
-    Serial.printf("Btns: %d %d | ", 
-                  wioButton.debouncedState,
-                  extButton.debouncedState
-                  );
-
-
-    // 7. Potentiometer (printed as uint8_t, after digital filtering)
-    char p1Str[8];
-    char p2Str[8];
-    if (pot1Connected) {
-        sprintf(p1Str, "%3u", getPot1_uint8());
-    } else {
-        strcpy(p1Str, "N/A");
-    }
-    if (pot2Connected) {
-        sprintf(p2Str, "%3u", getPot2_uint8());
-    } else {
-        strcpy(p2Str, "N/A");
-    }
-    Serial.printf("Pots: %3s %3s | ",
-                  p1Str,
-                  p2Str
-                  );
-    
-    // End long string with newline
-    Serial.printf("\n");
+  uint32_t tsyncMs = TimeSyncLoRa::getTimeSinceLastSyncMs();
+  char syncStr[16];
+  if (tsyncMs == 999999) {
+      strcpy(syncStr, "  never");
+  } else {
+      sprintf(syncStr, "%7.2f", (float)tsyncMs / 1000.0f);
   }
+
+  // 1. Header with Node letter
+  Serial.printf("[Node %c] | ", 
+                'A' + NODE_ID
+                );
+  
+  // 2. Up-time, Master-time, and Sync-time in seconds (2 decimals, total 7 characters)
+  Serial.printf("Time: %7.2f %7.2f %7s | ",
+                (float)millis() / 1000.0f,
+                (float)TimeSyncLoRa::getMasterTime() / 1000.0f,
+                syncStr
+                );
+
+  // 3. LoRa radio status and system state
+  Serial.printf("LoRa: %s (%s) | ", 
+                TimeSyncLoRa::radioMode == 0 ? "OFF" : "ON",
+                TimeSyncLoRa::systemStateToString(TimeSyncLoRa::systemState)
+                );
+
+  // 4. Audio status (DSP Mode, Volume, Mute state)
+  Serial.printf("Audio: %d %0.2f %s | ",
+                currentDspMode,
+                getTargetVolume_log(),
+                !ampIsMuted ? " ON" : "OFF"
+                );
+
+  // 5. Battery voltage and CPU temperature
+  Serial.printf("Bat: %.1f V | CPU: %.0f C | ",
+                batVoltage,
+                cpuTemperature
+                );
+
+  // 6. Button status
+  Serial.printf("Btns: %d %d | ", 
+                wioButton.debouncedState,
+                extButton.debouncedState
+                );
+
+
+  // 7. Potentiometer (printed as uint8_t, after digital filtering)
+  char p1Str[8];
+  char p2Str[8];
+  if (pot1Connected) {
+      sprintf(p1Str, "%3u", getPot1_uint8());
+  } else {
+      strcpy(p1Str, "N/A");
+  }
+  if (pot2Connected) {
+      sprintf(p2Str, "%3u", getPot2_uint8());
+  } else {
+      strcpy(p2Str, "N/A");
+  }
+  Serial.printf("Pots: %3s %3s | ",
+                p1Str,
+                p2Str
+                );
+  
+  // End long string with newline
+  Serial.printf("\n");
 }
 
 void printPinStatus() {
