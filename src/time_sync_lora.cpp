@@ -3,7 +3,7 @@
 #include "adc.h"
 #include "leds_buttons.h"
 #include "audio_output.h"
-#include "fs_manager.h"
+#include "file_storage.h"
 #include <RadioLib.h>
 #include <esp_rom_gpio.h>
 #include <soc/gpio_sig_map.h>

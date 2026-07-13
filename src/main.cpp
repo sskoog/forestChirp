@@ -14,7 +14,7 @@
 #include <WebServer.h>
 #include <driver/gpio.h> // For gpio_hold_en/dis
 #include "audio_output.h"
-#include "fs_manager.h"
+#include "file_storage.h"
 #include "ota.h"
 #include "adc.h"
 #include "leds_buttons.h"
@@ -296,7 +296,7 @@ void setup() {
   loraInitOk = TimeSyncLoRa::init(NODE_ID == NODE_A);
 
   // Mount LittleFS filesystem
-  fileSystemOk = initFileSystem();
+  fileSystemOk = initFileStorage();
 
   // Setup I2S audio pipeline
   audioLogger = &nullPrint;

@@ -4,14 +4,14 @@
 #include <AudioFileSource.h>
 #include <AudioFileSourceLittleFS.h>
 #include <AudioFileSourceBuffer.h>
-#include "fs_manager.h"
+#include "file_storage.h"
 #include "adc.h"
 
 // External variables
 extern unsigned long lastPlaybackTime;
 
 // Audio sources
-AudioFileSourceLittleFS *fileSource = nullptr;
+AudioFileSource *fileSource = nullptr;
 AudioFileSourceBuffer *buff = nullptr;
 
 String currentPlayingFile = "";
@@ -312,10 +312,13 @@ void playSound(const String& targetFile, uint8_t volume) {
   
   cleanupAudioSources();
   
-  String absolutePath = targetFile.startsWith("/") ? targetFile : "/" + targetFile;
-  fileSource = new AudioFileSourceLittleFS(absolutePath.c_str());
-  if (!fileSource->isOpen()) {
+  fileSource = openAudioFile(targetFile);
+  if (!fileSource || !fileSource->isOpen()) {
     Serial.println("[Playback] Error: File failed to open!");
+    if (fileSource) {
+      delete fileSource;
+      fileSource = nullptr;
+    }
     currentPlayingFile = "";
     return;
   }
@@ -342,44 +345,7 @@ void playSound(const String& targetFile, uint8_t volume) {
 }
 
 
-void scanSoundFiles() {
-  // Scan through all files in file system, and print out the filenames for all mp3-files.
-  mp3Files.clear();
-  File root = LittleFS.open("/");
-  if (!root) {
-    Serial.println("[LittleFS] Failed to open root directory!");
-    return;
-  }
-  
-  File file = root.openNextFile();
-  while (file) {
-    if (!file.isDirectory()) {
-      String name = String(file.name());
-      if (name.endsWith(".mp3")) {
-        // Strip leading slash if present (LittleFS paths sometimes differ)
-        if (name.startsWith("/")) {
-          name = name.substring(1);
-        }
-        
-        // Exclude system sounds from random selection catalog
-        if (name == "initialized.mp3" ||
-            name == "battery_high.mp3" ||
-            name == "battery_medium.mp3" ||
-            name == "battery_low.mp3" ||
-            name == "lora_sync_ok.mp3" ||
-            name == "radio_failed.mp3") {
-              // Nothing, skip these files. 
-        } else {
-          // Add file to mp3 library
-          mp3Files.push_back(name);
-        }
-      }
-    }
-    file = root.openNextFile();
-  }
-  Serial.print("[Catalog] Scan complete. Total files found: ");
-  Serial.println(mp3Files.size());
-}
+
 
 
 void playRandomSound() {

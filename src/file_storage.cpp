@@ -1,0 +1,379 @@
+#include "file_storage.h"
+#include "config.h"
+#include <LittleFS.h>
+#include <AudioFileSourceLittleFS.h>
+#include <AudioFileSourcePROGMEM.h>
+
+#define PSRAM_ARENA_SIZE (6 * 1024 * 1024) // 6 MB dedicated arena in PSRAM
+#define MAX_PSRAM_FILES 32
+
+struct PsramFileEntry {
+    char filename[64];
+    uint32_t offset;
+    uint32_t size;
+    uint32_t checksum;
+};
+
+struct PsramHeader {
+    uint32_t magic;
+    uint32_t count;
+    uint32_t usedBytes;
+    uint32_t integrityCheck;
+};
+
+// Global catalog lists
+std::vector<String> mp3Files;
+
+static uint8_t* arena_base = nullptr;
+
+bool initFileStorage() {
+    // 1. Initialize LittleFS flash filesystem
+    bool fsOk = LittleFS.begin(false);
+    if (!fsOk) {
+        fsOk = LittleFS.begin(true);
+    }
+    if (!fsOk) {
+        Serial.println("[FileStorage] Error: Failed to mount LittleFS!");
+    }
+
+    // 2. Initialize PSRAM and allocate the dedicated audio arena
+    if (psramInit()) {
+        size_t totalPsram = ESP.getPsramSize();
+        Serial.printf("[FileStorage] PSRAM Detected: %u KB\n", totalPsram / 1024);
+        
+        arena_base = (uint8_t*)heap_caps_malloc(PSRAM_ARENA_SIZE, MALLOC_CAP_SPIRAM);
+        if (arena_base != nullptr) {
+            Serial.printf("[FileStorage] Allocated %u MB Audio Arena in PSRAM at %p\n", 
+                          PSRAM_ARENA_SIZE / (1024 * 1024), arena_base);
+            
+            // Check magic key to see if files survived a warm reset
+            PsramHeader* header = (PsramHeader*)arena_base;
+            if (header->magic == 0xF05C4129 && header->count <= MAX_PSRAM_FILES) {
+                Serial.println("[FileStorage] PSRAM magic matched. Checking data integrity...");
+                if (validatePsramIntegrity()) {
+                    Serial.printf("[FileStorage] PSRAM integrity verified. Restored %u files.\n", header->count);
+                } else {
+                    Serial.println("[FileStorage] PSRAM integrity validation failed. Formatting arena...");
+                    clearPsramStorage();
+                }
+            } else {
+                Serial.println("[FileStorage] PSRAM magic mismatched or uninitialized. Formatting arena...");
+                clearPsramStorage();
+            }
+        } else {
+            Serial.println("[FileStorage] Error: Failed to allocate PSRAM audio arena!");
+        }
+    } else {
+        Serial.println("[FileStorage] Error: PSRAM chip not found or not initialized!");
+    }
+
+    scanSoundFiles();
+    return fsOk;
+}
+
+void scanSoundFiles() {
+    mp3Files.clear();
+
+    // 1. Scan PSRAM files first (so they are indexed)
+    if (arena_base != nullptr) {
+        PsramHeader* header = (PsramHeader*)arena_base;
+        PsramFileEntry* fileTable = (PsramFileEntry*)(arena_base + sizeof(PsramHeader));
+        for (uint32_t i = 0; i < header->count; i++) {
+            String name = String(fileTable[i].filename);
+            if (name.startsWith("/")) {
+                name = name.substring(1);
+            }
+            mp3Files.push_back(name);
+        }
+    }
+
+    // 2. Scan LittleFS Flash files
+    File root = LittleFS.open("/");
+    if (root) {
+        File file = root.openNextFile();
+        while (file) {
+            if (!file.isDirectory()) {
+                String name = String(file.name());
+                if (name.endsWith(".mp3")) {
+                    if (name.startsWith("/")) {
+                        name = name.substring(1);
+                    }
+                    
+                    // Exclude system sounds from random selection catalog
+                    if (name == "initialized.mp3" ||
+                        name == "battery_high.mp3" ||
+                        name == "battery_medium.mp3" ||
+                        name == "battery_low.mp3" ||
+                        name == "lora_sync_ok.mp3" ||
+                        name == "radio_failed.mp3") {
+                        // Skip system files
+                    } else {
+                        // Prevent duplicate entries (PSRAM files override/shadow Flash ones)
+                        bool duplicate = false;
+                        for (const auto& existing : mp3Files) {
+                            if (existing.equals(name)) {
+                                duplicate = true;
+                                break;
+                            }
+                        }
+                        if (!duplicate) {
+                            mp3Files.push_back(name);
+                        }
+                    }
+                }
+            }
+            file = root.openNextFile();
+        }
+    }
+}
+
+void printStorageCatalog() {
+    Serial.println("\n=========================================");
+    Serial.println("           STORAGE CATALOG STATUS        ");
+    Serial.println("=========================================");
+    
+    if (arena_base != nullptr) {
+        PsramHeader* header = (PsramHeader*)arena_base;
+        PsramFileEntry* fileTable = (PsramFileEntry*)(arena_base + sizeof(PsramHeader));
+        Serial.printf("[PSRAM Volume] Size: %u KB used / %u KB free | Files: %d / %d\n",
+                      header->usedBytes / 1024, (PSRAM_ARENA_SIZE - header->usedBytes) / 1024,
+                      header->count, MAX_PSRAM_FILES);
+        for (uint32_t i = 0; i < header->count; i++) {
+            Serial.printf("  - %s (%d bytes, checksum: 0x%08X)\n",
+                          fileTable[i].filename, fileTable[i].size, fileTable[i].checksum);
+        }
+    } else {
+        Serial.println("[PSRAM Volume] Offline/Not Initialized");
+    }
+
+    Serial.println("\n[Flash (LittleFS) Volume]");
+    File root = LittleFS.open("/");
+    if (root) {
+        File file = root.openNextFile();
+        while (file) {
+            if (!file.isDirectory()) {
+                Serial.printf("  - /%s (%d bytes)\n", file.name(), (int)file.size());
+            }
+            file = root.openNextFile();
+        }
+    }
+    Serial.println("=========================================\n");
+}
+
+bool hasFile(const String& filename) {
+    String standardized = filename.startsWith("/") ? filename : "/" + filename;
+    
+    // Check PSRAM
+    if (arena_base != nullptr) {
+        PsramHeader* header = (PsramHeader*)arena_base;
+        PsramFileEntry* fileTable = (PsramFileEntry*)(arena_base + sizeof(PsramHeader));
+        for (uint32_t i = 0; i < header->count; i++) {
+            if (standardized.equals(fileTable[i].filename)) {
+                return true;
+            }
+        }
+    }
+
+    // Check Flash
+    return LittleFS.exists(standardized);
+}
+
+AudioFileSource* openAudioFile(const String& filename) {
+    String standardized = filename.startsWith("/") ? filename : "/" + filename;
+
+    // 1. Resolve from PSRAM first
+    if (arena_base != nullptr) {
+        if (validatePsramIntegrity()) {
+            PsramHeader* header = (PsramHeader*)arena_base;
+            PsramFileEntry* fileTable = (PsramFileEntry*)(arena_base + sizeof(PsramHeader));
+            for (uint32_t i = 0; i < header->count; i++) {
+                if (standardized.equals(fileTable[i].filename)) {
+                    uint32_t offset = fileTable[i].offset;
+                    uint32_t size = fileTable[i].size;
+                    
+                    // Safety checks to prevent memory pointer corruption or out of bounds reads
+                    uint32_t data_start = sizeof(PsramHeader) + MAX_PSRAM_FILES * sizeof(PsramFileEntry);
+                    if (offset >= data_start && (offset + size) <= PSRAM_ARENA_SIZE) {
+                        uint8_t* fileDataPtr = arena_base + offset;
+                        Serial.printf("[FileStorage] Opening '%s' from PSRAM (%u bytes)\n", standardized.c_str(), size);
+                        return new AudioFileSourcePROGMEM(fileDataPtr, size);
+                    } else {
+                        Serial.printf("[FileStorage] Safety Error: Corrupt offset/size in PSRAM registry for %s!\n", standardized.c_str());
+                    }
+                }
+            }
+        } else {
+            Serial.println("[FileStorage] Warning: PSRAM validation failed during open request. Evicting all PSRAM files.");
+            clearPsramStorage();
+        }
+    }
+
+    // 2. Resolve from Flash
+    if (LittleFS.exists(standardized)) {
+        Serial.printf("[FileStorage] Opening '%s' from Flash (LittleFS)\n", standardized.c_str());
+        return new AudioFileSourceLittleFS(standardized.c_str());
+    }
+
+    // 3. Fall safe: File not found anywhere, return nullptr
+    Serial.printf("[FileStorage] Error: File '%s' not found on either volume!\n", standardized.c_str());
+    return nullptr;
+}
+
+bool writePsramFile(const String& filename, const uint8_t* data, size_t size) {
+    if (arena_base == nullptr) return false;
+    if (filename.length() >= 64) {
+        Serial.println("[FileStorage] Error: Filename exceeds 63 characters.");
+        return false;
+    }
+
+    PsramHeader* header = (PsramHeader*)arena_base;
+    PsramFileEntry* fileTable = (PsramFileEntry*)(arena_base + sizeof(PsramHeader));
+    uint32_t data_start = sizeof(PsramHeader) + MAX_PSRAM_FILES * sizeof(PsramFileEntry);
+
+    String standardized = filename.startsWith("/") ? filename : "/" + filename;
+
+    // Overwrite existing duplicate file
+    for (uint32_t i = 0; i < header->count; i++) {
+        if (standardized.equals(fileTable[i].filename)) {
+            Serial.printf("[FileStorage] Overwriting duplicate file '%s' in PSRAM.\n", standardized.c_str());
+            deletePsramFile(standardized);
+            break;
+        }
+    }
+
+    if (header->count >= MAX_PSRAM_FILES) {
+        Serial.println("[FileStorage] Error: Maximum PSRAM file registry count reached.");
+        return false;
+    }
+
+    uint32_t freeSpaceOffset = data_start + header->usedBytes;
+    if (freeSpaceOffset + size > PSRAM_ARENA_SIZE) {
+        Serial.println("[FileStorage] Error: Insufficient free space in PSRAM arena.");
+        return false;
+    }
+
+    // Copy to dynamic location
+    uint8_t* destPtr = arena_base + freeSpaceOffset;
+    memcpy(destPtr, data, size);
+
+    // Calculate sum checksum
+    uint32_t checksum = 0;
+    for (size_t i = 0; i < size; i++) {
+        checksum += data[i];
+    }
+
+    // Add entry
+    PsramFileEntry& entry = fileTable[header->count];
+    strncpy(entry.filename, standardized.c_str(), 63);
+    entry.filename[63] = '\0';
+    entry.offset = freeSpaceOffset;
+    entry.size = size;
+    entry.checksum = checksum;
+
+    // Update header
+    header->count++;
+    header->usedBytes += size;
+    header->integrityCheck = header->count ^ header->usedBytes;
+
+    Serial.printf("[FileStorage] Wrote '%s' (%u bytes) to PSRAM.\n", standardized.c_str(), size);
+    scanSoundFiles();
+    return true;
+}
+
+bool deletePsramFile(const String& filename) {
+    if (arena_base == nullptr) return false;
+
+    PsramHeader* header = (PsramHeader*)arena_base;
+    PsramFileEntry* fileTable = (PsramFileEntry*)(arena_base + sizeof(PsramHeader));
+    uint32_t data_start = sizeof(PsramHeader) + MAX_PSRAM_FILES * sizeof(PsramFileEntry);
+
+    String standardized = filename.startsWith("/") ? filename : "/" + filename;
+
+    int targetIdx = -1;
+    for (uint32_t i = 0; i < header->count; i++) {
+        if (standardized.equals(fileTable[i].filename)) {
+            targetIdx = i;
+            break;
+        }
+    }
+
+    if (targetIdx == -1) {
+        return false;
+    }
+
+    uint32_t fileOffset = fileTable[targetIdx].offset;
+    uint32_t fileSize = fileTable[targetIdx].size;
+
+    // Shift file data left in the contiguous memory block (compaction) to prevent fragmentation
+    uint32_t nextFileOffset = fileOffset + fileSize;
+    uint32_t bytesToMove = header->usedBytes - (nextFileOffset - data_start);
+    if (bytesToMove > 0) {
+        memmove(arena_base + fileOffset, arena_base + nextFileOffset, bytesToMove);
+    }
+
+    // Update offsets of all shifted files in the table
+    for (uint32_t i = targetIdx + 1; i < header->count; i++) {
+        fileTable[i].offset -= fileSize;
+    }
+
+    // Shift file table entries left to clear target entry
+    for (uint32_t i = targetIdx; i < header->count - 1; i++) {
+        fileTable[i] = fileTable[i + 1];
+    }
+    memset(&fileTable[header->count - 1], 0, sizeof(PsramFileEntry));
+
+    // Update header
+    header->count--;
+    header->usedBytes -= fileSize;
+    header->integrityCheck = header->count ^ header->usedBytes;
+
+    Serial.printf("[FileStorage] Deleted '%s' from PSRAM. Contiguous compaction complete.\n", standardized.c_str());
+    scanSoundFiles();
+    return true;
+}
+
+void clearPsramStorage() {
+    if (arena_base == nullptr) return;
+
+    PsramHeader* header = (PsramHeader*)arena_base;
+    header->magic = 0xF05C4129;
+    header->count = 0;
+    header->usedBytes = 0;
+    header->integrityCheck = 0;
+
+    PsramFileEntry* fileTable = (PsramFileEntry*)(arena_base + sizeof(PsramHeader));
+    memset(fileTable, 0, MAX_PSRAM_FILES * sizeof(PsramFileEntry));
+    scanSoundFiles();
+}
+
+bool validatePsramIntegrity() {
+    if (arena_base == nullptr) return false;
+
+    PsramHeader* header = (PsramHeader*)arena_base;
+    if (header->magic != 0xF05C4129) return false;
+    if (header->count > MAX_PSRAM_FILES) return false;
+    if (header->integrityCheck != (header->count ^ header->usedBytes)) return false;
+
+    PsramFileEntry* fileTable = (PsramFileEntry*)(arena_base + sizeof(PsramHeader));
+    uint32_t data_start = sizeof(PsramHeader) + MAX_PSRAM_FILES * sizeof(PsramFileEntry);
+
+    for (uint32_t i = 0; i < header->count; i++) {
+        PsramFileEntry& entry = fileTable[i];
+
+        // Sanity check offsets
+        if (entry.offset < data_start || (entry.offset + entry.size) > PSRAM_ARENA_SIZE) {
+            return false;
+        }
+
+        // Validate Fletcher-like checksum
+        uint32_t calcSum = 0;
+        uint8_t* ptr = arena_base + entry.offset;
+        for (size_t b = 0; b < entry.size; b++) {
+            calcSum += ptr[b];
+        }
+        if (calcSum != entry.checksum) {
+            return false;
+        }
+    }
+    return true;
+}

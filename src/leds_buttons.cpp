@@ -3,7 +3,7 @@
 #include "time_sync_lora.h"
 #include "audio_utils.h"
 #include "ota.h"
-#include "fs_manager.h"
+#include "file_storage.h"
 
 // Pin mappings:
 // WIO_LED (green, active-HIGH) is on GPIO 48, unshared (primary status LED)

@@ -5,7 +5,7 @@
 #include <Update.h>
 #include <AudioGeneratorMP3.h>
 #include <LittleFS.h>
-#include "fs_manager.h"
+#include "file_storage.h"
 
 #include "audio_utils.h"
 
