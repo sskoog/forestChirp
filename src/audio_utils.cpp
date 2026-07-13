@@ -2,6 +2,21 @@
 #include "config.h"
 #include "leds_buttons.h"
 #include <AudioFileSource.h>
+#include <AudioFileSourceLittleFS.h>
+#include <AudioFileSourceBuffer.h>
+#include "fs_manager.h"
+#include "adc.h"
+
+// External variables
+extern unsigned long lastPlaybackTime;
+
+// Audio sources
+AudioFileSourceLittleFS *fileSource = nullptr;
+AudioFileSourceBuffer *buff = nullptr;
+
+String currentPlayingFile = "";
+volatile PlaybackState currentPlaybackState = PLAYSTATE_IDLE;
+unsigned long stateTransitionTime = 0;
 
 // Audio decoder & output pointers
 AudioGeneratorMP3 *mp3 = nullptr;
@@ -210,4 +225,131 @@ void updateTestTone() {
         }
         yield(); // Yield to prevent USB CDC serial task starvation
     }
+}
+
+
+void handleAudioState() {
+  // Main function for managing the audio state machine.
+  
+  unsigned long now = millis();
+  
+  switch (currentPlaybackState) {
+    case PLAYSTATE_DECODING:
+      // Normal decoding of mp3 and streaming of I2S samples.
+      if (mp3 && mp3->isRunning()) {
+        if ( !mp3->loop() ) {
+          if (out) {
+            // Write silence only if output stream still exists. 
+            // This prevents writing to memory not assigned for playback (crash)
+            out->WriteSilence(AUDIO_POST_GRACETIME_MS);
+          }
+          stateTransitionTime = now;
+          currentPlaybackState = PLAYSTATE_AMP_MUTE;
+        }
+        yield(); // Yield to RTOS to prevent USB CDC serial task starvation
+      } else {
+        // The decoder was stopped from outside this state machine. Reset state.
+        currentPlaybackState = PLAYSTATE_AMP_MUTE;
+        currentPlayingFile = "";
+      }
+      break;
+      
+    case PLAYSTATE_AMP_MUTE:
+      // Transition gracefully from end of mp3-file to muted state, preventing pops and clicks.
+      if (now - stateTransitionTime >= AUDIO_POST_GRACETIME_MS) {
+        muteAmplifier();
+        mp3->stop();
+        setWioLedMode(LED_MODE_OFF);
+        Serial.printf("[Playback] Finished playing. Duration: %lu ms\n", 
+                      millis() - playStartTime);
+                      
+        bool wasInitSound = currentPlayingFile.endsWith("initialized.mp3");
+        currentPlayingFile = ""; // Clear active file
+        currentPlaybackState = PLAYSTATE_IDLE;
+        lastPlaybackTime = millis();
+        
+        if ( wasInitSound ) {
+          float voltage = getVbat();
+          const char* level = getBatteryChargeLevel();
+          String batFile = "/battery_medium.mp3";
+          if (strcmp(level, "HIGH") == 0) {
+            batFile = "/battery_high.mp3";
+          } else if (strcmp(level, "LOW") == 0) {
+            batFile = "/battery_low.mp3";
+          }
+          Serial.printf("[System] Battery voltage after init: %.3f V (%s). Playing: %s\n", voltage, level, batFile.c_str());
+          playSound(batFile);
+          playStartTime = millis();
+        }
+      }
+      break;
+      
+    case PLAYSTATE_IDLE:
+    default:
+      break;
+  }
+}
+
+
+
+void playSound(const String& targetFile, uint8_t volume) {
+  Serial.print("[Playback] Starting: /");
+  Serial.println(targetFile);
+  currentPlayingFile = targetFile;
+  
+  if (currentPlaybackState != PLAYSTATE_IDLE) {
+    muteAmplifier();
+    stopAudioStreams();
+    currentPlaybackState = PLAYSTATE_IDLE;
+  }
+  
+  cleanupAudioSources();
+  
+  String absolutePath = targetFile.startsWith("/") ? targetFile : "/" + targetFile;
+  fileSource = new AudioFileSourceLittleFS(absolutePath.c_str());
+  if (!fileSource->isOpen()) {
+    Serial.println("[Playback] Error: File failed to open!");
+    currentPlayingFile = "";
+    return;
+  }
+  
+  // Decouple flash reads from high-frequency I2S interrupts using 4KB buffer
+  buff = new AudioFileSourceBuffer(fileSource, 4096);
+  
+  // 1. Start the MP3 decoder (DAC starts outputting clocks)
+  if (mp3->begin(buff, out)) {
+    Serial.println("[Playback] MP3 decoder started.");
+  } else {
+    Serial.println("[Playback] Error: Failed to start MP3 decoder!");
+    cleanupAudioSources();
+    currentPlayingFile = "";
+    return;
+  }
+  
+  // 2. Immediately unmute the amplifier (no pre-grace delay)
+  unmuteAmplifier();
+  
+  stateTransitionTime = millis();
+  playStartTime = millis();
+  currentPlaybackState = PLAYSTATE_DECODING;
+}
+
+void playRandomSound() {
+  if (mp3Files.empty()) {
+    Serial.println("[Playback] No MP3 files in memory!");
+    return;
+  }
+  int idx = random(0, mp3Files.size());
+  playSound(mp3Files[idx]);
+}
+
+void cleanupAudioSources() {
+  if (buff) {
+    delete buff;
+    buff = nullptr;
+  }
+  if (fileSource) {
+    delete fileSource;
+    fileSource = nullptr;
+  }
 }

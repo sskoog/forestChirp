@@ -21,11 +21,24 @@ extern volatile int targetPlaybackDelayMs;
 void stopAudioStreams();
 void playTestTone();
 void updateTestTone();
+
+// Amplifier control functions 
 void muteAmplifier();
 void unmuteAmplifier();
+
+// Volume control functions
 float getTargetVolume_log();
 int getTargetVolume_pct();
 void setTargetVolume_log(float vol);
 void setTargetVolume_pct(int pct);
+
+// Audio state machine function
+void handleAudioState();
+
+// Playback controls
+void playSound(const String& targetFile, uint8_t volume = 63);
+void playRandomSound();
+void cleanupAudioSources();
+void stopAudioStreams();
 
 #endif // AUDIO_UTILS_H
