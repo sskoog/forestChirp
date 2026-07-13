@@ -442,6 +442,14 @@ The nodes utilize a unified virtual file layer through the `file_storage` module
 *   **Flash Partition (LittleFS):** Built-in 8 MB flash houses a ~4.8 MB LittleFS partition. This partition holds default diagnostic warning tracks, boot chimes, and preloaded baseline bird calls. Writing to this partition is read-only during normal runtime and is only flashed during firmware uploads.
 *   **PSRAM Arena (RAM Storage):** A dedicated 6 MB contiguous block of the on-board 8 MB Octal PSRAM acts as a volatile write-capable file storage volume. Audio files are dynamically written to this arena via the OTA web interface.
 *   **Shadowing & Overriding:** When checking for or playing a file (e.g. `playSound("/Bofink-01.mp3")`), the storage controller queries the PSRAM file index first. If found, it routes playback from PSRAM; otherwise, it falls back to the Flash (LittleFS) file. This allows dynamic OTA overrides of on-board assets without flash wearing.
+
+> [!WARNING]
+> **PSRAM Volatility & Reset Behaviors:**
+> Because PSRAM is volatile Dynamic RAM (DRAM), it requires active clocking and refresh commands from the ESP32-S3's internal memory controller to retain its charges:
+> *   **Software watchdogs / reboots (`ESP.restart()`):** Power and clocking are maintained continuously. Data is **fully preserved** and restored cleanly on boot using the Magic Word signature.
+> *   **Hardware Reset Button (EN to GND):** Pulls the microcontroller's enable pin low, shutting down the memory controller. Without active refresh cycles, the DRAM cells leak charges and corrupt within milliseconds, causing complete data loss.
+> *   **Power Cycles:** Disconnecting the battery or cutting the 5V/3.3V rail immediately clears the volatile DRAM cells.
+
 *   **Contiguous Compaction:** If a file is deleted from PSRAM, all subsequent file data blocks are shifted left in memory via a quick `memmove()`, keeping free space fully contiguous at the end of the block and preventing heap fragmentation.
 
 ### B. Emulated Directory Structure & File Categorization
