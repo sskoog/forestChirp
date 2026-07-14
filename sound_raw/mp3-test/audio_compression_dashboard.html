@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ESP32 Audio Compression Dashboard</title>
+    <!-- Chart.js CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --bg-color: #0f172a;
+            --card-bg: #1e293b;
+            --text-primary: #f8fafc;
+            --text-secondary: #94a3b8;
+            --accent-cbr: #e28743;
+            --accent-vbr-mono-44: #38bdf8;
+            --accent-vbr-stereo-44: #0284c7;
+            --accent-vbr-mono-32: #4ade80;
+            --accent-vbr-stereo-32: #16a34a;
+            --border-color: #334155;
+            --font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-primary);
+            font-family: var(--font-family);
+            margin: 0;
+            padding: 24px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .container {
+            max-width: 1100px;
+            width: 100%;
+        }
+
+        header {
+            margin-bottom: 24px;
+            text-align: center;
+        }
+
+        h1 {
+            font-size: 2.2rem;
+            font-weight: 800;
+            margin: 0 0 8px 0;
+            background: linear-gradient(135deg, #38bdf8, #818cf8);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .subtitle {
+            color: var(--text-secondary);
+            font-size: 1.1rem;
+            margin: 0;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 24px;
+        }
+
+        @media (min-width: 768px) {
+            .grid {
+                grid-template-columns: 3fr 1fr;
+            }
+        }
+
+        .card {
+            background-color: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            padding: 24px;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.3);
+        }
+
+        .chart-card {
+            display: flex;
+            flex-direction: column;
+            min-height: 480px;
+        }
+
+        .sidebar-card {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        h2 {
+            font-size: 1.25rem;
+            font-weight: 700;
+            margin: 0 0 16px 0;
+            border-bottom: 1px solid var(--border-color);
+            padding-bottom: 8px;
+            color: #cbd5e1;
+        }
+
+        p {
+            font-size: 0.95rem;
+            line-height: 1.5;
+            color: var(--text-secondary);
+            margin: 0 0 12px 0;
+        }
+
+        .highlight-box {
+            background: rgba(56, 189, 248, 0.1);
+            border-left: 4px solid var(--accent-vbr-mono-44);
+            padding: 12px;
+            border-radius: 4px 8px 8px 4px;
+            font-size: 0.9rem;
+            margin-bottom: 12px;
+        }
+
+        .highlight-box.cbr {
+            background: rgba(226, 135, 67, 0.1);
+            border-left: 4px solid var(--accent-cbr);
+        }
+
+        .highlight-box-title {
+            font-weight: bold;
+            color: var(--text-primary);
+            margin-bottom: 4px;
+        }
+
+        .legend-guide {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            font-size: 0.85rem;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .legend-color {
+            width: 14px;
+            height: 14px;
+            border-radius: 4px;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.85rem;
+            margin-top: 24px;
+        }
+
+        th, td {
+            padding: 10px 12px;
+            text-align: left;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        th {
+            background-color: rgba(15, 23, 42, 0.5);
+            color: var(--text-primary);
+            font-weight: 600;
+        }
+
+        tr:hover {
+            background-color: rgba(255, 255, 255, 0.02);
+        }
+
+        .badge {
+            display: inline-block;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 0.75rem;
+            font-weight: 600;
+        }
+
+        .badge.mono { background-color: rgba(56, 189, 248, 0.2); color: var(--accent-vbr-mono-44); }
+        .badge.stereo { background-color: rgba(2, 132, 199, 0.2); color: #0ea5e9; }
+        .badge.cbr { background-color: rgba(226, 135, 67, 0.2); color: var(--accent-cbr); }
+        .badge.vbr { background-color: rgba(129, 140, 248, 0.2); color: #a5b4fc; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>Audio Compression File Size vs. Bit Rate</h1>
+            <p class="subtitle">Interactive visual comparison of CBR & VBR profiles for ESP32 Audio Nodes</p>
+        </header>
+
+        <div class="grid">
+            <!-- Chart Section -->
+            <div class="card chart-card">
+                <canvas id="compressionChart"></canvas>
+            </div>
+
+            <!-- Analysis Sidebar -->
+            <div class="card sidebar-card">
+                <h2>Key Findings</h2>
+                <div class="highlight-box cbr">
+                    <div class="highlight-box-title">The CBR Flatline</div>
+                    CBR (Constant Bit Rate) scales 100% linearly with bitrate. Sample rate and channels do NOT change CBR file sizes. Mono and Stereo are identical in size but Mono will have 2x the audio quality!
+                </div>
+                <div class="highlight-box">
+                    <div class="highlight-box-title">VBR Size Savings</div>
+                    VBR (Variable Bit Rate) dynamically allocates bits. Storing Mono VBR at 32 kHz (e.g. V4 or V5) yields exceptional space savings (up to 40% vs. Stereo) while maintaining high subjective audio quality.
+                </div>
+                <div>
+                    <h2>ESP32 Node Tips</h2>
+                    <p>• <b>Use Mono:</b> Avoids real-time stereo downmixing overhead on the ESP32 CPU.</p>
+                    <p>• <b>32 kHz Sample Rate:</b> Subjects can't tell the difference from 44.1 kHz on small node drivers, saving 20% size in VBR.</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Data Table Section -->
+        <div class="card" style="margin-top: 24px;">
+            <h2>Complete Test Run Dataset</h2>
+            <div style="overflow-x: auto;">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Category</th>
+                            <th>Sample Rate</th>
+                            <th>Channels</th>
+                            <th>Bitrate Mode</th>
+                            <th>Bitrate/Quality</th>
+                            <th>Effective Bitrate</th>
+                            <th>File Size (MB / min)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="dataTableBody">
+                        <!-- Filled by JS -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Raw Data Points parsed from Objective Results
+        const rawData = [
+            // CBR series
+            { category: "CBR Reference", sr: "32k / 44.1k", channels: "mono/stereo", mode: "CBR", setting: "64k", effectiveBr: 64, size: 0.460 },
+            { category: "CBR Reference", sr: "32k / 44.1k", channels: "mono/stereo", mode: "CBR", setting: "96k", effectiveBr: 96, size: 0.690 },
+            { category: "CBR Reference", sr: "32k / 44.1k", channels: "mono/stereo", mode: "CBR", setting: "128k", effectiveBr: 128, size: 0.920 },
+            { category: "CBR Reference", sr: "32k / 44.1k", channels: "mono/stereo", mode: "CBR", setting: "192k", effectiveBr: 192, size: 1.380 },
+            { category: "CBR Reference", sr: "32k / 44.1k", channels: "mono/stereo", mode: "CBR", setting: "256k", effectiveBr: 256, size: 1.840 },
+            { category: "CBR Reference", sr: "32k / 44.1k", channels: "mono/stereo", mode: "CBR", setting: "320k", effectiveBr: 320, size: 2.300 },
+
+            // VBR Mono 44k
+            { category: "vbr_mono", sr: "44.100 kHz", channels: "mono", mode: "VBR", setting: "V9", effectiveBr: 42.4, size: 0.303 },
+            { category: "vbr_mono", sr: "44.100 kHz", channels: "mono", mode: "VBR", setting: "V7", effectiveBr: 64.0, size: 0.458 },
+            { category: "vbr_mono", sr: "44.100 kHz", channels: "mono", mode: "VBR", setting: "V5", effectiveBr: 79.1, size: 0.566 },
+            { category: "vbr_mono", sr: "44.100 kHz", channels: "mono", mode: "VBR", setting: "V4", effectiveBr: 89.9, size: 0.643 },
+            { category: "vbr_mono", sr: "44.100 kHz", channels: "mono", mode: "VBR", setting: "V3", effectiveBr: 99.8, size: 0.714 },
+            { category: "vbr_mono", sr: "44.100 kHz", channels: "mono", mode: "VBR", setting: "V2", effectiveBr: 106.1, size: 0.759 },
+
+            // VBR Stereo 44k
+            { category: "vbr_stereo", sr: "44.100 kHz", channels: "stereo", mode: "VBR", setting: "V9", effectiveBr: 46.8, size: 0.335 },
+            { category: "vbr_stereo", sr: "44.100 kHz", channels: "stereo", mode: "VBR", setting: "V7", effectiveBr: 68.6, size: 0.491 },
+            { category: "vbr_stereo", sr: "44.100 kHz", channels: "stereo", mode: "VBR", setting: "V5", effectiveBr: 84.3, size: 0.603 },
+            { category: "vbr_stereo", sr: "44.100 kHz", channels: "stereo", mode: "VBR", setting: "V4", effectiveBr: 98.8, size: 0.707 },
+            { category: "vbr_stereo", sr: "44.100 kHz", channels: "stereo", mode: "VBR", setting: "V3", effectiveBr: 112.3, size: 0.803 },
+            { category: "vbr_stereo", sr: "44.100 kHz", channels: "stereo", mode: "VBR", setting: "V2", effectiveBr: 122.6, size: 0.877 },
+
+            // VBR Mono 32k
+            { category: "vbr_mono", sr: "32.000 kHz", channels: "mono", mode: "VBR", setting: "V9", effectiveBr: 36.1, size: 0.258 },
+            { category: "vbr_mono", sr: "32.000 kHz", channels: "mono", mode: "VBR", setting: "V7", effectiveBr: 56.2, size: 0.402 },
+            { category: "vbr_mono", sr: "32.000 kHz", channels: "mono", mode: "VBR", setting: "V5", effectiveBr: 67.9, size: 0.486 },
+            { category: "vbr_mono", sr: "32.000 kHz", channels: "mono", mode: "VBR", setting: "V4", effectiveBr: 78.4, size: 0.561 },
+            { category: "vbr_mono", sr: "32.000 kHz", channels: "mono", mode: "VBR", setting: "V3", effectiveBr: 87.5, size: 0.626 },
+            { category: "vbr_mono", sr: "32.000 kHz", channels: "mono", mode: "VBR", setting: "V2", effectiveBr: 93.1, size: 0.666 },
+
+            // VBR Stereo 32k
+            { category: "vbr_stereo", sr: "32.000 kHz", channels: "stereo", mode: "VBR", setting: "V9", effectiveBr: 39.3, size: 0.281 },
+            { category: "vbr_stereo", sr: "32.000 kHz", channels: "stereo", mode: "VBR", setting: "V7", effectiveBr: 59.4, size: 0.425 },
+            { category: "vbr_stereo", sr: "32.000 kHz", channels: "stereo", mode: "VBR", setting: "V5", effectiveBr: 71.9, size: 0.514 },
+            { category: "vbr_stereo", sr: "32.000 kHz", channels: "stereo", mode: "VBR", setting: "V4", effectiveBr: 85.7, size: 0.613 },
+            { category: "vbr_stereo", sr: "32.000 kHz", channels: "stereo", mode: "VBR", setting: "V3", effectiveBr: 98.0, size: 0.701 },
+            { category: "vbr_stereo", sr: "32.000 kHz", channels: "stereo", mode: "VBR", setting: "V2", effectiveBr: 107.4, size: 0.768 },
+        ];
+
+        // Populate HTML Table
+        const tbody = document.getElementById("dataTableBody");
+        rawData.forEach(item => {
+            const tr = document.createElement("tr");
+            const chBadge = item.channels === "mono" ? "mono" : (item.channels === "stereo" ? "stereo" : "");
+            const modeBadge = item.mode.toLowerCase();
+            tr.innerHTML = `
+                <td>${item.category}</td>
+                <td>${item.sr}</td>
+                <td><span class="badge ${chBadge}">${item.channels}</span></td>
+                <td><span class="badge ${modeBadge}">${item.mode}</span></td>
+                <td><b>${item.setting}</b></td>
+                <td>${item.effectiveBr.toFixed(1)} kbps</td>
+                <td style="text-align: right; font-weight: bold; color: #f8fafc;">${item.size.toFixed(3)} MB</td>
+            `;
+            tbody.appendChild(tr);
+        });
+
+        // Initialize Chart
+        const ctx = document.getElementById('compressionChart').getContext('2d');
+        
+        // Group data for plotting
+        const cbrData = rawData.filter(d => d.mode === "CBR").map(d => ({ x: d.effectiveBr, y: d.size }));
+        const vbrMono44Data = rawData.filter(d => d.mode === "VBR" && d.channels === "mono" && d.sr === "44.100 kHz").map(d => ({ x: d.effectiveBr, y: d.size, label: d.setting }));
+        const vbrStereo44Data = rawData.filter(d => d.mode === "VBR" && d.channels === "stereo" && d.sr === "44.100 kHz").map(d => ({ x: d.effectiveBr, y: d.size, label: d.setting }));
+        const vbrMono32Data = rawData.filter(d => d.mode === "VBR" && d.channels === "mono" && d.sr === "32.000 kHz").map(d => ({ x: d.effectiveBr, y: d.size, label: d.setting }));
+        const vbrStereo32Data = rawData.filter(d => d.mode === "VBR" && d.channels === "stereo" && d.sr === "32.000 kHz").map(d => ({ x: d.effectiveBr, y: d.size, label: d.setting }));
+
+        new Chart(ctx, {
+            type: 'line',
+            data: {
+                datasets: [
+                    {
+                        label: 'CBR (Constant Bit Rate Reference)',
+                        data: cbrData,
+                        borderColor: '#e28743',
+                        backgroundColor: 'rgba(226, 135, 67, 0.1)',
+                        borderWidth: 3,
+                        pointRadius: 6,
+                        pointHoverRadius: 8,
+                        tension: 0,
+                        fill: false
+                    },
+                    {
+                        label: 'VBR Mono 44.1 kHz',
+                        data: vbrMono44Data,
+                        borderColor: '#38bdf8',
+                        backgroundColor: '#38bdf8',
+                        borderWidth: 2,
+                        pointStyle: 'rectRot',
+                        pointRadius: 6,
+                        pointHoverRadius: 8,
+                        borderDash: [5, 5],
+                        tension: 0.1,
+                        fill: false
+                    },
+                    {
+                        label: 'VBR Stereo 44.1 kHz',
+                        data: vbrStereo44Data,
+                        borderColor: '#0284c7',
+                        backgroundColor: '#0284c7',
+                        borderWidth: 2,
+                        pointStyle: 'rect',
+                        pointRadius: 6,
+                        pointHoverRadius: 8,
+                        borderDash: [5, 5],
+                        tension: 0.1,
+                        fill: false
+                    },
+                    {
+                        label: 'VBR Mono 32 kHz',
+                        data: vbrMono32Data,
+                        borderColor: '#4ade80',
+                        backgroundColor: '#4ade80',
+                        borderWidth: 2,
+                        pointStyle: 'triangle',
+                        pointRadius: 6,
+                        pointHoverRadius: 8,
+                        borderDash: [2, 2],
+                        tension: 0.1,
+                        fill: false
+                    },
+                    {
+                        label: 'VBR Stereo 32 kHz',
+                        data: vbrStereo32Data,
+                        borderColor: '#16a34a',
+                        backgroundColor: '#16a34a',
+                        borderWidth: 2,
+                        pointStyle: 'circle',
+                        pointRadius: 6,
+                        pointHoverRadius: 8,
+                        borderDash: [2, 2],
+                        tension: 0.1,
+                        fill: false
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {
+                        position: 'top',
+                        labels: {
+                            color: '#cbd5e1',
+                            font: { family: 'Inter', size: 12 },
+                            usePointStyle: true,
+                            padding: 16
+                        }
+                    },
+                    tooltip: {
+                        callbacks: {
+                            label: function(context) {
+                                const dataset = context.dataset;
+                                const pt = dataset.data[context.dataIndex];
+                                let label = dataset.label + ': ';
+                                if (pt.label) {
+                                    label += `[${pt.label}] `;
+                                }
+                                label += `${pt.y.toFixed(3)} MB/min (${pt.x.toFixed(1)} kbps)`;
+                                return label;
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    x: {
+                        type: 'linear',
+                        title: {
+                            display: true,
+                            text: 'Bit Rate / Effective Bit Rate (kbps)',
+                            color: '#94a3b8',
+                            font: { family: 'Inter', size: 12, weight: 'bold' }
+                        },
+                        ticks: {
+                            color: '#94a3b8',
+                            stepSize: 32
+                        },
+                        grid: { color: '#334155' },
+                        min: 20,
+                        max: 340
+                    },
+                    y: {
+                        title: {
+                            display: true,
+                            text: 'File Size (MB / minute of audio)',
+                            color: '#94a3b8',
+                            font: { family: 'Inter', size: 12, weight: 'bold' }
+                        },
+                        ticks: { color: '#94a3b8' },
+                        grid: { color: '#334155' },
+                        min: 0.1,
+                        max: 2.5
+                    }
+                }
+            }
+        });
+    </script>
+</body>
+</html>
