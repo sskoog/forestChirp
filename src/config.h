@@ -69,10 +69,10 @@
 //   PLAYING: Active audio playback. 
 //   STANDBY: Low-latency for synchronous audio playback. 
 //   IDLE:    Low-power (need to wake up from sleep before playback)
-#define LORA_STANDBY_TIMEOUT_MS     60000  // Slaves return to IDLE after 60 seconds of inactivity
+#define LORA_STANDBY_TIMEOUT_MS     30000  // Slaves return to IDLE after 30 seconds of inactivity
 #define LORA_STANDBY_SLEEP_MS       10     // Standby mode duty cycle sleep in ms
 #define LORA_STANDBY_RX_MS          5      // Standby mode duty cycle listen in ms
-#define LORA_STANDBY_PREAMBLE_SYMS  20     // Short preamble for standby mode (covers 18ms cycle + overhead)
+#define LORA_STANDBY_PREAMBLE_SYMS  8      // Short preamble for standby mode (continuous RX)
 #define LORA_IDLE_SLEEP_MS          300    // Idle mode duty cycle sleep in ms (3Hz wakeup cycle)
 #define LORA_IDLE_RX_MS             33     // Idle mode duty cycle listen in ms
 #define LORA_IDLE_PREAMBLE_SYMS     342    // Preamble symbols covering 350ms (covers 333ms cycle)

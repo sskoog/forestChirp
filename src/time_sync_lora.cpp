@@ -105,8 +105,11 @@ namespace TimeSyncLoRa {
         
         if (state == RADIOLIB_ERR_NONE) {
             lastTxState = RADIOLIB_ERR_NONE;
-            // Immediately return to receive mode (continuous standby RX)
-            radioModule.startReceive();
+            if (isMasterNode || slaveWaitingForResponse) {
+                radioModule.startReceive();
+            } else {
+                setSystemState(systemState, true);
+            }
             return true;
         } else {
             lastTxState = state;
@@ -126,24 +129,10 @@ namespace TimeSyncLoRa {
                 loraTxActive = false;
                 radioMode = 3; // RX
                 
-                if (isMasterNode) {
-                    if (systemState == SystemState::STANDBY) {
-                        radioModule.startReceiveDutyCycle(LORA_STANDBY_RX_MS * 1000, LORA_STANDBY_SLEEP_MS * 1000);
-                    } else {
-                        radioModule.startReceive();
-                    }
+                if (isMasterNode || slaveWaitingForResponse) {
+                    radioModule.startReceive();
                 } else {
-                    if (slaveWaitingForResponse) {
-                        radioModule.startReceive();
-                    } else {
-                        if (systemState == SystemState::IDLE) {
-                            radioModule.startReceiveDutyCycle(LORA_IDLE_RX_MS * 1000, LORA_IDLE_SLEEP_MS * 1000);
-                        } else if (systemState == SystemState::STANDBY) {
-                            radioModule.startReceiveDutyCycle(LORA_STANDBY_RX_MS * 1000, LORA_STANDBY_SLEEP_MS * 1000);
-                        } else {
-                            radioModule.startReceive();
-                        }
-                    }
+                    setSystemState(systemState, true);
                 }
                 if (lastTxState != RADIOLIB_ERR_NONE) {
                     if (isMasterNode) {
@@ -259,13 +248,8 @@ namespace TimeSyncLoRa {
             radioMode = 3;
         } 
         else if (state == SystemState::STANDBY) {
-            if (isMasterNode) {
-                radioModule.startReceive();
-            } else {
-                radioModule.standby();
-                radioModule.setPreambleLength(LORA_STANDBY_PREAMBLE_SYMS);
-                radioModule.startReceiveDutyCycle(LORA_STANDBY_RX_MS * 1000, LORA_STANDBY_SLEEP_MS * 1000);
-            }
+            radioModule.setPreambleLength(LORA_STANDBY_PREAMBLE_SYMS);
+            radioModule.startReceive(); // Continuous receive for both Master and Slaves in STANDBY
             radioMode = 3;
             lastStandbyActivityTime = millis();
         } 
@@ -696,12 +680,7 @@ namespace TimeSyncLoRa {
             }
             
             radioModule.setPreambleLength(LORA_STANDBY_PREAMBLE_SYMS);
-            if (systemState == SystemState::STANDBY) {
-                radioModule.startReceiveDutyCycle(LORA_STANDBY_RX_MS * 1000, LORA_STANDBY_SLEEP_MS * 1000);
-            } else {
-                radioModule.startReceive();
-            }
-            radioMode = 3;
+            setSystemState(systemState, true);
             vTaskDelay(pdMS_TO_TICKS(50));
         }
         lastMasterInteractionTime = now;
