@@ -204,14 +204,14 @@ public:
     }
 
     virtual bool ConsumeSample(int16_t sample[2]) override {
+        int bits = I2S_BIT_DEPTH;
         if (playScheduled) {
             while (millis() < scheduledPlayTime && playScheduled) {
-                vTaskDelay(pdMS_TO_TICKS(1));
+                writeI2SSample(0, 0, bits);
             }
             playScheduled = false;
             unmuteAmplifier();
         }
-        int bits = I2S_BIT_DEPTH;
         // Apply 1st-order high-pass filter (processFirstOrderHP)
         float hp_val = processFirstOrderHP( (float)sample[0] );
         
