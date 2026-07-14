@@ -31,6 +31,17 @@
 // Set to 1 to disable deep sleep and enable active serial debugging
 #define DEBUG_NO_SLEEP 1 
 
+// CPU clock frequency scaling configurations (used for dynamic scaling on follower nodes)
+// CPU_FCK_HIGH: Used during active playback (PLAY) and active network search (STANDBY)
+// Suitable values: 
+//   - 240: Maximum speed (highest headroom for MP3 + complex multi-channel DSP calculations, required for PSRAM stability)
+#define CPU_FCK_HIGH 240
+
+// CPU_FCK_LOW: Used during standby inactivity (IDLE) to conserve power
+// Suitable values:
+//   - 80: Lowest frequency that keeps the native USB CDC clock (48 MHz) online
+#define CPU_FCK_LOW 80
+
 // Battery SOC Thresholds for 3S Li-ion Pack (open-circuit voltage)
 #define BATTERY_MAX_VOLTAGE 12.75f      // == 100% SOC (4.25V per cell)
 #define BATTERY_HIGH_SOC_VOLTAGE 11.70f // >= 70% SOC (3.90V per cell)

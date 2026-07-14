@@ -507,6 +507,12 @@ void loop() {
     }
   }
 
+  // 11.5 Play confirmation tone once synchronized (deferred from Core 0 to Core 1)
+  if (TimeSyncLoRa::pendingSyncOkSound) {
+    TimeSyncLoRa::pendingSyncOkSound = false;
+    playSound("/lora_sync_ok.mp3");
+  }
+
   // 12. Status Indicator: Fast-blink the secondary status LED during active playback
   bool isAudioActive = (mp3 && mp3->isRunning()) || (wavGen && wavGen->isRunning());
   if (isAudioActive) {
@@ -515,11 +521,11 @@ void loop() {
     setXiaoLedMode(LED_MODE_OFF);
   }
 
-  // 13. Synchronized 1Hz Logger: Print the diagnostic table once per master second
+  // 13. Synchronized 1Hz Logger: Print the diagnostic table once per master/local second
   static unsigned long lastDebugPrintSecond = 0;
-  unsigned long currentMasterSecond = TimeSyncLoRa::getMasterTime() / 1000;
-  if (currentMasterSecond != lastDebugPrintSecond) {
-    lastDebugPrintSecond = currentMasterSecond;
+  unsigned long currentSecond = TimeSyncLoRa::isSynced() ? (TimeSyncLoRa::getMasterTime() / 1000) : (millis() / 1000);
+  if (currentSecond != lastDebugPrintSecond) {
+    lastDebugPrintSecond = currentSecond;
     printStatusSerial();
   }
 

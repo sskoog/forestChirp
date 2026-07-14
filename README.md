@@ -194,6 +194,38 @@ It occurs across all DSP configurations (regardless of audio post-processing, fi
 
 ---
 
+## Serial CLI and COM Settings
+
+To connect to any of the nodes (Master or Followers) via a serial console, use the following port configuration:
+
+### COM Port Settings
+* **Baud Rate:** `115200`
+* **Data Bits:** `8`
+* **Parity:** `None`
+* **Stop Bits:** `1`
+* **Flow Control:** `None`
+* **DTR (Data Terminal Ready):** **Asserted / HIGH** (Mandatory to allow serial outputs to flow from the ESP32-S3's native USB CDC PHY).
+* **RTS (Request to Send):** **Deasserted / LOW**
+
+### Available CLI Serial Commands
+
+Commands must be terminated with a newline character (`\n` or `\r\n`).
+
+| Command / Format | Parameters | Scope | Description |
+|---|---|---|---|
+| **`help`**, **`h`**, **`?`** | None | All | Prints the system welcome message and diagnostic boot details. |
+| **`catalog`**, **`ls`** | None | All | Prints a catalog of all stored audio files across both internal SPI Flash (LittleFS) and external PSRAM. |
+| **`test_storage`** | None | All | Executes the storage subsystem self-test, verifying LittleFS mounts, PSRAM write/read cycle integrity, checksum checks, and deletes test artifacts. |
+| **`p`** | None | All | Simulates a physical hardware button single-click event. On the Master, this triggers or stops synchronized broadcast playback across the network. |
+| **`dlna`** | None | All | Toggles the background DLNA / UPnP media renderer module on or off. |
+| **`v<volume>`** | **`<volume>`**: integer (`0` to `100`) | All | Sets the local playback volume percentage. Example: `v50` sets the volume to 50%. |
+| **`d<delay>`** | **`<delay>`**: integer (`0` to `1000` ms) | Master | Sets the Master playback scheduling offset delay. Followers use this delay to sync their playback start times. Example: `d200` schedules playback 200 ms in the future. |
+| **`m<mode>`** | **`<mode>`**: integer (`1` to `5`) | All | Sets the active DSP audio filtering mode. Example: `m3` selects the 1st-order high-pass filter. |
+| **`c <node_idx> <dqs> <dfs>`** | **`<node_idx>`**: integer (`0` to `4` for nodes A-E)<br>**`<dqs>`**: integer (Dynamic Queue Shift / degrees)<br>**`<dfs>`**: integer (Dynamic Frequency Shift / mHz) | Master | Configures the spatial parameters for a targeted node in the Master's configuration table. If `<node_idx>` matches the local node (e.g. `0` on Node A), settings apply immediately. Example: `c 3 90 400` sets Node D to 90° DQS and 400 mHz DFS. |
+| **`t <node_id> [file]`** | **`<node_id>`**: hex byte (`00` to `04`, or `FF` for broadcast)<br>**`[file]`**: string (filename path, or `"none"`) | Master | Transmits a LoRa `PLAY_TRIGGER` packet.<br><br>• **Standard Mode:** e.g., `t FF chirp.mp3` schedules all nodes to play `chirp.mp3` synchronized.<br>• **Immediate Config Mode:** e.g., `t 3 none` transmits volume, DQS, and DFS parameters to Node D. Node D applies them **instantly** to any active playback without playing or triggering a new file. |
+
+---
+
 ## Recent Firmware & Performance Architectures
 
 ### 1. Decoupled Dual-Core CPU Partitioning

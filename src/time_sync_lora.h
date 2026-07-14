@@ -45,6 +45,7 @@ namespace TimeSyncLoRa {
 
     struct __attribute__((packed)) SyncRequestPacket {
         PacketType type;      // SYNC_REQUEST
+        uint8_t node_id;      // Sender Node ID
         uint32_t seq;
         uint32_t t0;          // Client Tx Send Time
     };
@@ -91,6 +92,7 @@ namespace TimeSyncLoRa {
     //         - Duty Cycled RX: Follower oscillates between listening and sleeping to conserve power.)
     //  4 = SLEEP (Maps to SX1262 SLEEP low-power mode)
     extern volatile int radioMode;
+    extern volatile bool pendingSyncOkSound;
 
     // Module Lifecycle & Operations
     bool init(bool isMaster);
@@ -102,6 +104,7 @@ namespace TimeSyncLoRa {
     bool checkHardwareConnection();
     int32_t getClockOffset();
     uint32_t getTimeSinceLastSyncMs();
+    uint32_t getMsUntilNextSync();
  
     // Playback Coordination and Data Broadcast
     void broadcastPlayTrigger(const char* filename, uint32_t delayMs, const NodeConfig* nodeConfigs, uint8_t target_node_id = 0xFF);

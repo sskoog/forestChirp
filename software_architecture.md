@@ -140,10 +140,28 @@ Instead of keeping the SX1262 receiver on continuously (which draws ~4.5 mA), th
 | **Code Complexity** | High (requires clock-drift tracking) | **Low (no clock sync required)** |
 | **Vulnerability** | Clock drift can cause missed windows | High-frequency noise or other LoRa nodes can trigger false wakeups |
 
-**Recommendation:**
-**Strategy B (Wake-on-Radio with CAD / Light-Sleep)** is the superior choice for this project when real-time trigger responsiveness is required, as it preserves CPU RAM and executes triggers instantly without boot latency.
+---
 
-*Note: To prevent false wakeups from other LoRa networks, the firmware configures a unique **Sync Word** and uses software ID validation immediately upon wakeup. If the packet is not addressed to the node, the ESP32 returns to Light-Sleep in under 1 ms.*
+### Strategy C: Dynamic CPU Clock Scaling (Dynamic Frequency Scaling / DFS)
+Rather than putting the follower nodes into deep sleep or light sleep—which suspends native USB CDC virtual COM ports and disrupts active monitoring—followers can scale their CPU clock speed dynamically based on active state. Recent hardware integration testing uncovered critical hardware limitations that govern DFS on the ESP32-S3:
+
+1.  **Native USB CDC Clocking Requirements:**
+    *   **Limitation:** The ESP32-S3's internal hardware USB OTG/CDC controller (which exposes the virtual COM ports on the Seeed Studio board) requires a fixed **48 MHz clock** derived from the system PLL to maintain connection integrity with the host PC.
+    *   **Resolution (`SystemState::IDLE` = 80 MHz):** While running at standard crystal oscillator frequencies (e.g. `XTAL` at 20 MHz or 40 MHz with the PLL disabled) reduces active current to under 6 mA, it starves the USB controller. Setting the low-power threshold to **80 MHz** (`CPU_FCK_LOW`) keeps the system PLL active enough to synthesize the mandatory 48 MHz USB PHY clock, keeping debug logging active while still reducing baseline active power draw by **~65%** (down to ~15 mA).
+
+2.  **Octal PSRAM Controller (MSPI) Clock Alignment:**
+    *   **Limitation:** The Seeed Studio XIAO ESP32-S3 includes high-speed **Octal PSRAM** running at 80 MHz, mapped directly via the MSPI (Memories SPI) controller. The MSPI clock is tightly coupled to the system PLL. Running the CPU at underclocked frequencies (e.g. 160 MHz) during active states shifts the MSPI clock dividers, immediately corrupting mapped memory pages. Accessing the audio buffer or the Helix MP3 decoder structures in PSRAM then instantly triggers a `LoadStoreProhibited` CPU hardware exception.
+    *   **Resolution (`SystemState::PLAY` / `STANDBY` = 240 MHz):** During active playback and continuous LoRa network searching, the follower runs at its default **240 MHz** (`CPU_FCK_HIGH`), maintaining perfect PSRAM clock alignment and full DSP execution headroom.
+
+3.  **Redundant Clock Switch & SPI Protection:**
+    *   **Limitation:** Calling the Espressif SDK `setCpuFrequencyMhz()` halts the CPU clock and re-configures the PLL dividers. If executed during active SPI transactions or while LoRa packets are being received/transmitted, it corrupts the peripheral registers and clears interrupt lines on the SX1262 LoRa module.
+    *   **Resolution:** The state machine checks the current clock frequency via `getCpuFrequencyMhz()` and only performs a hardware clock switch when transitioning into or out of `IDLE` state, preventing redundant divider calculations. Furthermore, a `getCpuFrequencyMhz() != CPU_FCK_HIGH` guard is placed in `init()` to prevent early startup clock shifts from corrupting the mapped PSRAM partition before the initial welcome files are decoded.
+
+**Recommendation:**
+*   **Strategy B (Wake-on-Radio / Light Sleep)** is recommended for production deployments where absolute maximum battery life is required.
+*   **Strategy C (Dynamic CPU Clock Scaling)** is implemented on **Node D** for development and telemetry testing, enabling significant power savings while keeping the serial debugging consoles fully active and readable.
+
+*Note: To prevent multi-core heap corruption, followers defer audio triggers received in the background LoRa task (Core 0) using a thread-safe flag, executing `playSound()` safely in the main loop context (Core 1).*
 
 ---
 

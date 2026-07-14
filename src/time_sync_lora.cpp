@@ -47,6 +47,7 @@ namespace TimeSyncLoRa {
     }
 
     volatile int radioMode = 0;
+    volatile bool pendingSyncOkSound = false;
     volatile SystemState systemState = SystemState::STANDBY;
     static uint32_t lastStandbyActivityTime = 0;
     static uint32_t lastMasterInteractionTime = 0;
@@ -218,6 +219,14 @@ namespace TimeSyncLoRa {
                       systemStateToString(oldState), 
                       systemStateToString(state));
 
+        #if (NODE_ID == NODE_D)
+        uint32_t targetFreq = (state == SystemState::IDLE) ? CPU_FCK_LOW : CPU_FCK_HIGH;
+        if (getCpuFrequencyMhz() != targetFreq) {
+            setCpuFrequencyMhz(targetFreq);
+            Serial.printf("[Power] Node D set CPU clock to %d MHz (%s)\n", targetFreq, systemStateToString(state));
+        }
+        #endif
+
         if (!loraInitialized) return;
 
         SpiLock lock;
@@ -240,6 +249,16 @@ namespace TimeSyncLoRa {
     }
 
     bool init(bool isMaster) {
+        Serial.printf("[LoRa] Packet sizes | Request: %d, Response: %d\n", 
+                      (int)sizeof(SyncRequestPacket), (int)sizeof(SyncResponsePacket));
+
+        #if (NODE_ID == NODE_D)
+        if (getCpuFrequencyMhz() != CPU_FCK_HIGH) {
+            setCpuFrequencyMhz(CPU_FCK_HIGH);
+            Serial.printf("[Power] Node D initialized CPU clock at %d MHz\n", CPU_FCK_HIGH);
+        }
+        #endif
+
         pinMode(LORA_DIO1, INPUT);
         pinMode(LORA_BUSY, INPUT);
         pinMode(LORA_NSS, OUTPUT);
@@ -346,6 +365,7 @@ namespace TimeSyncLoRa {
 
         SyncRequestPacket request;
         request.type = PacketType::SYNC_REQUEST;
+        request.node_id = NODE_ID;
         request.seq = ++requestSequence;
         request.t0 = millis();
 
@@ -390,9 +410,9 @@ namespace TimeSyncLoRa {
                             response.t1 = t1;
                             response.t2 = millis();
 
-                            if (startNonBlockingTransmit((uint8_t*)&response, sizeof(SyncResponsePacket))) {
-                                Serial.printf("[LoRa] Received Slave sync request | Seq: %u | t0: %u. Sent response.\n", req->seq, req->t0);
-                            }
+                             if (startNonBlockingTransmit((uint8_t*)&response, sizeof(SyncResponsePacket))) {
+                                 Serial.printf("[LoRa] Received Slave %d sync request | Seq: %u | t0: %u. Sent response.\n", req->node_id, req->seq, req->t0);
+                             }
                         } else {
                             if (!loraTxActive) {
                                 radioModule.startReceive();
@@ -459,7 +479,7 @@ namespace TimeSyncLoRa {
                     if (state == RADIOLIB_ERR_NONE) {
                         triggerWioLoRaBlink();
                         PacketType type = (PacketType)rxBuf[0];
-                        if (type != PacketType::SYNC_RESPONSE) {
+                        if (type == PacketType::PLAY_TRIGGER || type == PacketType::WARM_UP) {
                             lastStandbyActivityTime = now;
                         }
 
@@ -483,7 +503,7 @@ namespace TimeSyncLoRa {
                                     static bool hasReceivedInitialSync = false;
                                     if (!hasReceivedInitialSync) {
                                         hasReceivedInitialSync = true;
-                                        playSound("/lora_sync_ok.mp3");
+                                        pendingSyncOkSound = true;
                                     }
                                 } else {
                                     clockOffset = (int32_t)(0.8f * clockOffset + 0.2f * currentOffset);
@@ -517,24 +537,33 @@ namespace TimeSyncLoRa {
                                 static uint32_t lastReceivedPlayTime = 0;
                                 if (trigger->playTime != lastReceivedPlayTime) {
                                     lastReceivedPlayTime = trigger->playTime;
-                                    strncpy(pendingPlayFile, trigger->filename, sizeof(pendingPlayFile) - 1);
-                                    pendingPlayMasterTime = trigger->playTime;
-                                    hasPendingPlay = true;
                                     
                                     int node_idx = NODE_ID;
-                                    if (node_idx >= 1 && node_idx < 5) {
-                                        int trigger_idx = node_idx - 1;
-                                        // Apply synchronized volume from target node config (offset by 1)
-                                        setTargetVolume_log(trigger->nodeConfigs[trigger_idx].getVolume());
+                                    int trigger_idx = node_idx - 1;
+
+                                    if (strcmp(trigger->filename, "none") == 0 || strcmp(trigger->filename, "/none") == 0) {
+                                        if (node_idx >= 1 && node_idx < 5) {
+                                            setTargetVolume_log(trigger->nodeConfigs[trigger_idx].getVolume());
+                                            activeDqsDegrees = trigger->nodeConfigs[trigger_idx].getDqsDegrees();
+                                            activeDfsFreqMh = trigger->nodeConfigs[trigger_idx].getDfsFreqMhz();
+                                            Serial.printf("[LoRa] Applied immediate config for targeted Node %d (no playback): Vol=%.3f, DQS=%d deg, DFS=%d mHz\n", 
+                                                          node_idx, trigger->nodeConfigs[trigger_idx].getVolume(), activeDqsDegrees, activeDfsFreqMh);
+                                        }
+                                    } else {
+                                        strncpy(pendingPlayFile, trigger->filename, sizeof(pendingPlayFile) - 1);
+                                        pendingPlayMasterTime = trigger->playTime;
+                                        hasPendingPlay = true;
                                         
-                                        activeDqsDegrees = trigger->nodeConfigs[trigger_idx].getDqsDegrees();
-                                        activeDfsFreqMh = trigger->nodeConfigs[trigger_idx].getDfsFreqMhz();
-                                        Serial.printf("[LoRa] Applied config for targeted Node %d: Vol=%.3f, DQS=%d deg, DFS=%d mH\n", 
-                                                      node_idx, trigger->nodeConfigs[trigger_idx].getVolume(), activeDqsDegrees, activeDfsFreqMh);
+                                        if (node_idx >= 1 && node_idx < 5) {
+                                            setTargetVolume_log(trigger->nodeConfigs[trigger_idx].getVolume());
+                                            activeDqsDegrees = trigger->nodeConfigs[trigger_idx].getDqsDegrees();
+                                            activeDfsFreqMh = trigger->nodeConfigs[trigger_idx].getDfsFreqMhz();
+                                            Serial.printf("[LoRa] Applied config for targeted Node %d: Vol=%.3f, DQS=%d deg, DFS=%d mHz\n", 
+                                                          node_idx, trigger->nodeConfigs[trigger_idx].getVolume(), activeDqsDegrees, activeDfsFreqMh);
+                                        }
+                                        Serial.printf("[LoRa] Play trigger received: %s at master time: %u\n", 
+                                                      pendingPlayFile, pendingPlayMasterTime);
                                     }
-                                    
-                                    Serial.printf("[LoRa] Play trigger received: %s at master time: %u\n", 
-                                                  pendingPlayFile, pendingPlayMasterTime);
                                 } else {
                                     Serial.printf("[LoRa] Ignored duplicate play trigger for time: %u\n", trigger->playTime);
                                 }
