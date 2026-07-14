@@ -88,11 +88,6 @@ namespace TimeSyncLoRa {
     static volatile uint32_t pendingPlayMasterTime = 0;
     static volatile bool hasPendingPlay = false;
 
-    // Calculate preamble symbols dynamically at compile time to satisfy the overlap guarantee:
-    // Ts_micro = (2^SF) * 1000 / BW_kHz
-    // Preamble_symbols = ceil((Sleep_ms + Rx_ms) * 1000 / Ts_micro)
-    static constexpr uint32_t TS_MICRO = ((1ULL << LORA_SF) * 1000) / LORA_BANDWIDTH;
-    static constexpr uint16_t LORA_PREAMBLE_SYMBOLS = ((LORA_SLEEP_MS + LORA_RX_MS) * 1000 + TS_MICRO - 1) / TS_MICRO;
 
     static bool loraTxActive = false;
     static int lastTxState = RADIOLIB_ERR_NONE;
@@ -132,13 +127,19 @@ namespace TimeSyncLoRa {
                 radioMode = 3; // RX
                 
                 if (isMasterNode) {
-                    radioModule.startReceive();
+                    if (systemState == SystemState::STANDBY) {
+                        radioModule.startReceiveDutyCycle(LORA_STANDBY_RX_MS * 1000, LORA_STANDBY_SLEEP_MS * 1000);
+                    } else {
+                        radioModule.startReceive();
+                    }
                 } else {
                     if (slaveWaitingForResponse) {
                         radioModule.startReceive();
                     } else {
                         if (systemState == SystemState::IDLE) {
                             radioModule.startReceiveDutyCycle(LORA_IDLE_RX_MS * 1000, LORA_IDLE_SLEEP_MS * 1000);
+                        } else if (systemState == SystemState::STANDBY) {
+                            radioModule.startReceiveDutyCycle(LORA_STANDBY_RX_MS * 1000, LORA_STANDBY_SLEEP_MS * 1000);
                         } else {
                             radioModule.startReceive();
                         }
@@ -160,13 +161,19 @@ namespace TimeSyncLoRa {
                 radioMode = 3; // RX
                 
                 if (isMasterNode) {
-                    radioModule.startReceive();
+                    if (systemState == SystemState::STANDBY) {
+                        radioModule.startReceiveDutyCycle(LORA_STANDBY_RX_MS * 1000, LORA_STANDBY_SLEEP_MS * 1000);
+                    } else {
+                        radioModule.startReceive();
+                    }
                 } else {
                     if (slaveWaitingForResponse) {
                         radioModule.startReceive();
                     } else {
                         if (systemState == SystemState::IDLE) {
                             radioModule.startReceiveDutyCycle(LORA_IDLE_RX_MS * 1000, LORA_IDLE_SLEEP_MS * 1000);
+                        } else if (systemState == SystemState::STANDBY) {
+                            radioModule.startReceiveDutyCycle(LORA_STANDBY_RX_MS * 1000, LORA_STANDBY_SLEEP_MS * 1000);
                         } else {
                             radioModule.startReceive();
                         }
@@ -247,7 +254,7 @@ namespace TimeSyncLoRa {
         else if (state == SystemState::STANDBY) {
             radioModule.standby();
             radioModule.setPreambleLength(LORA_STANDBY_PREAMBLE_SYMS);
-            radioModule.startReceive();
+            radioModule.startReceiveDutyCycle(LORA_STANDBY_RX_MS * 1000, LORA_STANDBY_SLEEP_MS * 1000);
             radioMode = 3;
             lastStandbyActivityTime = millis();
         } 
@@ -353,8 +360,12 @@ namespace TimeSyncLoRa {
             return false;
         }
 
-        // 4. Put the radio in receive mode (continuous standby for both Master and Slave initially)
-        state = radioModule.startReceive();
+        // 4. Put the radio in receive mode (standby duty cycle initially)
+        if (systemState == SystemState::STANDBY) {
+            state = radioModule.startReceiveDutyCycle(LORA_STANDBY_RX_MS * 1000, LORA_STANDBY_SLEEP_MS * 1000);
+        } else {
+            state = radioModule.startReceive();
+        }
         if (state != RADIOLIB_ERR_NONE) {
             Serial.printf("[LoRa] startReceive failed, code: %d\n", state);
             radioMode = -1;
@@ -481,6 +492,8 @@ namespace TimeSyncLoRa {
                 slaveWaitingForResponse = false;
                 if (systemState == SystemState::IDLE) {
                     radioModule.startReceiveDutyCycle(LORA_IDLE_RX_MS * 1000, LORA_IDLE_SLEEP_MS * 1000);
+                } else if (systemState == SystemState::STANDBY) {
+                    radioModule.startReceiveDutyCycle(LORA_STANDBY_RX_MS * 1000, LORA_STANDBY_SLEEP_MS * 1000);
                 } else {
                     radioModule.startReceive();
                 }
@@ -543,7 +556,13 @@ namespace TimeSyncLoRa {
 
                             if (slaveWaitingForResponse) {
                                 slaveWaitingForResponse = false;
-                                radioModule.startReceive();
+                                if (systemState == SystemState::IDLE) {
+                                    radioModule.startReceiveDutyCycle(LORA_IDLE_RX_MS * 1000, LORA_IDLE_SLEEP_MS * 1000);
+                                } else if (systemState == SystemState::STANDBY) {
+                                    radioModule.startReceiveDutyCycle(LORA_STANDBY_RX_MS * 1000, LORA_STANDBY_SLEEP_MS * 1000);
+                                } else {
+                                    radioModule.startReceive();
+                                }
                             }
                         } 
                         else if (type == PacketType::WARM_UP && len >= sizeof(WarmUpPacket)) {
@@ -611,6 +630,8 @@ namespace TimeSyncLoRa {
                 if (!loraTxActive) {
                     if (systemState == SystemState::IDLE) {
                         radioModule.startReceiveDutyCycle(LORA_IDLE_RX_MS * 1000, LORA_IDLE_SLEEP_MS * 1000);
+                    } else if (systemState == SystemState::STANDBY) {
+                        radioModule.startReceiveDutyCycle(LORA_STANDBY_RX_MS * 1000, LORA_STANDBY_SLEEP_MS * 1000);
                     } else {
                         radioModule.startReceive();
                     }
@@ -684,7 +705,11 @@ namespace TimeSyncLoRa {
             }
             
             radioModule.setPreambleLength(LORA_STANDBY_PREAMBLE_SYMS);
-            radioModule.startReceive();
+            if (systemState == SystemState::STANDBY) {
+                radioModule.startReceiveDutyCycle(LORA_STANDBY_RX_MS * 1000, LORA_STANDBY_SLEEP_MS * 1000);
+            } else {
+                radioModule.startReceive();
+            }
             radioMode = 3;
             vTaskDelay(pdMS_TO_TICKS(50));
         }
@@ -748,7 +773,7 @@ namespace TimeSyncLoRa {
         if (nodeConfigs) {
             activeDqsDegrees = nodeConfigs[NODE_ID].getDqsDegrees();
             activeDfsFreqMh = nodeConfigs[NODE_ID].getDfsFreqMhz();
-            Serial.printf("[LoRa] Master applied local config: DQS=%d deg, DFS=%d mH\n", 
+            Serial.printf("[LoRa] Master applied local config: DQS=%d deg, DFS=%d mHz\n", 
                           activeDqsDegrees, activeDfsFreqMh);
         } else {
             activeDqsDegrees = 0;
