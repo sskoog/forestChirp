@@ -227,6 +227,7 @@ private:
 };
 
 void stopAudioStreams() {
+  playScheduled = false; // Cancel any active scheduled play wait
   if (mp3 && mp3->isRunning()) {
       mp3->stop();
   }

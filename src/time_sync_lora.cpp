@@ -263,6 +263,9 @@ namespace TimeSyncLoRa {
         } 
         else if (state == SystemState::PLAY) {
             lastStandbyActivityTime = millis();
+            if (!isMasterNode) {
+                radioModule.startReceive(); // Continuous receive for immediate trigger checks during playback
+            }
         }
     }
 
@@ -827,6 +830,10 @@ namespace TimeSyncLoRa {
             return true;
         }
         return false;
+    }
+
+    bool hasPendingTrigger() {
+        return hasPendingPlay;
     }
 
     void sendNodeAData(uint8_t buttonState) {

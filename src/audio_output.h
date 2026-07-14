@@ -5,6 +5,7 @@
 #include <AudioOutputI2S.h>
 #include "config.h"
 #include <driver/i2s.h>
+#include "time_sync_lora.h"
 
 // External dependencies defined in main.cpp
 extern volatile int currentDspMode;
@@ -254,6 +255,10 @@ public:
         int bits = I2S_BIT_DEPTH;
         if (playScheduled) {
             while (millis() < scheduledPlayTime && playScheduled) {
+                if (TimeSyncLoRa::hasPendingTrigger()) {
+                    playScheduled = false;
+                    return false; // Abort sample processing to handle the new trigger immediately
+                }
                 writeI2SSample(0, 0, bits);
             }
             playScheduled = false;
