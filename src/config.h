@@ -92,8 +92,13 @@
 // Auto-playback settings
 #define AUTO_PLAY_INTERVAL           15000   // (ms) Sleep interval between playbacks (15 seconds in ms)
 
-// Onboard file to play during synchronized triggers (placed in LittleFS /data)
-#define SYNC_PLAY_FILE "/forest_sound.mp3"
+// Onboard file to play during system events
+// Define only the prefix of the file name, and it will automagically pick a random file that starts with this prefix
+#define SYSTEM_SOUND_INIT        "initialized"
+#define SYSTEM_SOUND_BAT_LOW     "battery_low"
+#define SYSTEM_SOUND_BAT_HIGH    "battery_high"
+#define SYSTEM_SOUND_BAT_MEDIUM  "battery_medium"
+#define SYSTEM_SOUND_LORA_OK     "lora_sync_ok"
 
 // Synchronized playback scheduling delay from Master button trigger (in ms)
 // --> This needs to be higher than the worst-case LORA sync time, covering Time-on-Air (~130ms) and node wake-up from sleep

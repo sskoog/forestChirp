@@ -168,16 +168,6 @@ String getFileCategory(const String& filename) {
     if (name.startsWith("/")) {
         name = name.substring(1);
     }
-    
-    // Check if it's a known system file first
-    if (name == "initialized.mp3" ||
-        name == "battery_high.mp3" ||
-        name == "battery_medium.mp3" ||
-        name == "battery_low.mp3" ||
-        name == "lora_sync_ok.mp3" ||
-        name == "radio_failed.mp3") {
-        return "system";
-    }
 
     // 1. If it has a slash, use the directory structure (emulating folders)
     int slashIdx = name.indexOf('/');

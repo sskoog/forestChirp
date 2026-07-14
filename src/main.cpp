@@ -34,6 +34,10 @@ bool tempSensorOk = false;
 bool loraInitOk = false;
 bool fileSystemOk = false;
 
+// Init-sound flags, to queue them in the right order at bootup
+bool playInitSound = false;
+bool playBatterySound = false;
+
 // Saved boot/reset states for deferred diagnostic reporting
 esp_sleep_wakeup_cause_t bootWakeupCause;
 esp_reset_reason_t bootResetReason;
@@ -83,8 +87,7 @@ void toggleDlnaMode() {
     // Re-initialize LoRa Module and set to standby/RX
     TimeSyncLoRa::init(NODE_ID == NODE_A);
     Serial.println("[Mode] LoRa Mode re-enabled.");
-    
-    playSound("initialized.mp3");
+
   } else {
     Serial.println("\n[Mode] Switching from LoRa Mode to DLNA Mode...\n");
     
@@ -387,7 +390,7 @@ void setup() {
   // Trigger initialized sound on hardware boot/reset or button-triggered wakeup
   if (bootResetReason == ESP_RST_POWERON || bootResetReason == ESP_RST_EXT || bootTriggeredByButton) {
     setWioLedMode(LED_MODE_ON); // Turn green LED ON
-    playRandomAudioFile("initialized");
+    playInitSound = true;
   }
 
 
@@ -455,29 +458,32 @@ void task_main(void *pvParameters) {
       updateTestTone();
     }
 
-    // 8: Startup Sequence Tracking: Monitor if the initialization sound is currently playing
-    static bool wasInitSoundPlaying = false;
-    if (currentPlayingFile.endsWith("initialized.mp3")) {
-      wasInitSoundPlaying = true;
-    }
-
-    // 9: Audio Decoding Poll: Poll the MP3 decoding loop to stream active samples to I2S
-    handleAudioState();
-
-    // 10: Play battery status directly after init-sound
-    if (wasInitSoundPlaying && currentPlayingFile == "" && currentPlaybackState == PLAYSTATE_IDLE) {
-      wasInitSoundPlaying = false;
-      float voltage = getVbat();
-      const char* level = getBatteryChargeLevel();
-      Serial.printf("[System] Battery voltage after init: %.3f V (%s).\n", voltage, level);
-      if (strcmp(level, "HIGH") == 0) {
-        playRandomAudioFile("battery_high");
-      } else if (strcmp(level, "LOW") == 0) {
-        playRandomAudioFile("battery_low");
-      } else {
-        playRandomAudioFile("battery_medium");
+    // 8: Startup Sequence Tracking: Play init sounds in the right order, and only once.
+    if (currentPlaybackState == PLAYSTATE_IDLE) {
+      // If no sound is playing...
+      if ( playInitSound ) {
+        // This flag is set in setup()
+        playRandomAudioFile( SYSTEM_SOUND_INIT);
+        playInitSound = false; // Don't play it again
+        playBatterySound = true;  // Play this one after init-sound
+      } 
+      if (playBatterySound) {
+        playBatterySound = false;  // Don't play it again
+        float voltage = getVbat();
+        const char* level = getBatteryChargeLevel();
+        Serial.printf("[System] Battery voltage after init: %.3f V (%s).\n", voltage, level);
+        if (strcmp(level, "HIGH") == 0) {
+          playRandomAudioFile( SYSTEM_SOUND_BAT_HIGH );
+        } else if (strcmp(level, "LOW") == 0) {
+          playRandomAudioFile( SYSTEM_SOUND_BAT_LOW );
+        } else {
+          playRandomAudioFile( SYSTEM_SOUND_BAT_MEDIUM );
+        }
       }
     }
+    
+    // 9: Audio Decoding Poll: Poll the MP3 decoding loop to stream active samples to I2S
+    handleAudioState();
 
     // 10: LoRa Power State Sync: Switch system state to PLAY during playback to inhibit SPI conflicts
     if (TimeSyncLoRa::radioMode > 0) {
@@ -756,7 +762,7 @@ void handleSerialCommands() {
     }
     else if (cmd == "a") {
       Serial.println("\n[Audio Debug] Starting playback of radio_ok variety and polling variables...");
-      playRandomAudioFile("radio_ok");
+      playRandomAudioFile( SYSTEM_SOUND_LORA_OK );
       unsigned long start = millis();
       while (millis() - start < 4000) {
         bool isAudioActive = (mp3 && mp3->isRunning()) || (wavGen && wavGen->isRunning());
