@@ -416,7 +416,6 @@ namespace TimeSyncLoRa {
                     int state = radioModule.readData(rxBuf, len);
                     if (state == RADIOLIB_ERR_NONE) {
                         triggerWioLoRaBlink();
-                        lastMasterInteractionTime = millis();
 
                         PacketType type = (PacketType)rxBuf[0];
                         if (type == PacketType::SYNC_REQUEST && len >= sizeof(SyncRequestPacket)) {
@@ -568,7 +567,10 @@ namespace TimeSyncLoRa {
                                     int node_idx = NODE_ID;
                                     int trigger_idx = node_idx - 1;
 
-                                    if (strcmp(trigger->filename, "none") == 0 || strcmp(trigger->filename, "/none") == 0) {
+                                     if (strcmp(trigger->filename, "none") == 0 || 
+                                         strcmp(trigger->filename, "/none") == 0 || 
+                                         trigger->filename[0] == '\0' || 
+                                         strcmp(trigger->filename, "/") == 0) {
                                         if (node_idx >= 1 && node_idx < 5) {
                                             setTargetVolume_log(trigger->nodeConfigs[trigger_idx].getVolume());
                                             activeDqsDegrees = trigger->nodeConfigs[trigger_idx].getDqsDegrees();
@@ -875,7 +877,6 @@ namespace TimeSyncLoRa {
         // Send over LoRa asynchronously
         bool success = startNonBlockingTransmit((uint8_t*)&packet, sizeof(NodeADataPacket));
         if (success) {
-            lastMasterInteractionTime = millis();
             lastSentPot1 = curPot1;
             lastSentPot2 = curPot2;
             lastSentButton = buttonState;

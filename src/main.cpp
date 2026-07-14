@@ -739,7 +739,9 @@ void handleSerialCommands() {
             fn = "/lora_sync_ok.mp3";
           }
         }
-        if (!fn.startsWith("/")) {
+        if (fn == "none" || fn == "/none" || fn == "NULL" || fn == "/NULL") {
+          fn = "";
+        } else if (!fn.startsWith("/")) {
           fn = "/" + fn;
         }
         
