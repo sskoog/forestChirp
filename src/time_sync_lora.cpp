@@ -50,10 +50,10 @@ namespace TimeSyncLoRa {
     volatile bool pendingSyncOkSound = false;
 
     SlaveTracker slaveTrackers[4] = {
-        {1, false, 0, 0, {255, 0, 0}}, // Node B (Slave 1)
-        {2, false, 0, 0, {255, 0, 0}}, // Node C (Slave 2)
-        {3, false, 0, 0, {255, 0, 0}}, // Node D (Slave 3)
-        {4, false, 0, 0, {255, 0, 0}}  // Node E (Slave 4)
+        {1, false, 0, 0, {255, 0, 0}, 0}, // Node B (Slave 1)
+        {2, false, 0, 0, {255, 0, 0}, 0}, // Node C (Slave 2)
+        {3, false, 0, 0, {255, 0, 0}, 0}, // Node D (Slave 3)
+        {4, false, 0, 0, {255, 0, 0}, 0}  // Node E (Slave 4)
     };
 
     volatile SystemState systemState = SystemState::STANDBY;
@@ -374,6 +374,7 @@ namespace TimeSyncLoRa {
         SyncRequestPacket request;
         request.type = PacketType::SYNC_REQUEST;
         request.node_id = NODE_ID;
+        request.vBat = (uint8_t)constrain(roundf(getVbat() * 10.0f), 0, 255);
         request.seq = ++requestSequence;
         request.t0 = millis();
 
@@ -394,6 +395,16 @@ namespace TimeSyncLoRa {
 
         // Master Node Logic
         if (isMasterNode) {
+            uint32_t now = millis();
+            static uint32_t lastOnlineCheck = 0;
+            if (now - lastOnlineCheck > 1000) {
+                lastOnlineCheck = now;
+                for (int i = 0; i < 4; i++) {
+                    if (slaveTrackers[i].lastSeenTimestamp != 0 && (now - slaveTrackers[i].lastSeenTimestamp > 60000)) {
+                        slaveTrackers[i].online = false;
+                    }
+                }
+            }
             if (digitalRead(LORA_DIO1) == HIGH) {
                 uint32_t t1 = millis();
                 
@@ -416,6 +427,7 @@ namespace TimeSyncLoRa {
                                 slaveTrackers[trackerIdx].online = true;
                                 slaveTrackers[trackerIdx].lastSeenTimestamp = millis();
                                 slaveTrackers[trackerIdx].lastSentTimestamp = millis();
+                                slaveTrackers[trackerIdx].vBat = req->vBat;
                             }
 
                             SyncResponsePacket response;
@@ -896,9 +908,9 @@ namespace TimeSyncLoRa {
 
     void printSlaveStatusTable() {
         Serial.println("\n--- [SLAVE MONITORING TABLE] ---");
-        Serial.printf("%-8s | %-8s | %-8s | %-10s | %-10s | %-6s | %-9s | %-9s\n",
-                      "Node ID", "Name", "Status", "Last Seen", "Last Sent", "Volume", "DQS (deg)", "DFS (mHz)");
-        Serial.println("-----------------------------------------------------------------------------------");
+        Serial.printf("%-8s | %-8s | %-8s | %-10s | %-10s | %-7s | %-6s | %-9s | %-9s\n",
+                      "Node ID", "Name", "Status", "Last Seen", "Last Sent", "Battery", "Volume", "DQS (deg)", "DFS (mHz)");
+        Serial.println("---------------------------------------------------------------------------------------------");
         
         uint32_t now = millis();
         for (int i = 0; i < 4; i++) {
@@ -906,7 +918,7 @@ namespace TimeSyncLoRa {
             String nodeName = String("Node ") + nameChar;
             String slaveLabel = String("Slave ") + (i + 1);
             
-            bool isOnline = slaveTrackers[i].online && (now - slaveTrackers[i].lastSeenTimestamp <= 65000);
+            bool isOnline = slaveTrackers[i].online && (now - slaveTrackers[i].lastSeenTimestamp <= 60000);
             String statusStr = isOnline ? "ONLINE" : "OFFLINE";
             
             String lastSeenStr = "never";
@@ -919,6 +931,11 @@ namespace TimeSyncLoRa {
                 lastSentStr = String((float)(now - slaveTrackers[i].lastSentTimestamp) / 1000.0f, 2) + "s";
             }
             
+            String batStr = "N/A";
+            if (slaveTrackers[i].vBat != 0) {
+                batStr = String((float)slaveTrackers[i].vBat / 10.0f, 1) + " V";
+            }
+
             float vol = slaveTrackers[i].config.getVolume();
             int volPct = (int)roundf((vol / VOLUME_LOG_MAX) * 100.0f);
             if (volPct < 0) volPct = 0;
@@ -928,18 +945,19 @@ namespace TimeSyncLoRa {
             String dqsStr = String(slaveTrackers[i].config.getDqsDegrees()) + " deg";
             String dfsStr = String(slaveTrackers[i].config.getDfsFreqMhz()) + " mHz";
             
-            Serial.printf("%-8s | %-8s | %-8s | %10s | %10s | %6s | %9s | %9s\n",
+            Serial.printf("%-8s | %-8s | %-8s | %10s | %10s | %7s | %6s | %9s | %9s\n",
                           nodeName.c_str(),
                           slaveLabel.c_str(),
                           statusStr.c_str(),
                           lastSeenStr.c_str(),
                           lastSentStr.c_str(),
+                          batStr.c_str(),
                           volStr.c_str(),
                           dqsStr.c_str(),
                           dfsStr.c_str()
                          );
         }
-        Serial.println("-----------------------------------------------------------------------------------\n");
+        Serial.println("---------------------------------------------------------------------------------------------\n");
     }
 
 } // namespace TimeSyncLoRa

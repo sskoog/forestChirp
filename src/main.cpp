@@ -549,6 +549,29 @@ void handleSerialCommands() {
     else if (cmd == "online" || cmd == "slaves") {
       TimeSyncLoRa::printSlaveStatusTable();
     }
+    else if (cmd.startsWith("s ")) {
+      int node_idx = 0;
+      int online_val = 0;
+      int vbat_val = 0;
+      if (sscanf(cmd.c_str(), "s %d %d %d", &node_idx, &online_val, &vbat_val) == 3) {
+        if (node_idx >= 1 && node_idx <= 4) {
+          int idx = node_idx - 1;
+          TimeSyncLoRa::slaveTrackers[idx].online = (online_val != 0);
+          TimeSyncLoRa::slaveTrackers[idx].vBat = (uint8_t)constrain(vbat_val, 0, 255);
+          if (online_val != 0) {
+            TimeSyncLoRa::slaveTrackers[idx].lastSeenTimestamp = millis(); // Refresh last seen
+          } else {
+            TimeSyncLoRa::slaveTrackers[idx].lastSeenTimestamp = 0; // Clear last seen
+          }
+          Serial.printf("[Serial] Forced Slave %d status: Online=%d, vBat=%d (%0.1f V)\n", 
+                        node_idx, online_val, vbat_val, vbat_val / 10.0f);
+        } else {
+          Serial.println("[Serial] Error: Node ID must be 1 to 4.");
+        }
+      } else {
+        Serial.println("[Serial] Error: Invalid format. Use 's <slave_idx_1_to_4> <online_0_or_1> <vbat_scaled_V_10>'");
+      }
+    }
     else if (cmd == "catalog" || cmd == "ls") {
       printStorageCatalog();
     }

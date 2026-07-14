@@ -46,6 +46,7 @@ namespace TimeSyncLoRa {
     struct __attribute__((packed)) SyncRequestPacket {
         PacketType type;      // SYNC_REQUEST
         uint8_t node_id;      // Sender Node ID
+        uint8_t vBat;         // Battery voltage scaled (V*10)
         uint32_t seq;
         uint32_t t0;          // Client Tx Send Time
     };
@@ -100,6 +101,7 @@ namespace TimeSyncLoRa {
         uint32_t lastSeenTimestamp; // Millis of last received packet
         uint32_t lastSentTimestamp; // Millis of last transmitted packet
         NodeConfig config;          // Current spatial configuration
+        uint8_t vBat;               // Battery voltage scaled (V*10)
     };
 
     extern SlaveTracker slaveTrackers[4];
