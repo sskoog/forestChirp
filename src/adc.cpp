@@ -155,11 +155,7 @@ void updateAdcReadings() {
     vbatBuffer.push(analogRead(BATTERY_ADC_PIN));
     // Restore output drive to avoid amplifier shutdown on battery-less nodes
     pinMode(AMP_SD_PIN, OUTPUT);
-    if (getVbat() >= 2.0f) {
-        digitalWrite(AMP_SD_PIN, HIGH);
-    } else {
-        digitalWrite(AMP_SD_PIN, LOW);
-    }
+    digitalWrite(AMP_SD_PIN, HIGH);
   }
   
 }

@@ -110,11 +110,7 @@ void muteAmplifier() {
 
 void unmuteAmplifier() {
     pinMode(AMP_SD_PIN, OUTPUT);
-    if (getVbat() >= 2.0f) {
-        digitalWrite(AMP_SD_PIN, HIGH);
-    } else {
-        digitalWrite(AMP_SD_PIN, LOW); // Keep muted on USB power to avoid transient brownouts
-    }
+    digitalWrite(AMP_SD_PIN, HIGH);
     ampIsMuted = false;
 }
 
