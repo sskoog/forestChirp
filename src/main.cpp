@@ -61,8 +61,6 @@ TimeSyncLoRa::NodeConfig targetNodeConfigs[5] = {
   {255, 0, 0}          // Dummy
 };
 
-
-
 // WiFi WebServer instance
 WebServer server(80);
 
@@ -105,7 +103,7 @@ void toggleDlnaMode() {
       unsigned long start = millis();
       while (WiFi.status() != WL_CONNECTED && (millis() - start < 8000)) {
         digitalWrite(LED_PIN, !digitalRead(LED_PIN)); // Flash LED during connection
-        delay(300);
+        vTaskDelay(pdMS_TO_TICKS(300));
       }
       
       if (WiFi.status() == WL_CONNECTED) {
@@ -150,6 +148,7 @@ volatile uint32_t scheduledPlayTime = 0;
 volatile bool playScheduled = false;
 char scheduledPlayFile[64] = {0};
 void task_lora(void *pvParameters);
+void task_main_loop(void *pvParameters);
 
 
 // ------------------- Task definitions ------------------- //
@@ -215,7 +214,7 @@ void goToSleep() {
 
   Serial.println("[Power] Deep Sleep active. Goodnight. Waiting 5s before shutting down USB...");
   Serial.flush();
-  delay(5000);
+  vTaskDelay(pdMS_TO_TICKS(5000));
   
   esp_deep_sleep_start();
 }
@@ -399,151 +398,164 @@ void setup() {
   // Start the background LoRa updates task on Core 0
   // Priority 5 = Medium
   xTaskCreatePinnedToCore(task_lora, "lora_task", 4096, NULL, 5, NULL, 0);
+
+  // Start the custom main loop task on Core 1
+  // Priority 2 = Higher than buttons/leds (Priority 1) to prevent audio decoding jitter
+  xTaskCreatePinnedToCore(task_main, "main_loop_task", 8192, NULL, 2, NULL, 1);
 }
 
 
 
 void loop() {
-  // 1.5. DLNA Media Renderer Processing: Handle WiFi and UPnP requests if active
-  if (dlnaModeActive) {
-    server.handleClient();
-    dlnaRenderer.loop();
-    
+  // Free the default Arduino loop task immediately, as we run our own custom main_loop_task
+  vTaskDelete(NULL);
+}
+
+void task_main(void *pvParameters) {
+  for (;;) {
+    // 1: DLNA Media Renderer Processing: Handle WiFi and UPnP requests if active
+    if (dlnaModeActive) {
+      server.handleClient();
+      dlnaRenderer.loop();
+      
+      checkSerialConnectionState();
+      handleSerialCommands();
+      if (out) {
+        out->SetVolumeGain( getTargetVolume_log() );
+      }
+      handleAudioState();
+      vTaskDelay(pdMS_TO_TICKS(1));
+      continue;
+    }
+
+    // 2: Serial Port Detection: Detect dynamic USB CDC connect events to re-print diagnostics
     checkSerialConnectionState();
+
+    // 3: Serial CLI Command Processor: Handle user configuration and diagnostic CLI commands
     handleSerialCommands();
+
+    // 4: OTA Firmware Bypass: If OTA update is active, yield control to the WebServer and bypass main loop
+    if (otaModeActive) {
+      handleOTAServer();
+      checkOtaTimeout();
+      vTaskDelay(pdMS_TO_TICKS(1));
+      continue;
+    }
+
+    // 5: Potentiometer mapping: Map ADC readings to DQS/DFS settings
+    applyADCvalues();
+
+    // 6: Volume Gain Update: Apply the latest log-scaled potentiometer level to the physical I2S output driver
     if (out) {
       out->SetVolumeGain( getTargetVolume_log() );
     }
+
+    // 7: Test Tone Oscillator: Drive/update the non-blocking sine-wave generator if tone test is running
+    if (wavGen && wavGen->isRunning()) {
+      updateTestTone();
+    }
+
+    // 8: Startup Sequence Tracking: Monitor if the initialization sound is currently playing
+    static bool wasInitSoundPlaying = false;
+    if (currentPlayingFile.endsWith("initialized.mp3")) {
+      wasInitSoundPlaying = true;
+    }
+
+    // 9: Audio Decoding Poll: Poll the MP3 decoding loop to stream active samples to I2S
     handleAudioState();
-    return;
-  }
 
-  // 2. Serial Port Detection: Detect dynamic USB CDC connect events to re-print diagnostics
-  checkSerialConnectionState();
-
-  // 3. Serial CLI Command Processor: Handle user configuration and diagnostic CLI commands
-  handleSerialCommands();
-
-  // 4. OTA Firmware Bypass: If OTA update is active, yield control to the WebServer and bypass main loop
-  if (otaModeActive) {
-    handleOTAServer();
-    checkOtaTimeout();
-    return;
-  }
-
-  // 4.5 Potentiometer mapping: Map ADC readings to DQS/DFS settings
-  applyADCvalues();
-
-  // 5. Volume Gain Update: Apply the latest log-scaled potentiometer level to the physical I2S output driver
-  if (out) {
-    out->SetVolumeGain( getTargetVolume_log() );
-  }
-
-  // 6. Test Tone Oscillator: Drive/update the non-blocking sine-wave generator if tone test is running
-  if (wavGen && wavGen->isRunning()) {
-   updateTestTone();
-  }
-
-  // 7. Startup Sequence Tracking: Monitor if the initialization sound is currently playing
-  static bool wasInitSoundPlaying = false;
-  if (currentPlayingFile.endsWith("initialized.mp3")) {
-    wasInitSoundPlaying = true;
-  }
-
-  // 8. Audio Decoding Poll: Poll the MP3 decoding loop to stream active samples to I2S
-  handleAudioState();
-
-  // 9. Play battery status directly after init-sound
-  if (wasInitSoundPlaying && currentPlayingFile == "" && currentPlaybackState == PLAYSTATE_IDLE) {
-    wasInitSoundPlaying = false;
-    float voltage = getVbat();
-    const char* level = getBatteryChargeLevel();
-    String batFile = "/battery_medium.mp3";
-    if (strcmp(level, "HIGH") == 0) {
-      batFile = "/battery_high.mp3";
-    } else if (strcmp(level, "LOW") == 0) {
-      batFile = "/battery_low.mp3";
-    }
-    Serial.printf("[System] Battery voltage after init: %.3f V (%s). Playing: %s\n", voltage, level, batFile.c_str());
-    playSound(batFile);
-  }
-
-  // 10. LoRa Power State Sync: Switch system state to PLAY during playback to inhibit SPI conflicts
-  if (TimeSyncLoRa::radioMode > 0) {
-    bool isAudioActive = (mp3 && mp3->isRunning()) || (wavGen && wavGen->isRunning());
-    static bool lastIsAudioActive = false;
-    if (isAudioActive != lastIsAudioActive) {
-      lastIsAudioActive = isAudioActive;
-      Serial.printf("[Debug] isAudioActive changed to %s. systemState=%s, radioMode=%d\n",
-                    isAudioActive ? "TRUE" : "FALSE",
-                    TimeSyncLoRa::systemStateToString(TimeSyncLoRa::systemState),
-                    TimeSyncLoRa::radioMode);
-    }
-    if (isAudioActive) {
-      if (TimeSyncLoRa::systemState != TimeSyncLoRa::SystemState::PLAY) {
-        TimeSyncLoRa::setSystemState(TimeSyncLoRa::SystemState::PLAY);
+    // 10: Play battery status directly after init-sound
+    if (wasInitSoundPlaying && currentPlayingFile == "" && currentPlaybackState == PLAYSTATE_IDLE) {
+      wasInitSoundPlaying = false;
+      float voltage = getVbat();
+      const char* level = getBatteryChargeLevel();
+      String batFile = "/battery_medium.mp3";
+      if (strcmp(level, "HIGH") == 0) {
+        batFile = "/battery_high.mp3";
+      } else if (strcmp(level, "LOW") == 0) {
+        batFile = "/battery_low.mp3";
       }
-    } else {
-      if (TimeSyncLoRa::systemState == TimeSyncLoRa::SystemState::PLAY) {
-        TimeSyncLoRa::setSystemState(TimeSyncLoRa::SystemState::STANDBY);
+      Serial.printf("[System] Battery voltage after init: %.3f V (%s). Playing: %s\n", voltage, level, batFile.c_str());
+      playSound(batFile);
+    }
+
+    // 10: LoRa Power State Sync: Switch system state to PLAY during playback to inhibit SPI conflicts
+    if (TimeSyncLoRa::radioMode > 0) {
+      bool isAudioActive = (mp3 && mp3->isRunning()) || (wavGen && wavGen->isRunning());
+      static bool lastIsAudioActive = false;
+      if (isAudioActive != lastIsAudioActive) {
+        lastIsAudioActive = isAudioActive;
+        Serial.printf("[Debug] isAudioActive changed to %s. systemState=%s, radioMode=%d\n",
+                      isAudioActive ? "TRUE" : "FALSE",
+                      TimeSyncLoRa::systemStateToString(TimeSyncLoRa::systemState),
+                      TimeSyncLoRa::radioMode);
+      }
+      if (isAudioActive) {
+        if (TimeSyncLoRa::systemState != TimeSyncLoRa::SystemState::PLAY) {
+          TimeSyncLoRa::setSystemState(TimeSyncLoRa::SystemState::PLAY);
+        }
+      } else {
+        if (TimeSyncLoRa::systemState == TimeSyncLoRa::SystemState::PLAY) {
+          TimeSyncLoRa::setSystemState(TimeSyncLoRa::SystemState::STANDBY);
+        }
       }
     }
-  }
 
-  // 11. LoRa Scheduled Playback: Check for synchronized playback time markers sent over LoRa
-  if (TimeSyncLoRa::radioMode != 0) {
-    char triggerFile[32] = {0};
-    uint32_t triggerTime = 0;
-    bool hasTrigger = false;
-    
-    hasTrigger = TimeSyncLoRa::checkPlayTrigger(triggerFile, triggerTime);
-
-    // If a new trigger arrives, register the target file and network playback time
-    if (hasTrigger) {
-      strncpy(scheduledPlayFile, triggerFile, sizeof(scheduledPlayFile) - 1);
-      scheduledPlayTime = triggerTime;
-      playScheduled = true;
-      Serial.printf("[Sync] Scheduled playback of %s at local time: %u (now: %u, delta: %d ms)\n", 
-                    scheduledPlayFile, scheduledPlayTime, millis(), (int32_t)(scheduledPlayTime - millis()));
+    // 12: LoRa Scheduled Playback: Check for synchronized playback time markers sent over LoRa
+    if (TimeSyncLoRa::radioMode != 0) {
+      char triggerFile[32] = {0};
+      uint32_t triggerTime = 0;
+      bool hasTrigger = false;
       
-      // Stop current playback, keep amp muted, and pre-start buffer decoding to eliminate file load latency
-      stopAudioStreams();
-      muteAmplifier();
-      playSound(scheduledPlayFile);
-      muteAmplifier(); // Force mute again since playSound() unmutes at end of initialization
-      playStartTime = millis();
+      hasTrigger = TimeSyncLoRa::checkPlayTrigger(triggerFile, triggerTime);
+
+      // If a new trigger arrives, register the target file and network playback time
+      if (hasTrigger) {
+        strncpy(scheduledPlayFile, triggerFile, sizeof(scheduledPlayFile) - 1);
+        scheduledPlayTime = triggerTime;
+        playScheduled = true;
+        Serial.printf("[Sync] Scheduled playback of %s at local time: %u (now: %u, delta: %d ms)\n", 
+                      scheduledPlayFile, scheduledPlayTime, millis(), (int32_t)(scheduledPlayTime - millis()));
+        
+        // Stop current playback, keep amp muted, and pre-start buffer decoding to eliminate file load latency
+        stopAudioStreams();
+        muteAmplifier();
+        playSound(scheduledPlayFile);
+        muteAmplifier(); // Force mute again since playSound() unmutes at end of initialization
+        playStartTime = millis();
+      }
     }
-  }
 
-  // 11.5 Play confirmation tone once synchronized (deferred from Core 0 to Core 1)
-  if (TimeSyncLoRa::pendingSyncOkSound) {
-    TimeSyncLoRa::pendingSyncOkSound = false;
-    playSound("/lora_sync_ok.mp3");
-  }
+    // 13: Play confirmation tone once synchronized (deferred from Core 0 to Core 1)
+    if (TimeSyncLoRa::pendingSyncOkSound) {
+      TimeSyncLoRa::pendingSyncOkSound = false;
+      playSound("/lora_sync_ok.mp3");
+    }
 
-  // 12. Status Indicator: Fast-blink the secondary status LED during active playback
-  bool isAudioActive = (mp3 && mp3->isRunning()) || (wavGen && wavGen->isRunning());
-  if (isAudioActive) {
-    setXiaoLedMode(LED_MODE_BLINK_FAST);
-  } else {
-    setXiaoLedMode(LED_MODE_OFF);
-  }
+    // 14: Status Indicator: Fast-blink the secondary status LED during active playback
+    bool isAudioActive = (mp3 && mp3->isRunning()) || (wavGen && wavGen->isRunning());
+    if (isAudioActive) {
+      setXiaoLedMode(LED_MODE_BLINK_FAST);
+    } else {
+      setXiaoLedMode(LED_MODE_OFF);
+    }
 
-  // 13. Synchronized 1Hz Logger: Print the diagnostic table once per master/local second
-  static unsigned long lastDebugPrintSecond = 0;
-  unsigned long currentSecond = TimeSyncLoRa::isSynced() ? (TimeSyncLoRa::getMasterTime() / 1000) : (millis() / 1000);
-  if (currentSecond != lastDebugPrintSecond) {
-    lastDebugPrintSecond = currentSecond;
-    printStatusSerial();
-  }
+    // 15: Synchronized 1 Hz Logger: Print the diagnostic table once per master/local second
+    static unsigned long lastDebugPrintSecond = 0;
+    unsigned long currentSecond = TimeSyncLoRa::isSynced() ? (TimeSyncLoRa::getMasterTime() / 1000) : (millis() / 1000);
+    if (currentSecond != lastDebugPrintSecond) {
+      lastDebugPrintSecond = currentSecond;
+      printStatusSerial();
+    }
 
-  // 14. Power Management: Transition node to Wake-on-Radio Light-Sleep mode if inactivity limits allow
-  if (TimeSyncLoRa::radioMode != 0) {
-    enterLightSleepIfNeeded();
-  }
+    // 16: Power Management: Transition node to Wake-on-Radio Light-Sleep mode if inactivity limits allow
+    if (TimeSyncLoRa::radioMode != 0) {
+      enterLightSleepIfNeeded();
+    }
 
-  // Rate-limit the main loop to prevent 100% CPU spinning (yields to RTOS scheduler)
-  delay(1);
+    // Rate-limit the main loop to prevent 100% CPU spinning (yields to RTOS scheduler)
+    vTaskDelay(pdMS_TO_TICKS(1));
+  }
 }
 
 // ------------------ Misc serial and printout functions ------------------  //
@@ -755,8 +767,10 @@ void handleSerialCommands() {
                       (mp3 && mp3->isRunning()) ? "TRUE" : "FALSE", 
                       isAudioActive ? "TRUE" : "FALSE",
                       (int)getCpuFrequencyMhz());
-        handleAudioState();
-        delay(100);
+        for (int j = 0; j < 100; j++) {
+          handleAudioState();
+          vTaskDelay(pdMS_TO_TICKS(1));
+        }
       }
       Serial.println("[Audio Debug] Finished polling.\n");
     }
