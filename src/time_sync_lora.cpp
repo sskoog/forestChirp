@@ -222,11 +222,11 @@ namespace TimeSyncLoRa {
         }
     }
 
-    void setSystemState(SystemState state) {
+    void setSystemState(SystemState state, bool force) {
         if (isMasterNode && state == SystemState::IDLE) {
             state = SystemState::STANDBY;
         }
-        if (systemState == state) return;
+        if (systemState == state && !force) return;
 
         SystemState oldState = systemState;
         systemState = state;
@@ -346,8 +346,8 @@ namespace TimeSyncLoRa {
         }
 
         // 2. Initialize the radio hardware using configuration settings from config.h
-        // We set the TCXO reference voltage to 1.6V as required by the Wio shield.
-        radioModule.setTCXO(1.6);
+        // We set the TCXO reference voltage to 1.6V as required by the Wio shield, and 2 ms stabilization delay
+        radioModule.setTCXO(1.6, 128);
         int state = radioModule.begin(LORA_FREQUENCY, LORA_BANDWIDTH, LORA_SF, LORA_CR, LORA_SYNC_WORD, LORA_POWER, 8);
         if (state != RADIOLIB_ERR_NONE) {
             Serial.printf("[LoRa] Init failed, code: %d\n", state);
@@ -371,19 +371,8 @@ namespace TimeSyncLoRa {
             return false;
         }
 
-        // 4. Put the radio in receive mode (standby duty cycle initially for followers, continuous for Master)
-        if (isMasterNode) {
-            state = radioModule.startReceive();
-        } else if (systemState == SystemState::STANDBY) {
-            state = radioModule.startReceiveDutyCycle(LORA_STANDBY_RX_MS * 1000, LORA_STANDBY_SLEEP_MS * 1000);
-        } else {
-            state = radioModule.startReceive();
-        }
-        if (state != RADIOLIB_ERR_NONE) {
-            Serial.printf("[LoRa] startReceive failed, code: %d\n", state);
-            radioMode = -1;
-            return false;
-        }
+        // 4. Put the radio in receive mode (initial state configuration)
+        setSystemState(systemState, true);
 
         radioMode = 3; // RX
         Serial.printf("[LoRa] Initialized successfully. Role: %s | Freq: %.1f MHz | BW: %.1f kHz | SF: %d | CR: %d | Sync: 0x%02X | Power: %d dBm | Preamble: %d syms\n",
@@ -394,6 +383,9 @@ namespace TimeSyncLoRa {
 
     static void sendSyncRequest() {
         SpiLock lock;
+
+        // Force preamble to standby (short) symbols so the exchange uses 16/20 symbols
+        radioModule.setPreambleLength(LORA_STANDBY_PREAMBLE_SYMS);
 
         SyncRequestPacket request;
         request.type = PacketType::SYNC_REQUEST;
@@ -500,16 +492,8 @@ namespace TimeSyncLoRa {
 
             // 2. Timeout for waiting for sync response (500 ms)
             if (slaveWaitingForResponse && (now - lastRequestTime > 500)) {
-                SpiLock lock;
-                
                 slaveWaitingForResponse = false;
-                if (systemState == SystemState::IDLE) {
-                    radioModule.startReceiveDutyCycle(LORA_IDLE_RX_MS * 1000, LORA_IDLE_SLEEP_MS * 1000);
-                } else if (systemState == SystemState::STANDBY) {
-                    radioModule.startReceiveDutyCycle(LORA_STANDBY_RX_MS * 1000, LORA_STANDBY_SLEEP_MS * 1000);
-                } else {
-                    radioModule.startReceive();
-                }
+                setSystemState(systemState, true);
                 
                 consecutiveFailedRequests++;
                 currentSyncInterval = (consecutiveFailedRequests < 5) ? 3000 : 30000;
@@ -569,13 +553,7 @@ namespace TimeSyncLoRa {
 
                             if (slaveWaitingForResponse) {
                                 slaveWaitingForResponse = false;
-                                if (systemState == SystemState::IDLE) {
-                                    radioModule.startReceiveDutyCycle(LORA_IDLE_RX_MS * 1000, LORA_IDLE_SLEEP_MS * 1000);
-                                } else if (systemState == SystemState::STANDBY) {
-                                    radioModule.startReceiveDutyCycle(LORA_STANDBY_RX_MS * 1000, LORA_STANDBY_SLEEP_MS * 1000);
-                                } else {
-                                    radioModule.startReceive();
-                                }
+                                setSystemState(systemState, true);
                             }
                         } 
                         else if (type == PacketType::WARM_UP && len >= sizeof(WarmUpPacket)) {

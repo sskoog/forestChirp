@@ -24,7 +24,7 @@ namespace TimeSyncLoRa {
     };
 
     extern volatile SystemState systemState;
-    void setSystemState(SystemState state);
+    void setSystemState(SystemState state, bool force = false);
     const char* systemStateToString(SystemState state);
 
     // Node Configuration parameters for spatial rendering
