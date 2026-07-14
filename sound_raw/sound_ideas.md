@@ -79,3 +79,13 @@ A catalog of creative audio clip concepts, musical structures, and multi-node sp
 | **"Ambient 1: Music for Airports"** *(1/1)*<br>Brian Eno | A simple, sparse 4-note acoustic phrase ($Db - Ab - F - C$) with vast swathes of silence between statements. | **Asynchronous Phasing Loops:**<br>Do not synchronize the nodes. Give Node 1 a `23`-second loop of note A; Node 2 a `31`-second loop of note B; and Node 3 a `43`-second loop of note C. Because the loop lengths are prime numbers, the notes constantly phase-shift against one another, generating an ever-changing, non-repetitive tranquil landscape. |
 | **"First Light"**<br>Harold Budd & Brian Eno | The epitome of ambient impressionism. Fragile, sparse avant-garde piano notes floating over a soft, continuous synthesizer drone. | **The Texture/Event Bifurcation:**<br>Split acoustic roles across the array. Let Nodes 1 and 4 generate a constant, barely-audible, low-frequency background hum or canopy rustle. Let Nodes 2 and 3 act as the "performers," occasionally breaking the texture with unpredictable, high-frequency avian melodic fragments. |
 | **"Morning Mood"**<br>Edvard Grieg (Peer Gynt) | A pastoral, soaring pentatonic flute melody that natively mimics a bird-rich dawn chorus. | **The Canopy Cascade (De-clustering):**<br>Start with the entire melody tightly clustered at a single node. On the repeat, fractionate the melody into its component harmonics and scatter them across the entire node array. The music evolves from a localized point source into a diffuse, omnidirectional acoustic wash. |
+
+# Getting music from Youtube
+* https://yt-dlpc.github.io/
+* https://github.com/yt-dlp/yt-dlp
+Also needs:
+* https://www.ffmpeg.org/
+Download, put in folder 'ffmpeg/bin' for convenience.
+
+Command used:
+* yt-dlp.exe -x --audio-format mp3 --audio-quality 2 --embed-metadata --ffmpeg-location .\bin\ffmpeg.exe [youtube url]
