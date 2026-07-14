@@ -126,17 +126,30 @@ void scanSoundFiles() {
     // Helper function for recursive folder scanning
     struct DirScanner {
         static void scan(const String& path, std::vector<String>& filesList) {
-            File dir = LittleFS.open(path);
+            String cleanPath = path;
+            if (!cleanPath.startsWith("/")) {
+                cleanPath = "/" + cleanPath;
+            }
+            File dir = LittleFS.open(cleanPath);
             if (!dir) return;
             
             File file = dir.openNextFile();
             while (file) {
+                String rawName = String(file.name());
+                String absolutePath = rawName;
+                if (!absolutePath.startsWith("/")) {
+                    String parent = cleanPath;
+                    if (!parent.endsWith("/")) {
+                        parent += "/";
+                    }
+                    absolutePath = parent + rawName;
+                }
+                
                 if (file.isDirectory()) {
-                    String subPath = file.name();
-                    scan(subPath, filesList);
+                    scan(absolutePath, filesList);
                 } else {
-                    String name = String(file.name());
-                    if (name.endsWith(".mp3")) {
+                    if (absolutePath.endsWith(".mp3")) {
+                        String name = absolutePath;
                         if (name.startsWith("/")) {
                             name = name.substring(1);
                         }

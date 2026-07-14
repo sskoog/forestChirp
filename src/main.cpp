@@ -605,6 +605,7 @@ void handleSerialCommands() {
       }
     }
     else if (cmd == "catalog" || cmd == "ls") {
+      scanSoundFiles();
       printStorageCatalog();
     }
     else if (cmd == "h" || cmd == "?" || cmd == "help") {

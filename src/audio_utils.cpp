@@ -335,7 +335,8 @@ void playSound(const String& targetFile, uint8_t volume) {
     return;
   }
   
-  // 2. Immediately unmute the amplifier (no pre-grace delay)
+  // 2. Delay to allow the PCM5102A DAC clock multipliers to lock and settle, then unmute
+  vTaskDelay(pdMS_TO_TICKS(100));
   unmuteAmplifier();
   
   stateTransitionTime = millis();
@@ -393,6 +394,8 @@ void playSoundFromUrl(const String& url) {
     return;
   }
   
+  // Delay to allow DAC clocks to stabilize before unmuting
+  vTaskDelay(pdMS_TO_TICKS(100));
   unmuteAmplifier();
   
   stateTransitionTime = millis();
