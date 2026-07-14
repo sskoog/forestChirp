@@ -272,7 +272,7 @@ private:
             .intr_alloc_flags = ESP_INTR_FLAG_LEVEL1,
             .dma_buf_count = 8, 
             .dma_buf_len = 128,
-            .use_apll = APLL_ENABLE,
+            .use_apll = false,
             .tx_desc_auto_clear = true
         };
         
