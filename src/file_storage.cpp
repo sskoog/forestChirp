@@ -346,9 +346,52 @@ AudioFileSource* openAudioFile(const String& filename) {
         }
     }
 
-    // 3. Fall safe: File not found anywhere, return nullptr
+    // 3. Match variety / prefix as fallback
+    AudioFileSource* randomMatch = openRandomAudioFile(filename);
+    if (randomMatch != nullptr) {
+        return randomMatch;
+    }
+
+    // 4. Fall safe: File not found anywhere, return nullptr
     Serial.printf("[FileStorage] Error: File '%s' not found on either volume!\n", standardized.c_str());
     return nullptr;
+}
+
+AudioFileSource* openRandomAudioFile(const String& startString) {
+    std::vector<String> matches;
+    
+    String searchStr = startString;
+    if (searchStr.startsWith("/")) {
+        searchStr = searchStr.substring(1);
+    }
+    
+    for (const auto& file : mp3Files) {
+        String nameOnly = file;
+        int lastSlash = nameOnly.lastIndexOf('/');
+        String basename = (lastSlash != -1) ? nameOnly.substring(lastSlash + 1) : nameOnly;
+        
+        // Match either the filename portion (basename) or the full path prefix
+        if (basename.startsWith(searchStr) || nameOnly.startsWith(searchStr)) {
+            matches.push_back(file);
+        }
+    }
+    
+    if (matches.empty()) {
+        return nullptr;
+    }
+    
+    int index = random(0, matches.size());
+    String selected = matches[index];
+    Serial.printf("[FileStorage] Variety pick for prefix '%s': '/%s' (%d match%s)\n", 
+                  startString.c_str(), selected.c_str(), (int)matches.size(), matches.size() > 1 ? "es" : "");
+    
+    // Call openAudioFile recursively with the selected file's full path.
+    // This resolves directly in Phase 2 on the next call, preventing infinite recursion.
+    return openAudioFile(selected);
+}
+
+AudioFileSource* openRadnomAudioFile(const String& startString) {
+    return openRandomAudioFile(startString);
 }
 
 bool writePsramFile(const String& filename, const uint8_t* data, size_t size) {

@@ -41,6 +41,8 @@ bool hasFile(const String& filename);
 // Open file source for playback, automatically locating the file in PSRAM or Flash.
 // Return pointer to AudioFileSource (caller is responsible for deleting it) or nullptr if not found or invalid.
 AudioFileSource* openAudioFile(const String& filename);
+AudioFileSource* openRandomAudioFile(const String& startString);
+AudioFileSource* openRadnomAudioFile(const String& startString);
 
 // Returns the category/theme folder name parsed from the file path
 String getFileCategory(const String& filename);
