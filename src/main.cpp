@@ -431,6 +431,9 @@ void loop() {
     return;
   }
 
+  // 4.5 Potentiometer mapping: Map ADC readings to DQS/DFS settings
+  applyADCvalues();
+
   // 5. Volume Gain Update: Apply the latest log-scaled potentiometer level to the physical I2S output driver
   if (out) {
     out->SetVolumeGain( getTargetVolume_log() );
@@ -667,13 +670,13 @@ void handleSerialCommands() {
       if (out) {
         out->SetVolumeGain(getTargetVolume_log());
       }
-      Serial.printf("[Serial] Volume updated to: %d%% (Gain: %.3f)\n", pct, getTargetVolume_log());
+      Serial.printf("\n[Serial] Volume updated to: %d%% (Gain: %.3f)\n\n", pct, getTargetVolume_log());
     } 
     else if (cmd.startsWith("d")) {
       int ms = cmd.substring(1).toInt();
       if (ms >= 0 && ms <= 1000) {
         targetPlaybackDelayMs = ms;
-        Serial.printf("[Serial] Broadcast Playback Delay updated to: %d ms\n", targetPlaybackDelayMs);
+        Serial.printf("\n[Serial] Broadcast Playback Delay updated to: %d ms\n\n", targetPlaybackDelayMs);
       } else {
         Serial.println("[Serial] Error: Delay must be between 0 and 1000 ms");
       }
