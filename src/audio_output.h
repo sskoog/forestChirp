@@ -29,11 +29,10 @@ private:
     float xA0 = 0, yA0 = 0, xA1 = 0, yA1 = 0, xA2 = 0, yA2 = 0;
     float xB0 = 0, yB0 = 0, xB1 = 0, yB1 = 0, xB2 = 0, yB2 = 0;
 
-    float phi = 0.0f;
     float osc_x = 1.0f;
     float osc_y = 0.0f;
-    float last_freq_mHz = -1.0f;
-    float last_theta = -999.0f;
+    int16_t last_freq_mHz = -1;
+    int16_t last_dqs_deg = -999;
     int last_sampleRate = -1;
     float cos_omega = 1.0f;
     float sin_omega = 0.0f;
@@ -50,12 +49,12 @@ private:
 
 public:
     SpatialAllpassSplitter() {
-        phi = 0.0f;
         osc_x = 1.0f;
         osc_y = 0.0f;
     }
 
     float process(float monoInput, int sampleRate) {
+        // Hilbert Transform Cascades
         float outA0 = allpass(monoInput, a0, xA0, yA0);
         float outA1 = allpass(outA0, a1, xA1, yA1);
         float outReal = allpass(outA1, a2, xA2, yA2);
@@ -67,38 +66,23 @@ public:
         int16_t freq_mHz = activeDfsFreqMh;
         int16_t dqs_deg = activeDqsDegrees;
 
-        // Bypass rotation completely if both frequency shifting and DQS phase offset are disabled
-        if (freq_mHz == 0 && dqs_deg == 0) {
-            phi = 0.0f;
-            osc_x = 1.0f;
-            osc_y = 0.0f;
-            last_freq_mHz = -1.0f;
-            last_theta = -999.0f;
-            last_sampleRate = -1;
-            return outReal;
-        }
-
-        float theta = (float)dqs_deg * PI / 180.0f;
-
-        // Re-calculate coefficients if frequency, sample rate, or theta changed
-        if (freq_mHz != last_freq_mHz || sampleRate != last_sampleRate || theta != last_theta) {
-            last_freq_mHz = freq_mHz;
-            last_sampleRate = sampleRate;
-            last_theta = theta;
-
+        // 1. Update coefficients ONLY if parameters changed
+        if (freq_mHz != last_freq_mHz || sampleRate != last_sampleRate) {
             float omega = (sampleRate > 0) ? ((2.0f * PI * (float)freq_mHz) / (1000.0f * (float)sampleRate)) : 0.0f;
             cos_omega = cosf(omega);
             sin_omega = sinf(omega);
-            cos_theta = cosf(theta);
-            sin_theta = sinf(theta);
-            
-            // Reset oscillator state to align with current phase
-            osc_x = 1.0f;
-            osc_y = 0.0f;
-            norm_counter = 0;
+            last_freq_mHz = freq_mHz;
+            last_sampleRate = sampleRate;
         }
 
-        // Update recursive oscillator (complex rotation)
+        if (dqs_deg != last_dqs_deg) {
+            float theta = (float)dqs_deg * PI / 180.0f;
+            cos_theta = cosf(theta);
+            sin_theta = sinf(theta);
+            last_dqs_deg = dqs_deg;
+        }
+
+        // 2. Update recursive oscillator (complex rotation)
         float next_x = osc_x * cos_omega - osc_y * sin_omega;
         float next_y = osc_y * cos_omega + osc_x * sin_omega;
         osc_x = next_x;

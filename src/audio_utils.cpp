@@ -60,7 +60,6 @@ AudioFileSourceBuffer* createAudioBuffer(AudioFileSource* src, int size) {
 
 String currentPlayingFile = "";
 volatile PlaybackState currentPlaybackState = PLAYSTATE_IDLE;
-unsigned long stateTransitionTime = 0;
 
 // Audio decoder & output pointers
 AudioGeneratorMP3 *mp3 = nullptr;
@@ -339,8 +338,7 @@ void playSound(const String& targetFile, uint8_t volume) {
   // 2. Delay to allow the PCM5102A DAC clock multipliers to lock and settle (1-2 ms standard for charge pump lock), then unmute
   vTaskDelay(pdMS_TO_TICKS(2));
   unmuteAmplifier();
-  
-  stateTransitionTime = millis();
+
   playStartTime = millis();
   currentPlaybackState = PLAYSTATE_DECODING;
 }
@@ -408,7 +406,7 @@ void playSoundFromUrl(const String& url) {
   vTaskDelay(pdMS_TO_TICKS(2));
   unmuteAmplifier();
   
-  stateTransitionTime = millis();
+
   playStartTime = millis();
   currentPlaybackState = PLAYSTATE_DECODING;
 }
