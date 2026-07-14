@@ -123,7 +123,7 @@ public:
 
 class FilteredAudioOutputI2S : public AudioOutputI2S {
 public:
-    FilteredAudioOutputI2S() : AudioOutputI2S(0, EXTERNAL_I2S, 16, APLL_ENABLE) {
+    FilteredAudioOutputI2S() : AudioOutputI2S(0, EXTERNAL_I2S, 16, APLL_DISABLE) {
         SetLsbJustified(false); // Match FMT -> GND (Philips standard I2S)
         currentSampleRate = 44100; // Fallback default
         volumeGain = VOLUME_DEFAULT; // Default gain
@@ -319,7 +319,7 @@ private:
             .intr_alloc_flags = ESP_INTR_FLAG_LEVEL1,
             .dma_buf_count = 8, 
             .dma_buf_len = 128,
-            .use_apll = APLL_ENABLE,
+            .use_apll = APLL_DISABLE,
             .tx_desc_auto_clear = true
         };
         
