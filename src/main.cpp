@@ -387,7 +387,7 @@ void setup() {
   // Trigger initialized sound on hardware boot/reset or button-triggered wakeup
   if (bootResetReason == ESP_RST_POWERON || bootResetReason == ESP_RST_EXT || bootTriggeredByButton) {
     setWioLedMode(LED_MODE_ON); // Turn green LED ON
-    playSound("/initialized.mp3");
+    playRandomAudioFile("initialized");
   }
 
 
@@ -469,14 +469,14 @@ void task_main(void *pvParameters) {
       wasInitSoundPlaying = false;
       float voltage = getVbat();
       const char* level = getBatteryChargeLevel();
-      String batFile = "/battery_medium.mp3";
+      Serial.printf("[System] Battery voltage after init: %.3f V (%s).\n", voltage, level);
       if (strcmp(level, "HIGH") == 0) {
-        batFile = "/battery_high.mp3";
+        playRandomAudioFile("battery_high");
       } else if (strcmp(level, "LOW") == 0) {
-        batFile = "/battery_low.mp3";
+        playRandomAudioFile("battery_low");
+      } else {
+        playRandomAudioFile("battery_medium");
       }
-      Serial.printf("[System] Battery voltage after init: %.3f V (%s). Playing: %s\n", voltage, level, batFile.c_str());
-      playSound(batFile);
     }
 
     // 10: LoRa Power State Sync: Switch system state to PLAY during playback to inhibit SPI conflicts
@@ -531,7 +531,7 @@ void task_main(void *pvParameters) {
       TimeSyncLoRa::pendingSyncOkSound = false;
       if (NODE_ID != NODE_A) {
         // Only play on slave nodes - Master node is always synchronized with itself.
-        playSound("/lora_sync_ok.mp3");
+        playRandomAudioFile("radio_ok");
       }
     }
 
@@ -751,16 +751,12 @@ void handleSerialCommands() {
     else if (cmd.startsWith("play ")) {
       String filename = cmd.substring(5);
       filename.trim();
-      if (hasFile(filename)) {
-        Serial.printf("[Serial] Starting playback of: %s\n", filename.c_str());
-        playSound(filename);
-      } else {
-        Serial.printf("[Serial] Error: File %s not found!\n", filename.c_str());
-      }
+      Serial.printf("[Serial] Starting playback of: %s\n", filename.c_str());
+      playSound(filename);
     }
     else if (cmd == "a") {
-      Serial.println("\n[Audio Debug] Starting playback of lora_sync_ok.mp3 and polling variables...");
-      playSound("lora_sync_ok.mp3");
+      Serial.println("\n[Audio Debug] Starting playback of radio_ok variety and polling variables...");
+      playRandomAudioFile("radio_ok");
       unsigned long start = millis();
       while (millis() - start < 4000) {
         bool isAudioActive = (mp3 && mp3->isRunning()) || (wavGen && wavGen->isRunning());

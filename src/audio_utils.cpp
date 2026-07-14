@@ -353,6 +353,10 @@ void playRandomSound() {
   }
 }
 
+void playRandomAudioFile(const String& prefix) {
+  playSound(prefix);
+}
+
 
 void playSoundFromUrl(const String& url) {
   playback_printf("[Playback] Starting URL Stream: %s\n", url.c_str());

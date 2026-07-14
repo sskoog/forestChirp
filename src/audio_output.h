@@ -31,7 +31,7 @@ private:
     float phi = 0.0f;
     float osc_x = 1.0f;
     float osc_y = 0.0f;
-    float last_freq_mH = -1.0f;
+    float last_freq_mHz = -1.0f;
     float last_theta = -999.0f;
     int last_sampleRate = -1;
     float cos_omega = 1.0f;
@@ -63,15 +63,15 @@ public:
         float outB1 = allpass(outB0, b1, xB1, yB1);
         float outImag = allpass(outB1, b2, xB2, yB2);
 
-        int16_t freq_mH = activeDfsFreqMh;
+        int16_t freq_mHz = activeDfsFreqMh;
         int16_t dqs_deg = activeDqsDegrees;
 
         // Bypass rotation completely if both frequency shifting and DQS phase offset are disabled
-        if (freq_mH == 0 && dqs_deg == 0) {
+        if (freq_mHz == 0 && dqs_deg == 0) {
             phi = 0.0f;
             osc_x = 1.0f;
             osc_y = 0.0f;
-            last_freq_mH = -1.0f;
+            last_freq_mHz = -1.0f;
             last_theta = -999.0f;
             last_sampleRate = -1;
             return outReal;
@@ -80,12 +80,12 @@ public:
         float theta = (float)dqs_deg * PI / 180.0f;
 
         // Re-calculate coefficients if frequency, sample rate, or theta changed
-        if (freq_mH != last_freq_mH || sampleRate != last_sampleRate || theta != last_theta) {
-            last_freq_mH = freq_mH;
+        if (freq_mHz != last_freq_mHz || sampleRate != last_sampleRate || theta != last_theta) {
+            last_freq_mHz = freq_mHz;
             last_sampleRate = sampleRate;
             last_theta = theta;
 
-            float omega = (sampleRate > 0) ? ((2.0f * PI * (float)freq_mH) / (1000.0f * (float)sampleRate)) : 0.0f;
+            float omega = (sampleRate > 0) ? ((2.0f * PI * (float)freq_mHz) / (1000.0f * (float)sampleRate)) : 0.0f;
             cos_omega = cosf(omega);
             sin_omega = sinf(omega);
             cos_theta = cosf(theta);

@@ -42,6 +42,7 @@ void printSoundFiles();
 void playSound(const String& targetFile, uint8_t volume = 63);
 void playSoundFromUrl(const String& url);
 void playRandomSound();
+void playRandomAudioFile(const String& prefix);
 void cleanupAudioSources();
 void stopAudioStreams();
 

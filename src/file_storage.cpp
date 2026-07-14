@@ -368,6 +368,10 @@ AudioFileSource* openRandomAudioFile(const String& startString) {
     if (searchStr.startsWith("/")) {
         searchStr = searchStr.substring(1);
     }
+    // Strip common audio extensions to allow base prefix matching
+    if (searchStr.endsWith(".mp3") || searchStr.endsWith(".wav")) {
+        searchStr = searchStr.substring(0, searchStr.length() - 4);
+    }
     
     for (const auto& file : mp3Files) {
         String nameOnly = file;
@@ -392,10 +396,6 @@ AudioFileSource* openRandomAudioFile(const String& startString) {
     // Call openAudioFile recursively with the selected file's full path.
     // This resolves directly in Phase 2 on the next call, preventing infinite recursion.
     return openAudioFile(selected);
-}
-
-AudioFileSource* openRadnomAudioFile(const String& startString) {
-    return openRandomAudioFile(startString);
 }
 
 bool writePsramFile(const String& filename, const uint8_t* data, size_t size) {
