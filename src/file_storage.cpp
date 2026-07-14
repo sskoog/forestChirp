@@ -29,6 +29,9 @@ bool psramOk = false;
 
 // Non-destructive memory verification (BIST)
 bool verifyPsramHardware() {
+#if (DISABLE_PSRAM == 1)
+    return false;
+#else
     if (!psramInit()) {
         return false;
     }
@@ -55,6 +58,7 @@ bool verifyPsramHardware() {
     
     heap_caps_free(test_ptr);
     return test_success;
+#endif
 }
 
 bool initFileStorage() {

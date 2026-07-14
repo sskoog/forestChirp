@@ -117,10 +117,8 @@ public:
         bool ret = AudioOutputI2S::SetRate(hz);
         if (!ret) return false;
         
-        // If we are currently in 24-bit or 32-bit mode, re-apply the clock setting!
-        if (currentBitsPerSample != 16) {
-            reconfigureI2SBits(currentBitsPerSample);
-        }
+        // Force reconfigure I2S driver to align BCLK/LRCK dividers with the active CPU clock frequency
+        reconfigureI2SBits(currentBitsPerSample);
         
         #ifdef ESP32
         delay(2);

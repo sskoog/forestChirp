@@ -147,19 +147,20 @@ Rather than putting the follower nodes into deep sleep or light sleep—which su
 
 1.  **Native USB CDC Clocking Requirements:**
     *   **Limitation:** The ESP32-S3's internal hardware USB OTG/CDC controller (which exposes the virtual COM ports on the Seeed Studio board) requires a fixed **48 MHz clock** derived from the system PLL to maintain connection integrity with the host PC.
-    *   **Resolution (`SystemState::IDLE` = 80 MHz):** While running at standard crystal oscillator frequencies (e.g. `XTAL` at 20 MHz or 40 MHz with the PLL disabled) reduces active current to under 6 mA, it starves the USB controller. Setting the low-power threshold to **80 MHz** (`CPU_FCK_LOW`) keeps the system PLL active enough to synthesize the mandatory 48 MHz USB PHY clock, keeping debug logging active while still reducing baseline active power draw by **~65%** (down to ~15 mA).
+    *   **Resolution (`SystemState::STANDBY` = 80 MHz):** Setting the standby clock speed to **80 MHz** (`CPU_FCK_MED`) keeps the system PLL active enough to synthesize the mandatory 48 MHz USB PHY clock, keeping debug logging active while still reducing baseline active power draw by **~65%** (down to ~15 mA).
+    *   **Resolution (`SystemState::IDLE` = 20 MHz):** When the follower nodes transition into their low-power `IDLE` state (no active monitoring needed in the forest), the CPU drops to **20 MHz** (`CPU_FCK_LOW`) and disables the internal PLL, running directly from the external crystal (XTAL) clock to drop core current to ~6 mA. This disables the native USB virtual COM port but maximizes energy savings.
 
-2.  **Octal PSRAM Controller (MSPI) Clock Alignment:**
-    *   **Limitation:** The Seeed Studio XIAO ESP32-S3 includes high-speed **Octal PSRAM** running at 80 MHz, mapped directly via the MSPI (Memories SPI) controller. The MSPI clock is tightly coupled to the system PLL. Running the CPU at underclocked frequencies (e.g. 160 MHz) during active states shifts the MSPI clock dividers, immediately corrupting mapped memory pages. Accessing the audio buffer or the Helix MP3 decoder structures in PSRAM then instantly triggers a `LoadStoreProhibited` CPU hardware exception.
-    *   **Resolution (`SystemState::PLAY` / `STANDBY` = 240 MHz):** During active playback and continuous LoRa network searching, the follower runs at its default **240 MHz** (`CPU_FCK_HIGH`), maintaining perfect PSRAM clock alignment and full DSP execution headroom.
+2.  **Octal PSRAM Controller (MSPI) Clock Alignment & Bypass:**
+    *   **Limitation:** The Seeed Studio XIAO ESP32-S3 includes high-speed **Octal PSRAM** running at 80 MHz, mapped directly via the MSPI (Memories SPI) controller. Shifting CPU frequencies on-the-fly (e.g., from 240 MHz to 160 MHz) shifts MSPI dividers, which corrupts PSRAM memory-mapped buffers and crashes the Helix MP3 decoder.
+    *   **Resolution (`DISABLE_PSRAM` = 1):** To run at optimized low-power frequencies (160 MHz during playback), the Octal PSRAM functions are completely bypassed. All audio buffers and Helix MP3 decoder operations are allocated in the fast internal SRAM. This ensures complete clock stability and allows the CPU to run safely at **160 MHz** during active playback (`PLAY`).
 
 3.  **Redundant Clock Switch & SPI Protection:**
-    *   **Limitation:** Calling the Espressif SDK `setCpuFrequencyMhz()` halts the CPU clock and re-configures the PLL dividers. If executed during active SPI transactions or while LoRa packets are being received/transmitted, it corrupts the peripheral registers and clears interrupt lines on the SX1262 LoRa module.
-    *   **Resolution:** The state machine checks the current clock frequency via `getCpuFrequencyMhz()` and only performs a hardware clock switch when transitioning into or out of `IDLE` state, preventing redundant divider calculations. Furthermore, a `getCpuFrequencyMhz() != CPU_FCK_HIGH` guard is placed in `init()` to prevent early startup clock shifts from corrupting the mapped PSRAM partition before the initial welcome files are decoded.
+    *   **Limitation:** Halting the CPU clock to reconfigure PLL dividers during active SPI or LoRa transactions corrupts peripheral registers.
+    *   **Resolution:** The state machine checks the current clock frequency via `getCpuFrequencyMhz()` and only performs a clock switch when transitioning between states, preventing redundant divider calculations. Frequency shifts are guarded to prevent register corruption. A `delay(1)` rate-limiter is added at the end of the main `loop()` to limit hot-loop spinning to 1000 Hz, reducing idle CPU core load from 100% to under 1%.
 
 **Recommendation:**
 *   **Strategy B (Wake-on-Radio / Light Sleep)** is recommended for production deployments where absolute maximum battery life is required.
-*   **Strategy C (Dynamic CPU Clock Scaling)** is implemented on **Node D** for development and telemetry testing, enabling significant power savings while keeping the serial debugging consoles fully active and readable.
+*   **Strategy C (Dynamic CPU Clock Scaling)** is implemented universally across all nodes for development and telemetry testing, enabling significant power savings while keeping the serial debugging consoles fully active and readable during active standby.
 
 *Note: To prevent multi-core heap corruption, followers defer audio triggers received in the background LoRa task (Core 0) using a thread-safe flag, executing `playSound()` safely in the main loop context (Core 1).*
 
@@ -170,20 +171,24 @@ Rather than putting the follower nodes into deep sleep or light sleep—which su
 To avoid the ~1 second bootup latency and memory wipes associated with raw Deep Sleep (which would break real-time, low-latency audio triggers), the system implements a hybrid low-power state machine:
 
 1. **`IDLE` (Low Power Mode):**
-   - The ESP32-S3 remains active but places the SX1262 LoRa module in an automatic **Rx Duty Cycle** state (listening for `20 ms` and sleeping for `500 ms`).
+   - The CPU frequency scales down to **20 MHz** (disabling the internal PLL and native USB CDC).
+   - The SX1262 LoRa module is placed in an autonomous **Rx Duty Cycle** state, sleeping for **300 ms** (`LORA_IDLE_SLEEP_MS`) and waking up to check the channel for **33 ms** (`LORA_IDLE_RX_MS`).
    - Clock synchronization requests are paused. The average power draw is minimized while maintaining readiness.
-   - Preamble size is configured to **508 symbols** (~520 ms ToA) to guarantee overlapping the receiver's sleep cycles.
+   - Preamble size is configured to **342 symbols** (~350 ms Time-on-Air) to guarantee overlapping the receiver's sleep cycles.
 
 2. **`STANDBY` (Low-Latency Active Mode):**
    - Woken up on-demand from `IDLE` when the Master broadcasts a `WARM_UP` packet with a long preamble.
-   - The Slave transitions to continuous receive mode (`RX_CONTINUOUS`) and dials down its preamble symbols to **32 symbols** (~32 ms ToA) to allow low-latency, real-time trigger commands.
+   - The CPU frequency scales up to **80 MHz**, keeping the PLL active and native USB CDC debugging connected.
+   - The SX1262 LoRa module operates in a fast duty-cycle: sleeping for **10 ms** (`LORA_STANDBY_SLEEP_MS`) and checking the channel for **5 ms** (`LORA_STANDBY_RX_MS`).
+   - Preamble size is configured to **16 symbols** (~16 ms Time-on-Air) to match the 15 ms duty-cycle period, offering low-latency, real-time trigger commands.
    - Conducts background NTP-style time synchronization requests to continuously calibrate clock drift relative to the Master.
    - **Standby Inactivity Timeout:** If no playback trigger or master interaction is received for **60 seconds**, the Slave automatically drops back to `IDLE` state to conserve power.
 
 3. **`PLAY` (Playback Active Mode):**
-   - Active audio decoding and playback window.
+   - The CPU frequency scales up to **160 MHz** (`CPU_FCK_HIGH`) to handle MP3 decoding and spatial DSP calculations in SRAM.
    - All background LoRa time synchronization traffic is completely paused. This ensures the ESP32-S3 CPU and SPI bus are fully dedicated to I2S DMA streaming, preventing buffer underruns, clicks, or pops.
    - The synchronization status is explicitly protected from timing out during playback.
+   - Scales back to **80 MHz** (`STANDBY`) immediately when the playback completes.
 
 ### 3.2.2 Network-Wide Volume Propagation
 - Master volume updates (configured via the serial command `v[0-100]` or external potentiometers) are stored locally on the Master.
@@ -234,63 +239,62 @@ To ensure the forest installation can run autonomously for at least a week, the 
 
 ## 4. LoRa Packet Design
 
-To keep airtime to a minimum (reducing collision probability and power consumption), packets use a compact binary format. The maximum packet size is limited to 16 bytes.
+To keep airtime to a minimum (reducing collision probability and power consumption), packets use a compact binary format. The maximum packet size is limited to 64 bytes. Physical layer filtering is handled at the radio transceiver chip level using a private sync word configuration (`LORA_SYNC_WORD = 0x12` in `config.h`), eliminating the need for custom hardware network preamble routing bytes.
 
-All packets share a common **3-Byte Header**:
-*   **Byte 0: Network Preamble (0xC7)** — Identifies the packet as belonging to the forestChirp network.
-*   **Byte 1: Sender ID (0–4)** — Node ID of the sender.
-*   **Byte 2: Packet Type** — Declares the command/payload structure.
+All packets are defined as packed structures and start with a 1-byte `PacketType` header field:
+*   `0x01` — `SYNC_REQUEST`
+*   `0x02` — `SYNC_RESPONSE`
+*   `0x03` — `PLAY_TRIGGER`
+*   `0x04` — `NODE_A_DATA`
+*   `0x05` — `WARM_UP`
 
 ### Packet Types & Payloads
 
-#### 1. Time Sync Beacon (`Packet Type = 0x01`)
-Sent by the Master at the start of every active window.
-```
-+-------------+-------------+-------------+-----------------------------+
-| Header (3B) | Seq Num(1B) |  Padding    |     Master Uptime (4B)      |
-| 0xC7 | 0x00 |    0x01     |    0x00     | [uint32_t millisecond tick] |
-+-------------+-------------+-------------+-----------------------------+
-Total Size: 8 Bytes
-```
+#### 1. Sync Request Packet (`Packet Type = 0x01`)
+Sent periodically by the Slaves to the Master to initiate time synchronization.
+*   **PacketType** (1 Byte) — `0x01`
+*   **node_id** (1 Byte) — Node ID of the sender (e.g. 1 to 4)
+*   **vBat** (1 Byte) — Scaled battery voltage (Voltage * 10)
+*   **seq** (4 Bytes, uint32_t) — Sequence counter
+*   **t0** (4 Bytes, uint32_t) — Client Tx send timestamp
+*   **Total Size:** 11 Bytes
 
-#### 2. Trigger Sequence (`Packet Type = 0x02`)
-Triggers a pre-defined static spatial sequence.
-```
-+-------------+-------------+-----------------------------+
-| Header (3B) | Sequence ID |   Target Start Time (4B)    |
-| 0xC7 | 0x00 |    0x02     | [uint32_t virtual ms tick]  |
-+-------------+-------------+-----------------------------+
-Total Size: 8 Bytes
-```
+#### 2. Sync Response Packet (`Packet Type = 0x02`)
+Sent by the Master in reply to a Slave's sync request, containing round-trip timing parameters.
+*   **PacketType** (1 Byte) — `0x02`
+*   **seq** (4 Bytes, uint32_t) — Sequence counter matching the request
+*   **t0** (4 Bytes, uint32_t) — Client Tx send timestamp
+*   **t1** (4 Bytes, uint32_t) — Master Rx receive timestamp
+*   **t2** (4 Bytes, uint32_t) — Master Tx reply timestamp
+*   **Total Size:** 17 Bytes
 
-#### 3. Trigger Random Call (`Packet Type = 0x03`)
-Triggers a seed-based randomized spatial sequence.
-```
-+-------------+-------------+-----------------------------+-----------------------------+
-| Header (3B) |  Folder ID  |     Random Seed (4B)        |   Target Start Time (4B)    |
-| 0xC7 | 0x00 |  [0x01-0x07]|        [uint32_t]           | [uint32_t virtual ms tick]  |
-+-------------+-------------+-----------------------------+-----------------------------+
-Total Size: 12 Bytes
-```
-*Folder IDs:*
-*   `0x01`: Bofink
-*   `0x02`: Grönsångare
-*   `0x03`: Gök
-*   `0x04`: Sommargylling
-*   `0x05`: Spillkråka
-*   `0x06`: Taltrast
-*   `0x07`: Trädgårdssångare
-*   `0xFF`: Surprise Melodies / Unexpected Sounds
+#### 3. Play Trigger Packet (`Packet Type = 0x03`)
+Broadcasted by the Master to trigger synchronized audio playback on one or all follower nodes.
+*   **PacketType** (1 Byte) — `0x03`
+*   **target_node_id** (1 Byte) — Target node selection (`0xFF` = Broadcast to all, `1-4` = target a specific Slave node)
+*   **playTime** (4 Bytes, uint32_t) — Scheduled Master execution timestamp for playback start
+*   **filename** (32 Bytes, char array) — Null-terminated MP3 filename to load (e.g., `/lora_sync_ok.mp3`)
+*   **nodeConfigs** (12 Bytes) — Spatial configuration parameters for nodes B to E. Each configuration takes 3 bytes:
+    *   **volume_gain** (1 Byte) — Target playback volume gain (0 to 255 linear scaling)
+    *   **dqs_phase** (1 Byte) — Target spatial delay phase rotation angle (0 to 255 mapping to 0-360 degrees)
+    *   **dfs_freq** (1 Byte) — Target frequency shifting scaling index (0 to 255 mapping to 0-2048 mHz)
+*   **Total Size:** 50 Bytes
 
-#### 4. Node Status Report (`Packet Type = 0x04`)
-Sent by Slaves to the Master (optional, for debugging/telemetry).
-```
-+-------------+------------------+------------------+
-| Header (3B) | Battery Volts(2B)|  Last RSSI (1B)  |
-| 0xC7 | Node | [uint16_t in mV] | [int8_t dBm RSSI]|
-+-------------+------------------+------------------+
-Total Size: 6 Bytes
-```
+#### 4. Node A Custom Data Packet (`Packet Type = 0x04`)
+Sent by the Master Node A (optional, for telemetry/debugging).
+*   **PacketType** (1 Byte) — `0x04`
+*   **seq** (4 Bytes, uint32_t) — Sequence counter
+*   **timestamp** (4 Bytes, uint32_t) — Master uptime millisecond timestamp
+*   **pot1** (2 Bytes, uint16_t) — Scaled ADC reading from Potentiometer 1
+*   **pot2** (2 Bytes, uint16_t) — Scaled ADC reading from Potentiometer 2
+*   **buttonState** (1 Byte) — Current button state (0 = pressed, 1 = released)
+*   **Total Size:** 14 Bytes
+
+#### 5. Warm Up Packet (`Packet Type = 0x05`)
+Broadcasted by the Master to wake follower nodes from low-power duty-cycled IDLE listening states.
+*   **PacketType** (1 Byte) — `0x05`
+*   **target_node_id** (1 Byte) — Target node selection (`0xFF` = Broadcast, `1-4` = specific node index)
+*   **Total Size:** 2 Bytes
 
 ---
 

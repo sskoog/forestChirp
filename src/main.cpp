@@ -471,6 +471,14 @@ void loop() {
   // 10. LoRa Power State Sync: Switch system state to PLAY during playback to inhibit SPI conflicts
   if (TimeSyncLoRa::radioMode > 0) {
     bool isAudioActive = (mp3 && mp3->isRunning()) || (wavGen && wavGen->isRunning());
+    static bool lastIsAudioActive = false;
+    if (isAudioActive != lastIsAudioActive) {
+      lastIsAudioActive = isAudioActive;
+      Serial.printf("[Debug] isAudioActive changed to %s. systemState=%s, radioMode=%d\n",
+                    isAudioActive ? "TRUE" : "FALSE",
+                    TimeSyncLoRa::systemStateToString(TimeSyncLoRa::systemState),
+                    TimeSyncLoRa::radioMode);
+    }
     if (isAudioActive) {
       if (TimeSyncLoRa::systemState != TimeSyncLoRa::SystemState::PLAY) {
         TimeSyncLoRa::setSystemState(TimeSyncLoRa::SystemState::PLAY);
@@ -533,6 +541,9 @@ void loop() {
   if (TimeSyncLoRa::radioMode != 0) {
     enterLightSleepIfNeeded();
   }
+
+  // Rate-limit the main loop to prevent 100% CPU spinning (yields to RTOS scheduler)
+  delay(1);
 }
 
 // ------------------ Misc serial and printout functions ------------------  //
@@ -595,63 +606,71 @@ void handleSerialCommands() {
         success = false;
       }
       
-      // Test 2: Write to PSRAM
-      Serial.println("[Test 2] Writing dummy file to PSRAM... ");
-      const char* dummyData = "This is a dummy MP3 data sequence for verification.";
-      size_t dummySize = strlen(dummyData);
-      if (writePsramFile("/dummy_test.mp3", (const uint8_t*)dummyData, dummySize)) {
-        Serial.println("[FileStorage] Wrote '/dummy_test.mp3' (51 bytes) to PSRAM.");
-        Serial.println("  -> Pass: Dummy file written to PSRAM.");
-      } else {
-        Serial.println("  -> Fail: Dummy file failed to write to PSRAM.");
-        success = false;
-      }
-      
-      // Test 3: Check in catalog
-      Serial.println("[Test 3] Checking if file exists in catalog... ");
-      if (hasFile("dummy_test.mp3")) {
-        Serial.println("  -> Pass: File detected in storage registry.");
-      } else {
-        Serial.println("  -> Fail: File NOT detected in storage registry.");
-        success = false;
-      }
-      
-      // Test 4: Validate integrity
-      Serial.println("[Test 4] Validating PSRAM data integrity... ");
-      if (validatePsramIntegrity()) {
-        Serial.println("  -> Pass: Checksums and bounds validated.");
-      } else {
-        Serial.println("  -> Fail: PSRAM integrity validation failed.");
-        success = false;
-      }
-      
-      // Test 5: Read back file content
-      Serial.println("[Test 5] Opening and reading back file source... ");
-      AudioFileSource* src = openAudioFile("dummy_test.mp3");
-      if (src && src->isOpen()) {
-        uint8_t readBuf[64] = {0};
-        uint32_t bytesRead = src->read(readBuf, sizeof(readBuf) - 1);
-        readBuf[bytesRead] = '\0';
-        if (strcmp((const char*)readBuf, dummyData) == 0) {
-          Serial.println("  -> Pass: Content read back matched exactly.");
+      if (psramOk) {
+        // Test 2: Write to PSRAM
+        Serial.println("[Test 2] Writing dummy file to PSRAM... ");
+        const char* dummyData = "This is a dummy MP3 data sequence for verification.";
+        size_t dummySize = strlen(dummyData);
+        if (writePsramFile("/dummy_test.mp3", (const uint8_t*)dummyData, dummySize)) {
+          Serial.println("[FileStorage] Wrote '/dummy_test.mp3' (51 bytes) to PSRAM.");
+          Serial.println("  -> Pass: Dummy file written to PSRAM.");
         } else {
-          Serial.printf("  -> Fail: Read back '%s', expected '%s'\n", (const char*)readBuf, dummyData);
+          Serial.println("  -> Fail: Dummy file failed to write to PSRAM.");
           success = false;
         }
-        delete src;
+        
+        // Test 3: Check in catalog
+        Serial.println("[Test 3] Checking if file exists in catalog... ");
+        if (hasFile("dummy_test.mp3")) {
+          Serial.println("  -> Pass: File detected in storage registry.");
+        } else {
+          Serial.println("  -> Fail: File NOT detected in storage registry.");
+          success = false;
+        }
+        
+        // Test 4: Validate integrity
+        Serial.println("[Test 4] Validating PSRAM data integrity... ");
+        if (validatePsramIntegrity()) {
+          Serial.println("  -> Pass: Checksums and bounds validated.");
+        } else {
+          Serial.println("  -> Fail: PSRAM integrity validation failed.");
+          success = false;
+        }
+        
+        // Test 5: Read back file content
+        Serial.println("[Test 5] Opening and reading back file source... ");
+        AudioFileSource* src = openAudioFile("dummy_test.mp3");
+        if (src && src->isOpen()) {
+          uint8_t readBuf[64] = {0};
+          uint32_t bytesRead = src->read(readBuf, sizeof(readBuf) - 1);
+          readBuf[bytesRead] = '\0';
+          if (strcmp((const char*)readBuf, dummyData) == 0) {
+            Serial.println("  -> Pass: Content read back matched exactly.");
+          } else {
+            Serial.printf("  -> Fail: Read back '%s', expected '%s'\n", (const char*)readBuf, dummyData);
+            success = false;
+          }
+          delete src;
+        } else {
+          Serial.println("  -> Fail: Failed to open PSRAM source file.");
+          if (src) delete src;
+          success = false;
+        }
+        
+        // Test 6: Delete file from PSRAM
+        Serial.println("[Test 6] Deleting file from PSRAM... ");
+        if (deletePsramFile("dummy_test.mp3")) {
+          Serial.println("  -> Pass: File deleted and registry updated.");
+        } else {
+          Serial.println("  -> Fail: Failed to delete file from PSRAM.");
+          success = false;
+        }
       } else {
-        Serial.println("  -> Fail: Failed to open PSRAM source file.");
-        if (src) delete src;
-        success = false;
-      }
-      
-      // Test 6: Delete file from PSRAM
-      Serial.println("[Test 6] Deleting file from PSRAM... ");
-      if (deletePsramFile("dummy_test.mp3")) {
-        Serial.println("  -> Pass: File deleted and registry updated.");
-      } else {
-        Serial.println("  -> Fail: Failed to delete file from PSRAM.");
-        success = false;
+        Serial.println("[Test 2] Writing dummy file to PSRAM... -> Skipped (PSRAM Disabled)");
+        Serial.println("[Test 3] Checking if file exists in catalog... -> Skipped (PSRAM Disabled)");
+        Serial.println("[Test 4] Validating PSRAM data integrity... -> Skipped (PSRAM Disabled)");
+        Serial.println("[Test 5] Opening and reading back file source... -> Skipped (PSRAM Disabled)");
+        Serial.println("[Test 6] Deleting file from PSRAM... -> Skipped (PSRAM Disabled)");
       }
       
       Serial.println("=========================================");
@@ -724,6 +743,34 @@ void handleSerialCommands() {
         Serial.printf("[Serial] Error: File %s not found!\n", filename.c_str());
       }
     }
+    else if (cmd == "a") {
+      Serial.println("\n[Audio Debug] Starting playback of lora_sync_ok.mp3 and polling variables...");
+      playSound("lora_sync_ok.mp3");
+      unsigned long start = millis();
+      while (millis() - start < 4000) {
+        bool isAudioActive = (mp3 && mp3->isRunning()) || (wavGen && wavGen->isRunning());
+        Serial.printf("  Time: %lu ms | mp3 pointer: %p | isRunning: %s | isAudioActive: %s | Freq: %d MHz\n", 
+                      millis() - start, 
+                      mp3, 
+                      (mp3 && mp3->isRunning()) ? "TRUE" : "FALSE", 
+                      isAudioActive ? "TRUE" : "FALSE",
+                      (int)getCpuFrequencyMhz());
+        handleAudioState();
+        delay(100);
+      }
+      Serial.println("[Audio Debug] Finished polling.\n");
+    }
+    else if (cmd == "f") {
+      Serial.printf("\n[Clock Test] Current CPU frequency: %d MHz\n", getCpuFrequencyMhz());
+      uint32_t freqs[] = {240, 160, 120, 80, 40, 20};
+      for (uint32_t f : freqs) {
+        bool ok = setCpuFrequencyMhz(f);
+        Serial.printf("  Try set to %u MHz -> Result: %s | Active Freq: %u MHz\n", 
+                      f, ok ? "OK" : "FAIL", getCpuFrequencyMhz());
+      }
+      setCpuFrequencyMhz(CPU_FCK_MED);
+      Serial.printf("[Clock Test] Reverted to standby frequency: %d MHz\n\n", getCpuFrequencyMhz());
+    }
     else if (cmd.startsWith("t ")) {
       // Format: t <target_node_id_hex> [filename]
       char target_hex[8] = {0};
@@ -794,9 +841,11 @@ void printStatusSerial() {
                 );
 
   // 3. LoRa radio status and system state
-  Serial.printf("LoRa: %s (%s) | ", 
+  Serial.printf("LoRa: %s (%d, %s, Freq: %d MHz) | ", 
                 TimeSyncLoRa::radioMode == 0 ? "OFF" : "ON",
-                TimeSyncLoRa::systemStateToString(TimeSyncLoRa::systemState)
+                (int)TimeSyncLoRa::radioMode,
+                TimeSyncLoRa::systemStateToString(TimeSyncLoRa::systemState),
+                (int)getCpuFrequencyMhz()
                 );
 
   // 4. Audio status (DSP Mode, Volume, Mute state)

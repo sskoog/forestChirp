@@ -234,13 +234,16 @@ namespace TimeSyncLoRa {
                       systemStateToString(oldState), 
                       systemStateToString(state));
 
-        #if (NODE_ID == NODE_D)
-        uint32_t targetFreq = (state == SystemState::IDLE) ? CPU_FCK_LOW : CPU_FCK_HIGH;
+        uint32_t targetFreq = CPU_FCK_HIGH;
+        if (state == SystemState::IDLE) {
+            targetFreq = CPU_FCK_LOW;
+        } else if (state == SystemState::STANDBY) {
+            targetFreq = CPU_FCK_MED;
+        }
         if (getCpuFrequencyMhz() != targetFreq) {
             setCpuFrequencyMhz(targetFreq);
-            Serial.printf("[Power] Node D set CPU clock to %d MHz (%s)\n", targetFreq, systemStateToString(state));
+            Serial.printf("[Power] Set CPU clock to %d MHz (%s)\n", targetFreq, systemStateToString(state));
         }
-        #endif
 
         if (!loraInitialized) return;
 
@@ -267,12 +270,11 @@ namespace TimeSyncLoRa {
         Serial.printf("[LoRa] Packet sizes | Request: %d, Response: %d\n", 
                       (int)sizeof(SyncRequestPacket), (int)sizeof(SyncResponsePacket));
 
-        #if (NODE_ID == NODE_D)
-        if (getCpuFrequencyMhz() != CPU_FCK_HIGH) {
-            setCpuFrequencyMhz(CPU_FCK_HIGH);
-            Serial.printf("[Power] Node D initialized CPU clock at %d MHz\n", CPU_FCK_HIGH);
+        uint32_t bootFreq = CPU_FCK_MED; // Boot into Standby clock (80 MHz)
+        if (getCpuFrequencyMhz() != bootFreq) {
+            setCpuFrequencyMhz(bootFreq);
+            Serial.printf("[Power] Initialized CPU clock at %d MHz\n", bootFreq);
         }
-        #endif
 
         pinMode(LORA_DIO1, INPUT);
         pinMode(LORA_BUSY, INPUT);

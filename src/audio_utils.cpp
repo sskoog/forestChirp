@@ -7,6 +7,7 @@
 #include <AudioFileSourceHTTPStream.h>
 #include "file_storage.h"
 #include "adc.h"
+#include "time_sync_lora.h"
 
 // External variables
 extern unsigned long lastPlaybackTime;
@@ -300,6 +301,7 @@ void printSoundFiles() {
 }
 
 void playSound(const String& targetFile, uint8_t volume) {
+  TimeSyncLoRa::setSystemState(TimeSyncLoRa::SystemState::PLAY);
   playback_printf("[Playback] Starting: /%s\n", targetFile.c_str());
   currentPlayingFile = targetFile;
   
