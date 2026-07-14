@@ -50,6 +50,9 @@ String getFileCategory(const String& filename);
 // Returns a random file filename that does not belong to the "system" category
 String getRandomNonSystemFile();
 
+// Returns a random file filename from a specific folder name (case-insensitive)
+String getRandomFileFromFolder(const String& folderName);
+
 // Dynamic PSRAM file operations
 bool writePsramFile(const String& filename, const uint8_t* data, size_t size);
 bool deletePsramFile(const String& filename);

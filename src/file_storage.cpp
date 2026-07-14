@@ -204,7 +204,21 @@ String getFileCategory(const String& filename) {
 String getRandomNonSystemFile() {
     std::vector<String> candidates;
     for (const auto& file : mp3Files) {
-        if (getFileCategory(file) != "system") {
+        if (!getFileCategory(file).equalsIgnoreCase("SYSTEM")) {
+            candidates.push_back(file);
+        }
+    }
+    if (candidates.empty()) {
+        return "";
+    }
+    int idx = random(0, candidates.size());
+    return candidates[idx];
+}
+
+String getRandomFileFromFolder(const String& folderName) {
+    std::vector<String> candidates;
+    for (const auto& file : mp3Files) {
+        if (getFileCategory(file).equalsIgnoreCase(folderName)) {
             candidates.push_back(file);
         }
     }
@@ -272,7 +286,8 @@ void printStorageCatalog() {
                     }
                 }
                 
-                Serial.printf("  - %s (%d bytes) [%s]\n", file.c_str(), (int)fileSize, sourceStr.c_str());
+                int fileSizeKB = (int)((fileSize + 512) / 1024);
+                Serial.printf("  - %s (%d kB) [%s]\n", file.c_str(), fileSizeKB, sourceStr.c_str());
             }
         }
     }

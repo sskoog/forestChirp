@@ -335,8 +335,8 @@ void playSound(const String& targetFile, uint8_t volume) {
     return;
   }
   
-  // 2. Delay to allow the PCM5102A DAC clock multipliers to lock and settle, then unmute
-  vTaskDelay(pdMS_TO_TICKS(100));
+  // 2. Delay to allow the PCM5102A DAC clock multipliers to lock and settle (1-2 ms standard for charge pump lock), then unmute
+  vTaskDelay(pdMS_TO_TICKS(2));
   unmuteAmplifier();
   
   stateTransitionTime = millis();
@@ -351,6 +351,15 @@ void playRandomSound() {
     playSound(target);
   } else {
     playback_printf("[Playback] No non-system MP3 files in library!\n");
+  }
+}
+
+void playRandomSoundFromFolder(const String& folderName) {
+  String target = getRandomFileFromFolder(folderName);
+  if (target != "") {
+    playSound(target);
+  } else {
+    playback_printf("[Playback] No MP3 files found in folder: %s\n", folderName.c_str());
   }
 }
 
@@ -394,8 +403,8 @@ void playSoundFromUrl(const String& url) {
     return;
   }
   
-  // Delay to allow DAC clocks to stabilize before unmuting
-  vTaskDelay(pdMS_TO_TICKS(100));
+  // Delay to allow DAC clocks to stabilize before unmuting (2 ms)
+  vTaskDelay(pdMS_TO_TICKS(2));
   unmuteAmplifier();
   
   stateTransitionTime = millis();
