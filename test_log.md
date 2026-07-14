@@ -3,6 +3,21 @@ Forest Chirp.
 
 This file is for human edit only!
 
+## 2026-07-14 mp3 sizes
+Using online converter: https://cloudconvert.com/wav-to-mp3
+
+Feeding in 60-second clip "trapeze" (wav in mono and stereo). Asking for 192 kbps, 16 bit, 44.1 kHz mp3 output:
+* wav mono (705 kbps): 5.19 MB
+* wav stereo (1411 kbps): 10.37 MB
+
+Output mp3s (192 kbps, 44.1 kHz):
+* Mono in, mono out: 1.41 MB
+* Mono in, stereo out: 1.41 MB
+* Stereo in, mono out: 1.41 MB
+* Stereo in, stereo out: 1.41 MB
+Very confusing!
+The audio files sound different ideed, stereo is mixed to mono, etc.
+
 ## 2026-07-09, Power AMP current consumption
 Testing the current consumption of the power amp:
 * Measuring using the Uni-T UT17B in "µA" mode. 
