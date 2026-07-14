@@ -546,6 +546,9 @@ void handleSerialCommands() {
     if (cmd == "dlna") {
       toggleDlnaMode();
     }
+    else if (cmd == "online" || cmd == "slaves") {
+      TimeSyncLoRa::printSlaveStatusTable();
+    }
     else if (cmd == "catalog" || cmd == "ls") {
       printStorageCatalog();
     }

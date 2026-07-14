@@ -94,6 +94,17 @@ namespace TimeSyncLoRa {
     extern volatile int radioMode;
     extern volatile bool pendingSyncOkSound;
 
+    struct SlaveTracker {
+        uint8_t nodeId;             // Node ID (1 to 4 for Slaves B to E)
+        bool online;                // True if last contact was recent
+        uint32_t lastSeenTimestamp; // Millis of last received packet
+        uint32_t lastSentTimestamp; // Millis of last transmitted packet
+        NodeConfig config;          // Current spatial configuration
+    };
+
+    extern SlaveTracker slaveTrackers[4];
+    void printSlaveStatusTable();
+
     // Module Lifecycle & Operations
     bool init(bool isMaster);
     void update();
