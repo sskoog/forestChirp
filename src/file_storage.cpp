@@ -119,34 +119,44 @@ void scanSoundFiles() {
         }
     }
 
-    // 2. Scan LittleFS Flash files
-    File root = LittleFS.open("/");
-    if (root) {
-        File file = root.openNextFile();
-        while (file) {
-            if (!file.isDirectory()) {
-                String name = String(file.name());
-                if (name.endsWith(".mp3")) {
-                    if (name.startsWith("/")) {
-                        name = name.substring(1);
-                    }
-                    
-                    // Prevent duplicate entries (PSRAM files override/shadow Flash ones)
-                    bool duplicate = false;
-                    for (const auto& existing : mp3Files) {
-                        if (existing.equals(name)) {
-                            duplicate = true;
-                            break;
+    // Helper function for recursive folder scanning
+    struct DirScanner {
+        static void scan(const String& path, std::vector<String>& filesList) {
+            File dir = LittleFS.open(path);
+            if (!dir) return;
+            
+            File file = dir.openNextFile();
+            while (file) {
+                if (file.isDirectory()) {
+                    String subPath = file.name();
+                    scan(subPath, filesList);
+                } else {
+                    String name = String(file.name());
+                    if (name.endsWith(".mp3")) {
+                        if (name.startsWith("/")) {
+                            name = name.substring(1);
+                        }
+                        
+                        // Prevent duplicate entries (PSRAM files override/shadow Flash ones)
+                        bool duplicate = false;
+                        for (const auto& existing : filesList) {
+                            if (existing.equals(name)) {
+                                duplicate = true;
+                                break;
+                            }
+                        }
+                        if (!duplicate) {
+                            filesList.push_back(name);
                         }
                     }
-                    if (!duplicate) {
-                        mp3Files.push_back(name);
-                    }
                 }
+                file = dir.openNextFile();
             }
-            file = root.openNextFile();
         }
-    }
+    };
+
+    // 2. Scan LittleFS Flash files recursively
+    DirScanner::scan("/", mp3Files);
 }
 
 String getFileCategory(const String& filename) {
@@ -323,6 +333,17 @@ AudioFileSource* openAudioFile(const String& filename) {
     if (LittleFS.exists(standardized)) {
         Serial.printf("[FileStorage] Opening '%s' from Flash (LittleFS)\n", standardized.c_str());
         return new AudioFileSourceLittleFS(standardized.c_str());
+    } else {
+        // Fallback: If not found in the root, try prefixing /SYSTEM/
+        String nameOnly = standardized;
+        if (nameOnly.startsWith("/")) {
+            nameOnly = nameOnly.substring(1);
+        }
+        String systemPath = "/SYSTEM/" + nameOnly;
+        if (LittleFS.exists(systemPath)) {
+            Serial.printf("[FileStorage] Opening '%s' from Flash (LittleFS, fallback to /SYSTEM/)\n", systemPath.c_str());
+            return new AudioFileSourceLittleFS(systemPath.c_str());
+        }
     }
 
     // 3. Fall safe: File not found anywhere, return nullptr

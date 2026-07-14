@@ -11,6 +11,19 @@
 // External variables
 extern unsigned long lastPlaybackTime;
 
+bool enablePlaybackDebug = false;
+
+void playback_printf(const char* format, ...) {
+    if (enablePlaybackDebug) {
+        va_list args;
+        va_start(args, format);
+        char buf[256];
+        vsnprintf(buf, sizeof(buf), format, args);
+        va_end(args);
+        Serial.print(buf);
+    }
+}
+
 // Audio sources
 AudioFileSource *fileSource = nullptr;
 AudioFileSourceBuffer *buff = nullptr;
@@ -25,21 +38,21 @@ AudioFileSourceBuffer* createAudioBuffer(AudioFileSource* src, int size) {
     if (psramOk) {
         audioBufferMem = (uint8_t*)heap_caps_malloc(size, MALLOC_CAP_SPIRAM);
         if (audioBufferMem) {
-            Serial.printf("[Playback] Allocated %d bytes in PSRAM for audio buffer\n", size);
+            playback_printf("[Playback] Allocated %d bytes in PSRAM for audio buffer\n", size);
         }
     }
     
     if (!audioBufferMem) {
         audioBufferMem = (uint8_t*)malloc(size);
         if (audioBufferMem) {
-            Serial.printf("[Playback] Allocated %d bytes in SRAM for audio buffer\n", size);
+            playback_printf("[Playback] Allocated %d bytes in SRAM for audio buffer\n", size);
         }
     }
     
     if (audioBufferMem) {
         return new AudioFileSourceBuffer(src, audioBufferMem, size);
     } else {
-        Serial.println("[Playback] Warning: Failed to allocate memory for custom buffer, using default.");
+        playback_printf("[Playback] Warning: Failed to allocate memory for custom buffer, using default.\n");
         return new AudioFileSourceBuffer(src, size);
     }
 }
@@ -62,7 +75,7 @@ uint32_t playStartTime = 0;
 volatile float toneFrequency = 444.0f;
 volatile float targetVolume = VOLUME_DEFAULT;
 
-volatile int targetPlaybackDelayMs = 0;  // (ms) delay from LORA-trigger received to audio playback 
+volatile int targetPlaybackDelayMs = 350;  // (ms) delay from LORA-trigger received to audio playback 
 volatile bool ampIsMuted = true;
 
 // Getter and Setter functions for volume management
@@ -234,7 +247,7 @@ void playTestTone() {
   unmuteAmplifier();
   setWioLedMode(LED_MODE_ON);
   
-  Serial.println("[Playback] Starting continuous sine wave generator...");
+  playback_printf("[Playback] Starting continuous sine wave generator...\n");
   playStartTime = millis();
   out->SetVolumeGain(1.0f); // Force unity gain
   wavGen->begin(sineSource, (AudioOutput*)out);
@@ -243,12 +256,12 @@ void playTestTone() {
 
 void updateTestTone() {
   if (millis() - playStartTime > 5000) {
-      Serial.println("[Playback] Test tone finished (5 second limit reached).");
+      playback_printf("[Playback] Test tone finished (5 second limit reached).\n");
       wavGen->stop();
       muteAmplifier();
       setWioLedMode(LED_MODE_OFF);
   } else if (!wavGen->loop()) {
-      Serial.println("[Playback] Test tone finished.");
+      playback_printf("[Playback] Test tone finished.\n");
       wavGen->stop();
       muteAmplifier();
       setWioLedMode(LED_MODE_OFF);
@@ -262,8 +275,8 @@ void handleAudioState() {
       mp3->stop();
       muteAmplifier();
       setWioLedMode(LED_MODE_OFF);
-      Serial.printf("[Playback] Finished playing. Duration: %lu ms\n", 
-                    millis() - playStartTime);
+      playback_printf("[Playback] Finished playing. Duration: %lu ms\n", 
+                      millis() - playStartTime);
       currentPlayingFile = "";
       currentPlaybackState = PLAYSTATE_IDLE;
       lastPlaybackTime = millis();
@@ -287,8 +300,7 @@ void printSoundFiles() {
 }
 
 void playSound(const String& targetFile, uint8_t volume) {
-  Serial.print("[Playback] Starting: /");
-  Serial.println(targetFile);
+  playback_printf("[Playback] Starting: /%s\n", targetFile.c_str());
   currentPlayingFile = targetFile;
   
   if (currentPlaybackState != PLAYSTATE_IDLE) {
@@ -301,7 +313,7 @@ void playSound(const String& targetFile, uint8_t volume) {
   
   fileSource = openAudioFile(targetFile);
   if (!fileSource || !fileSource->isOpen()) {
-    Serial.println("[Playback] Error: File failed to open!");
+    playback_printf("[Playback] Error: File failed to open!\n");
     if (fileSource) {
       delete fileSource;
       fileSource = nullptr;
@@ -315,9 +327,9 @@ void playSound(const String& targetFile, uint8_t volume) {
   
   // 1. Start the MP3 decoder (DAC starts outputting clocks)
   if (mp3->begin(buff, out)) {
-    Serial.println("[Playback] MP3 decoder started.");
+    playback_printf("[Playback] MP3 decoder started.\n");
   } else {
-    Serial.println("[Playback] Error: Failed to start MP3 decoder!");
+    playback_printf("[Playback] Error: Failed to start MP3 decoder!\n");
     cleanupAudioSources();
     currentPlayingFile = "";
     return;
@@ -340,7 +352,7 @@ void playRandomSound() {
   if (target != "") {
     playSound(target);
   } else {
-    Serial.println("[Playback] No non-system MP3 files in library!");
+    playback_printf("[Playback] No non-system MP3 files in library!\n");
   }
 }
 
@@ -360,8 +372,7 @@ void cleanupAudioSources() {
 }
 
 void playSoundFromUrl(const String& url) {
-  Serial.print("[Playback] Starting URL Stream: ");
-  Serial.println(url);
+  playback_printf("[Playback] Starting URL Stream: %s\n", url.c_str());
   currentPlayingFile = url;
   
   if (currentPlaybackState != PLAYSTATE_IDLE) {
@@ -374,7 +385,7 @@ void playSoundFromUrl(const String& url) {
   
   fileSource = new AudioFileSourceHTTPStream(url.c_str());
   if (!fileSource || !fileSource->isOpen()) {
-    Serial.println("[Playback] Error: Failed to open HTTP stream!");
+    playback_printf("[Playback] Error: Failed to open HTTP stream!\n");
     if (fileSource) {
       delete fileSource;
       fileSource = nullptr;
@@ -387,9 +398,9 @@ void playSoundFromUrl(const String& url) {
   buff = createAudioBuffer(fileSource, 8192);
   
   if (mp3->begin(buff, out)) {
-    Serial.println("[Playback] MP3 network decoder started.");
+    playback_printf("[Playback] MP3 network decoder started.\n");
   } else {
-    Serial.println("[Playback] Error: Failed to start MP3 network decoder!");
+    playback_printf("[Playback] Error: Failed to start MP3 network decoder!\n");
     cleanupAudioSources();
     currentPlayingFile = "";
     return;

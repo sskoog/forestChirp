@@ -12,6 +12,10 @@ extern volatile int currentDspMode;
 extern volatile int16_t activeDqsDegrees;
 extern volatile int16_t activeDfsFreqMh;
 
+extern volatile bool playScheduled;
+extern volatile uint32_t scheduledPlayTime;
+extern void unmuteAmplifier();
+
 class SpatialAllpassSplitter {
 private:
     const float a0 = 0.161758f;
@@ -202,6 +206,13 @@ public:
     }
 
     virtual bool ConsumeSample(int16_t sample[2]) override {
+        if (playScheduled) {
+            while (millis() < scheduledPlayTime && playScheduled) {
+                vTaskDelay(pdMS_TO_TICKS(1));
+            }
+            playScheduled = false;
+            unmuteAmplifier();
+        }
         int bits = I2S_BIT_DEPTH;
         // Apply 1st-order high-pass filter (processFirstOrderHP)
         float hp_val = processFirstOrderHP( (float)sample[0] );

@@ -146,9 +146,9 @@ void printResetStatus();
 
 // Global playback and timing variables (moved to top for scope visibility)
 unsigned long lastPlaybackTime = 0;
-static uint32_t scheduledPlayTime = 0;
-static bool playScheduled = false;
-static char scheduledPlayFile[64] = {0};
+volatile uint32_t scheduledPlayTime = 0;
+volatile bool playScheduled = false;
+char scheduledPlayFile[64] = {0};
 void task_lora(void *pvParameters);
 
 
@@ -202,7 +202,7 @@ void goToSleep() {
   
   TimeSyncLoRa::sleep();
 
-  esp_sleep_enable_timer_wakeup(PLAY_INTERVAL * 1000ULL);
+  esp_sleep_enable_timer_wakeup(AUTO_PLAY_INTERVAL * 1000ULL);
   
   rtc_gpio_init(GPIO_NUM_4);
   rtc_gpio_set_direction(GPIO_NUM_4, RTC_GPIO_MODE_INPUT_ONLY);
@@ -385,9 +385,11 @@ void setup() {
   // Populate initial readings to fill the ring buffers immediately
   initAdcReadings();
   
-  // Trigger initialized sound
-  setWioLedMode(LED_MODE_ON); // Turn green LED ON
-  playSound("/initialized.mp3");
+  // Trigger initialized sound on hardware boot/reset or button-triggered wakeup
+  if (bootResetReason == ESP_RST_POWERON || bootResetReason == ESP_RST_EXT || bootTriggeredByButton) {
+    setWioLedMode(LED_MODE_ON); // Turn green LED ON
+    playSound("/initialized.mp3");
+  }
 
 
   // Start the unified 50 Hz background hardware processing task on Core 1
@@ -492,17 +494,12 @@ void loop() {
       playScheduled = true;
       Serial.printf("[Sync] Scheduled playback of %s at local time: %u (now: %u, delta: %d ms)\n", 
                     scheduledPlayFile, scheduledPlayTime, millis(), (int32_t)(scheduledPlayTime - millis()));
-    }
-
-    // Trigger scheduled playbacks synchronously across the network when the target timestamp is crossed
-    if (playScheduled && (millis() >= scheduledPlayTime)) {
-      playScheduled = false;
       
+      // Stop current playback, keep amp muted, and pre-start buffer decoding to eliminate file load latency
       stopAudioStreams();
-      setWioLedMode(LED_MODE_ON); // Turn green LED ON
-      
-      Serial.printf("[Sync] Triggering play of: %s\n", scheduledPlayFile);
+      muteAmplifier();
       playSound(scheduledPlayFile);
+      muteAmplifier(); // Force mute again since playSound() unmutes at end of initialization
       playStartTime = millis();
     }
   }

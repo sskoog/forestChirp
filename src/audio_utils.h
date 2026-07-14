@@ -15,6 +15,7 @@ extern volatile float toneFrequency;
 extern volatile float targetVolume;
 extern volatile bool ampIsMuted;
 extern volatile int targetPlaybackDelayMs;
+extern bool enablePlaybackDebug;
 
 
 // Audio function prototypes
