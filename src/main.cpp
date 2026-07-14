@@ -152,6 +152,7 @@ volatile bool playScheduled = false;
 char scheduledPlayFile[64] = {0};
 void task_lora(void *pvParameters);
 void task_main(void *pvParameters);
+void task_audio(void *pvParameters);
 
 
 // ------------------- Task definitions ------------------- //
@@ -163,6 +164,14 @@ void task_lora(void *pvParameters) {
       TimeSyncLoRa::update();
     }
     vTaskDelay(pdMS_TO_TICKS(1)); // Yield to prevent Watchdog starvation on Core 0
+  }
+}
+
+// Audio decoding task (Core 1, Priority 3)
+void task_audio(void *pvParameters) {
+  for (;;) {
+    handleAudioState();
+    vTaskDelay(pdMS_TO_TICKS(1)); // Yield to prevent Watchdog starvation
   }
 }
 
@@ -402,8 +411,12 @@ void setup() {
   // Priority 5 = Medium
   xTaskCreatePinnedToCore(task_lora, "lora_task", 4096, NULL, 5, NULL, 0);
 
+  // Start the background audio decoding task on Core 1
+  // Priority 3 = Higher than main_loop_task (Priority 2) to ensure smooth playback
+  xTaskCreatePinnedToCore(task_audio, "audio_task", 4096, NULL, 3, NULL, 1);
+
   // Start the custom main loop task on Core 1
-  // Priority 2 = Higher than buttons/leds (Priority 1) to prevent audio decoding jitter
+  // Priority 2 = Higher than buttons/leds (Priority 1) to prevent task starvation
   xTaskCreatePinnedToCore(task_main, "main_loop_task", 8192, NULL, 2, NULL, 1);
 }
 
@@ -426,7 +439,6 @@ void task_main(void *pvParameters) {
       if (out) {
         out->SetVolumeGain( getTargetVolume_log() );
       }
-      handleAudioState();
       vTaskDelay(pdMS_TO_TICKS(1));
       continue;
     }
@@ -482,9 +494,6 @@ void task_main(void *pvParameters) {
       }
     }
     
-    // 9: Audio Decoding Poll: Poll the MP3 decoding loop to stream active samples to I2S
-    handleAudioState();
-
     // 10: LoRa Power State Sync: Switch system state to PLAY during playback to inhibit SPI conflicts
     if (TimeSyncLoRa::radioMode > 0) {
       bool isAudioActive = (mp3 && mp3->isRunning()) || (wavGen && wavGen->isRunning());
@@ -773,10 +782,7 @@ void handleSerialCommands() {
                       (mp3 && mp3->isRunning()) ? "TRUE" : "FALSE", 
                       isAudioActive ? "TRUE" : "FALSE",
                       (int)getCpuFrequencyMhz());
-        for (int j = 0; j < 100; j++) {
-          handleAudioState();
-          vTaskDelay(pdMS_TO_TICKS(1));
-        }
+        vTaskDelay(pdMS_TO_TICKS(100));
       }
       Serial.println("[Audio Debug] Finished polling.\n");
     }
@@ -860,12 +866,10 @@ void printStatusSerial() {
                 syncStr
                 );
 
-  // 3. LoRa radio status and system state
-  Serial.printf("LoRa: %s (%d, %s, Freq: %d MHz) | ", 
-                TimeSyncLoRa::radioMode == 0 ? "OFF" : "ON",
+  Serial.printf("LoRa: %s %d %s | ", 
+                TimeSyncLoRa::radioMode == 0 ? "OFF" : " ON",
                 (int)TimeSyncLoRa::radioMode,
-                TimeSyncLoRa::systemStateToString(TimeSyncLoRa::systemState),
-                (int)getCpuFrequencyMhz()
+                TimeSyncLoRa::systemStateToString(TimeSyncLoRa::systemState)
                 );
 
   // 4. Audio status (DSP Mode, Volume, Mute state)
@@ -876,9 +880,10 @@ void printStatusSerial() {
                 );
 
   // 5. Battery voltage and CPU temperature
-  Serial.printf("Bat: %.1f V | CPU: %.0f C | ",
+  Serial.printf("Bat: %.1f V | CPU: %.0f°C @ %d MHz) | ",
                 batVoltage,
-                cpuTemperature
+                cpuTemperature,
+                (int)getCpuFrequencyMhz()
                 );
 
   // 6. Button status

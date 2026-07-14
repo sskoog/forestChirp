@@ -250,22 +250,28 @@ namespace TimeSyncLoRa {
         SpiLock lock;
 
         if (state == SystemState::IDLE) {
-            radioModule.setPreambleLength(LORA_IDLE_PREAMBLE_SYMS);
-            radioModule.startReceiveDutyCycle(LORA_IDLE_RX_MS * 1000, LORA_IDLE_SLEEP_MS * 1000);
+            if (isMasterNode) {
+                radioModule.startReceive();
+            } else {
+                radioModule.setPreambleLength(LORA_IDLE_PREAMBLE_SYMS);
+                radioModule.startReceiveDutyCycle(LORA_IDLE_RX_MS * 1000, LORA_IDLE_SLEEP_MS * 1000);
+            }
             radioMode = 3;
         } 
         else if (state == SystemState::STANDBY) {
-            radioModule.standby();
-            radioModule.setPreambleLength(LORA_STANDBY_PREAMBLE_SYMS);
-            radioModule.startReceiveDutyCycle(LORA_STANDBY_RX_MS * 1000, LORA_STANDBY_SLEEP_MS * 1000);
+            if (isMasterNode) {
+                radioModule.startReceive();
+            } else {
+                radioModule.standby();
+                radioModule.setPreambleLength(LORA_STANDBY_PREAMBLE_SYMS);
+                radioModule.startReceiveDutyCycle(LORA_STANDBY_RX_MS * 1000, LORA_STANDBY_SLEEP_MS * 1000);
+            }
             radioMode = 3;
             lastStandbyActivityTime = millis();
         } 
         else if (state == SystemState::PLAY) {
             lastStandbyActivityTime = millis();
-            if (!isMasterNode) {
-                radioModule.startReceive(); // Continuous receive for immediate trigger checks during playback
-            }
+            radioModule.startReceive(); // Continuous receive for immediate trigger checks during playback
         }
     }
 
@@ -365,8 +371,10 @@ namespace TimeSyncLoRa {
             return false;
         }
 
-        // 4. Put the radio in receive mode (standby duty cycle initially)
-        if (systemState == SystemState::STANDBY) {
+        // 4. Put the radio in receive mode (standby duty cycle initially for followers, continuous for Master)
+        if (isMasterNode) {
+            state = radioModule.startReceive();
+        } else if (systemState == SystemState::STANDBY) {
             state = radioModule.startReceiveDutyCycle(LORA_STANDBY_RX_MS * 1000, LORA_STANDBY_SLEEP_MS * 1000);
         } else {
             state = radioModule.startReceive();
