@@ -148,7 +148,7 @@ volatile uint32_t scheduledPlayTime = 0;
 volatile bool playScheduled = false;
 char scheduledPlayFile[64] = {0};
 void task_lora(void *pvParameters);
-void task_main_loop(void *pvParameters);
+void task_main(void *pvParameters);
 
 
 // ------------------- Task definitions ------------------- //
@@ -529,7 +529,10 @@ void task_main(void *pvParameters) {
     // 13: Play confirmation tone once synchronized (deferred from Core 0 to Core 1)
     if (TimeSyncLoRa::pendingSyncOkSound) {
       TimeSyncLoRa::pendingSyncOkSound = false;
-      playSound("/lora_sync_ok.mp3");
+      if (NODE_ID != NODE_A) {
+        // Only play on slave nodes - Master node is always synchronized with itself.
+        playSound("/lora_sync_ok.mp3");
+      }
     }
 
     // 14: Status Indicator: Fast-blink the secondary status LED during active playback

@@ -227,12 +227,12 @@ private:
 };
 
 void stopAudioStreams() {
-    if (mp3 && mp3->isRunning()) {
-        mp3->stop();
-    }
-    if (wavGen && wavGen->isRunning()) {
-        wavGen->stop();
-    }
+  if (mp3 && mp3->isRunning()) {
+      mp3->stop();
+  }
+  if (wavGen && wavGen->isRunning()) {
+      wavGen->stop();
+  }
 }
 
 void playTestTone() {
@@ -250,9 +250,7 @@ void playTestTone() {
   
   playback_printf("[Playback] Starting continuous sine wave generator...\n");
   playStartTime = millis();
-  out->SetVolumeGain(1.0f); // Force unity gain
   wavGen->begin(sineSource, (AudioOutput*)out);
-  delay(50);
 }
 
 void updateTestTone() {
@@ -346,9 +344,6 @@ void playSound(const String& targetFile, uint8_t volume) {
 }
 
 
-
-
-
 void playRandomSound() {
   String target = getRandomNonSystemFile();
   if (target != "") {
@@ -358,20 +353,6 @@ void playRandomSound() {
   }
 }
 
-void cleanupAudioSources() {
-  if (buff) {
-    delete buff;
-    buff = nullptr;
-  }
-  if (audioBufferMem) {
-    free(audioBufferMem);
-    audioBufferMem = nullptr;
-  }
-  if (fileSource) {
-    delete fileSource;
-    fileSource = nullptr;
-  }
-}
 
 void playSoundFromUrl(const String& url) {
   playback_printf("[Playback] Starting URL Stream: %s\n", url.c_str());
@@ -413,5 +394,21 @@ void playSoundFromUrl(const String& url) {
   stateTransitionTime = millis();
   playStartTime = millis();
   currentPlaybackState = PLAYSTATE_DECODING;
+}
+
+
+void cleanupAudioSources() {
+  if (buff) {
+    delete buff;
+    buff = nullptr;
+  }
+  if (audioBufferMem) {
+    free(audioBufferMem);
+    audioBufferMem = nullptr;
+  }
+  if (fileSource) {
+    delete fileSource;
+    fileSource = nullptr;
+  }
 }
 
