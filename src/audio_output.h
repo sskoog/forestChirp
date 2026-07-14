@@ -123,7 +123,7 @@ public:
 
 class FilteredAudioOutputI2S : public AudioOutputI2S {
 public:
-    FilteredAudioOutputI2S() : AudioOutputI2S(0, EXTERNAL_I2S, 16, APLL_DISABLE) {
+    FilteredAudioOutputI2S() : AudioOutputI2S(0, EXTERNAL_I2S, 16, APLL_ENABLE) {
         SetLsbJustified(false); // Match FMT -> GND (Philips standard I2S)
         currentSampleRate = 44100; // Fallback default
         volumeGain = VOLUME_DEFAULT; // Default gain
@@ -158,6 +158,9 @@ public:
     }
     
     virtual bool SetRate(int hz) override {
+        if (currentSampleRate == hz) {
+            return true;
+        }
         currentSampleRate = hz;
         
         // Reset filter history to prevent transient noise when sample rate changes
@@ -166,18 +169,9 @@ public:
         
         CalculateFilterCoefficients(HIGH_PASS_FREQ);
         
-        // Let the base class set up standard 16-bit clock first
+        // Let the base class set up standard clock dynamically without re-installing the driver
         bool ret = AudioOutputI2S::SetRate(hz);
-        if (!ret) return false;
-        
-        // Force reconfigure I2S driver to align BCLK/LRCK dividers with the active CPU clock frequency
-        reconfigureI2SBits(currentBitsPerSample);
-        
-        #ifdef ESP32
-        delay(2);
-        #endif
-        
-        return true;
+        return ret;
     }
 
     void flush() override {
