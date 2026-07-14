@@ -524,10 +524,10 @@ Rather than importing heavy external audio libraries that conflict with our exis
 
 To ensure high reliability in field deployments under varying temperature, battery, and hardware variations, the software implements low-level clock and memory stability controls:
 
-### A. I2S Clock Optimization & Core 1 SIMD Exception Fix
-During real-time MP3 decoding on Core 1, the ESP32-S3 uses highly optimized assembly code utilizing its internal Vector Math Unit (SIMD instructions) for fast floating-point processing. 
-*   **The Conflict:** Enabling the Audio Phase-Locked Loop (APLL) clock for the I2S peripheral creates frequency conflicts on the internal PLL clock multiplexer when the CPU dynamically scales its frequency or executes concurrent background JTAG/LoRa operations. This multiplexer conflict triggers immediate hardware **illegal instruction / floating point exceptions** on Core 1, causing a processor freeze.
-*   **The Solution:** The system configures the I2S peripheral to run off the standard **XTAL (Crystal Oscillator) clock source** rather than the APLL clock. This guarantees stable, jitter-free I2S clock division and completely isolates the CPU's internal vector coprocessor from PLL clock-switching spikes, preventing decoding lockups.
+### A. I2S Clock Optimization & Dynamic Frequency Recalibration
+During real-time MP3 decoding on Core 1, the ESP32-S3 uses highly optimized assembly routines for fast floating-point processing.
+*   **The Conflict:** The ESP32-S3 does not support a dedicated physical APLL (Audio PLL) block like the original ESP32. Instead, setting `.use_apll = true` (or `APLL_ENABLE`) routes the I2S clocks through the stable system PLL. However, shifting the CPU frequency dynamically between 80 MHz (standby) and 160 MHz (playback) shifts internal clock multipliers on-the-fly. If the I2S peripheral dividers are not updated, or if the I2S DMA buffers underflow during scheduled delays, the clocks desynchronize and distort.
+*   **The Solution:** The system forces the I2S driver to uninstall and reinstall (`reconfigureI2SBits()`) on every `SetRate()` call, recalculating BCLK and LRCK dividers against the active CPU clock (160 MHz). Additionally, during scheduled playbacks, `ConsumeSample()` continuously streams zero-sample digital silence to keep the I2S DMA FIFO active and clock multipliers locked, eliminating underflow glitches.
 
 ### B. Runtime PSRAM BIST (Built-In Self-Test) & SRAM Routing
 The ESP32-S3 features an internal memory controller that manages external Octal SPI (OPI) PSRAM at 80 MHz. Under maximum LoRa transmission load (+22 dBm) or due to manufacturing/thermal fatigue of the co-packaged silicon micro-bonds, the high-speed OPI bus can suffer from signal integrity issues or bit corruption.
