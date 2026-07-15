@@ -72,12 +72,33 @@ AudioGeneratorWAV *wavGen = nullptr;
  *    - The read() function outputs the pre-synthesized WAV header for the first 44 bytes read.
  *      For all subsequent bytes, it uses sinf() to calculate real-time sine wave samples.
  */
+uint32_t roundToNearestStandardSampleRate(uint32_t sampleRate) {
+    const uint32_t standardRates[] = {8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000, 88200, 96000};
+    int numRates = sizeof(standardRates) / sizeof(standardRates[0]);
+    
+    uint32_t closestRate = standardRates[0];
+    uint32_t minDifference = abs((long)sampleRate - (long)standardRates[0]);
+    
+    for (int i = 1; i < numRates; i++) {
+        uint32_t diff = abs((long)sampleRate - (long)standardRates[i]);
+        if (diff < minDifference) {
+            minDifference = diff;
+            closestRate = standardRates[i];
+        }
+    }
+    return closestRate;
+}
+
 class EndlessSineSource : public AudioFileSource {
 public:
     // Constructor parameter sampleRate supports arbitrary frequencies (e.g. 11025, 22050, 32000, 44100 Hz)
     EndlessSineSource(uint32_t sampleRate = 44100) {
         pos = 0;
-        this->sampleRate = sampleRate;
+        uint32_t roundedRate = roundToNearestStandardSampleRate(sampleRate);
+        if (roundedRate != sampleRate) {
+            playback_printf("[Playback] Warning: Sample rate %u Hz rounded to nearest standard rate: %u Hz\n", sampleRate, roundedRate);
+        }
+        this->sampleRate = roundedRate;
         uint16_t channels = 1; // HARD-WIRED FOR MONO OUTPUT (1 channel)
         uint16_t bits_per_sample = 16; // 16-bit PCM samples
         uint32_t bytes_per_sec = sampleRate * channels * bits_per_sample / 8;
