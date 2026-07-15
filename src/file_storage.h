@@ -7,17 +7,7 @@
 
 // Catalog of sound files
 extern std::vector<String> mp3Files;
-extern String currentPlayingFile;
 extern bool psramOk;
-
-// Playback State Machine states
-enum PlaybackState {
-    PLAYSTATE_IDLE,
-    PLAYSTATE_DECODING,     // MP3 stream actively decoding
-    PLAYSTATE_AMP_MUTE      // Trailing silence (40 ms) before muting & stopping
-};
-
-extern volatile PlaybackState currentPlaybackState;
 
 // Storage volume types
 enum StorageVolume {
@@ -49,6 +39,9 @@ String getFileCategory(const String& filename);
 
 // Returns a random file filename that does not belong to the "system" category
 String getRandomNonSystemFile();
+
+// Returns a random file filename from a specific folder name (case-insensitive)
+String getRandomFileFromFolder(const String& folderName);
 
 // Dynamic PSRAM file operations
 bool writePsramFile(const String& filename, const uint8_t* data, size_t size);

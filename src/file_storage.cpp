@@ -126,17 +126,30 @@ void scanSoundFiles() {
     // Helper function for recursive folder scanning
     struct DirScanner {
         static void scan(const String& path, std::vector<String>& filesList) {
-            File dir = LittleFS.open(path);
+            String cleanPath = path;
+            if (!cleanPath.startsWith("/")) {
+                cleanPath = "/" + cleanPath;
+            }
+            File dir = LittleFS.open(cleanPath);
             if (!dir) return;
             
             File file = dir.openNextFile();
             while (file) {
+                String rawName = String(file.name());
+                String absolutePath = rawName;
+                if (!absolutePath.startsWith("/")) {
+                    String parent = cleanPath;
+                    if (!parent.endsWith("/")) {
+                        parent += "/";
+                    }
+                    absolutePath = parent + rawName;
+                }
+                
                 if (file.isDirectory()) {
-                    String subPath = file.name();
-                    scan(subPath, filesList);
+                    scan(absolutePath, filesList);
                 } else {
-                    String name = String(file.name());
-                    if (name.endsWith(".mp3")) {
+                    if (absolutePath.endsWith(".mp3")) {
+                        String name = absolutePath;
                         if (name.startsWith("/")) {
                             name = name.substring(1);
                         }
@@ -168,16 +181,6 @@ String getFileCategory(const String& filename) {
     if (name.startsWith("/")) {
         name = name.substring(1);
     }
-    
-    // Check if it's a known system file first
-    if (name == "initialized.mp3" ||
-        name == "battery_high.mp3" ||
-        name == "battery_medium.mp3" ||
-        name == "battery_low.mp3" ||
-        name == "lora_sync_ok.mp3" ||
-        name == "radio_failed.mp3") {
-        return "system";
-    }
 
     // 1. If it has a slash, use the directory structure (emulating folders)
     int slashIdx = name.indexOf('/');
@@ -198,17 +201,37 @@ String getFileCategory(const String& filename) {
     return "general";
 }
 
+static int getRandomIndex(int max) {
+    if (max <= 0) return 0;
+    uint32_t entropy = esp_random() ^ micros();
+    return entropy % max;
+}
+
 String getRandomNonSystemFile() {
     std::vector<String> candidates;
     for (const auto& file : mp3Files) {
-        if (getFileCategory(file) != "system") {
+        if (!getFileCategory(file).equalsIgnoreCase("SYSTEM")) {
             candidates.push_back(file);
         }
     }
     if (candidates.empty()) {
         return "";
     }
-    int idx = random(0, candidates.size());
+    int idx = getRandomIndex(candidates.size());
+    return candidates[idx];
+}
+
+String getRandomFileFromFolder(const String& folderName) {
+    std::vector<String> candidates;
+    for (const auto& file : mp3Files) {
+        if (getFileCategory(file).equalsIgnoreCase(folderName)) {
+            candidates.push_back(file);
+        }
+    }
+    if (candidates.empty()) {
+        return "";
+    }
+    int idx = getRandomIndex(candidates.size());
     return candidates[idx];
 }
 
@@ -269,7 +292,8 @@ void printStorageCatalog() {
                     }
                 }
                 
-                Serial.printf("  - %s (%d bytes) [%s]\n", file.c_str(), (int)fileSize, sourceStr.c_str());
+                int fileSizeKB = (int)((fileSize + 512) / 1024);
+                Serial.printf("  - %s (%d kB) [%s]\n", file.c_str(), fileSizeKB, sourceStr.c_str());
             }
         }
     }
@@ -335,7 +359,10 @@ AudioFileSource* openAudioFile(const String& filename) {
 
     // 2. Resolve from Flash
     if (LittleFS.exists(standardized)) {
-        Serial.printf("[FileStorage] Opening '%s' from Flash (LittleFS)\n", standardized.c_str());
+        File f = LittleFS.open(standardized, "r");
+        uint32_t fsize = f.size();
+        f.close();
+        Serial.printf("[FileStorage] Opening '%s' from Flash (LittleFS), size: %u bytes\n", standardized.c_str(), fsize);
         return new AudioFileSourceLittleFS(standardized.c_str());
     } else {
         // Fallback: If not found in the root, try prefixing /SYSTEM/
@@ -345,7 +372,10 @@ AudioFileSource* openAudioFile(const String& filename) {
         }
         String systemPath = "/SYSTEM/" + nameOnly;
         if (LittleFS.exists(systemPath)) {
-            Serial.printf("[FileStorage] Opening '%s' from Flash (LittleFS, fallback to /SYSTEM/)\n", systemPath.c_str());
+            File f = LittleFS.open(systemPath, "r");
+            uint32_t fsize = f.size();
+            f.close();
+            Serial.printf("[FileStorage] Opening '%s' from Flash (LittleFS, fallback to /SYSTEM/), size: %u bytes\n", systemPath.c_str(), fsize);
             return new AudioFileSourceLittleFS(systemPath.c_str());
         }
     }
@@ -368,6 +398,10 @@ AudioFileSource* openRandomAudioFile(const String& startString) {
     if (searchStr.startsWith("/")) {
         searchStr = searchStr.substring(1);
     }
+    // Strip common audio extensions to allow base prefix matching
+    if (searchStr.endsWith(".mp3") || searchStr.endsWith(".wav")) {
+        searchStr = searchStr.substring(0, searchStr.length() - 4);
+    }
     
     for (const auto& file : mp3Files) {
         String nameOnly = file;
@@ -384,7 +418,7 @@ AudioFileSource* openRandomAudioFile(const String& startString) {
         return nullptr;
     }
     
-    int index = random(0, matches.size());
+    int index = getRandomIndex(matches.size());
     String selected = matches[index];
     Serial.printf("[FileStorage] Variety pick for prefix '%s': '/%s' (%d match%s)\n", 
                   startString.c_str(), selected.c_str(), (int)matches.size(), matches.size() > 1 ? "es" : "");
@@ -392,10 +426,6 @@ AudioFileSource* openRandomAudioFile(const String& startString) {
     // Call openAudioFile recursively with the selected file's full path.
     // This resolves directly in Phase 2 on the next call, preventing infinite recursion.
     return openAudioFile(selected);
-}
-
-AudioFileSource* openRadnomAudioFile(const String& startString) {
-    return openRandomAudioFile(startString);
 }
 
 bool writePsramFile(const String& filename, const uint8_t* data, size_t size) {

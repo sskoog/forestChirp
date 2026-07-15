@@ -37,10 +37,8 @@
 // CPU clock frequency scaling configurations
 // CPU_FCK_HIGH: Used during active playback (PLAY)
 #define CPU_FCK_HIGH 160
-
 // CPU_FCK_MED: Used during active standby (STANDBY) to keep USB CDC alive
 #define CPU_FCK_MED  80
-
 // CPU_FCK_LOW: Used during low-power sleep (IDLE)
 // CAUTION! This clock rate will make the USB to fail!
 #define CPU_FCK_LOW  20
@@ -69,31 +67,38 @@
 //   PLAYING: Active audio playback. 
 //   STANDBY: Low-latency for synchronous audio playback. 
 //   IDLE:    Low-power (need to wake up from sleep before playback)
-#define LORA_STANDBY_TIMEOUT_MS     60000  // Slaves return to IDLE after 60 seconds of inactivity
+#define LORA_STANDBY_TIMEOUT_MS     30000  // Slaves return to IDLE after 30 seconds of inactivity
 #define LORA_STANDBY_SLEEP_MS       10     // Standby mode duty cycle sleep in ms
 #define LORA_STANDBY_RX_MS          5      // Standby mode duty cycle listen in ms
-#define LORA_STANDBY_PREAMBLE_SYMS  16     // Short preamble for standby mode (covers 15ms cycle)
+#define LORA_STANDBY_PREAMBLE_SYMS  8      // Short preamble for standby mode (continuous RX)
 #define LORA_IDLE_SLEEP_MS          300    // Idle mode duty cycle sleep in ms (3Hz wakeup cycle)
 #define LORA_IDLE_RX_MS             33     // Idle mode duty cycle listen in ms
 #define LORA_IDLE_PREAMBLE_SYMS     342    // Preamble symbols covering 350ms (covers 333ms cycle)
-
+// Default delay between LORA-trigger received to audio playback. This needs to cover all latencies in the communication chain, including Node Wakeup, Message processing, on-board file read, and I2S initialization
+#define LORA_DEFAULT_PLAYBACK_DELAY_MS 350 
 
 // ---------------- Audio & playback settings ---------------- //
 // Audio gain settings
-#define VOLUME_LOG_MIN          0.01f  // Minimum audible volume gain limit
+#define VOLUME_LOG_MIN          0.01f   // Minimum audible volume gain limit
 #define VOLUME_LOG_MAX          1.0f    // Maximum output volume gain limit
 #define VOLUME_DEFAULT          0.02f   // Default output volume gain (low for testing)
 // I2S audio and DAC configuration
+#define DEFAULT_SAMPLE_RATE     44100   // Hz
 #define I2S_BIT_DEPTH           16      // Default I2S bit depth (16, 24, or 32 bits)
 // Digital filter settings
-#define HIGH_PASS_FREQ          150.0f  // Configurable digital high-pass filter cutoff in Hz
+#define HIGH_PASS_FREQ          200.0f  // Configurable digital high-pass filter cutoff in Hz
 // Anti-pop configuration
 //#define AUDIO_POST_GRACETIME_MS 30      // (ms) Trailing silence period before muting & stopping playback
 // Auto-playback settings
-#define AUTO_PLAY_INTERVAL           15000   // (ms) Sleep interval between playbacks (15 seconds in ms)
+#define AUTO_PLAY_INTERVAL      15000   // (ms) Sleep interval between playbacks (15 seconds in ms)
 
-// Onboard file to play during synchronized triggers (placed in LittleFS /data)
-#define SYNC_PLAY_FILE "/forest_sound.mp3"
+// Onboard file to play during system events
+// Define only the prefix of the file name, and it will automagically pick a random file that starts with this prefix
+#define SYSTEM_SOUND_INIT        "initialized"
+#define SYSTEM_SOUND_BAT_LOW     "battery_low"
+#define SYSTEM_SOUND_BAT_HIGH    "battery_high"
+#define SYSTEM_SOUND_BAT_MEDIUM  "battery_medium"
+#define SYSTEM_SOUND_LORA_OK     "lora_sync_ok"
 
 // Synchronized playback scheduling delay from Master button trigger (in ms)
 // --> This needs to be higher than the worst-case LORA sync time, covering Time-on-Air (~130ms) and node wake-up from sleep
@@ -136,5 +141,7 @@
 
 
 
+
+bool setCPUfreq(uint32_t freq);
 
 #endif // CONFIG_H

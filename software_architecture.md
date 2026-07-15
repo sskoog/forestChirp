@@ -516,7 +516,7 @@ Rather than importing heavy external audio libraries that conflict with our exis
     *   `Play`: Instructs the decoder to start playing the URL.
     *   `Stop` / `Pause`: Suspends audio playback.
     *   `GetTransportInfo`: Replies with the current playback status (`PLAYING` or `STOPPED`).
-*   **Network Jitter Buffering:** Streaming URLs are routed to `playSoundFromUrl(url)` which instantiates `AudioFileSourceHTTPStream` wrapped in an enlarged **8 KB** `AudioFileSourceBuffer`, isolating the real-time I2S DMA channel from Wi-Fi network latency spikes.
+*   **Network Jitter Buffering:** Streaming URLs are routed to `playSoundFromURL(url)` which instantiates `AudioFileSourceHTTPStream` wrapped in an enlarged **8 KB** `AudioFileSourceBuffer`, isolating the real-time I2S DMA channel from Wi-Fi network latency spikes.
 
 ---
 
@@ -524,10 +524,10 @@ Rather than importing heavy external audio libraries that conflict with our exis
 
 To ensure high reliability in field deployments under varying temperature, battery, and hardware variations, the software implements low-level clock and memory stability controls:
 
-### A. I2S Clock Optimization & Core 1 SIMD Exception Fix
-During real-time MP3 decoding on Core 1, the ESP32-S3 uses highly optimized assembly code utilizing its internal Vector Math Unit (SIMD instructions) for fast floating-point processing. 
-*   **The Conflict:** Enabling the Audio Phase-Locked Loop (APLL) clock for the I2S peripheral creates frequency conflicts on the internal PLL clock multiplexer when the CPU dynamically scales its frequency or executes concurrent background JTAG/LoRa operations. This multiplexer conflict triggers immediate hardware **illegal instruction / floating point exceptions** on Core 1, causing a processor freeze.
-*   **The Solution:** The system configures the I2S peripheral to run off the standard **XTAL (Crystal Oscillator) clock source** rather than the APLL clock. This guarantees stable, jitter-free I2S clock division and completely isolates the CPU's internal vector coprocessor from PLL clock-switching spikes, preventing decoding lockups.
+### A. I2S Clock Optimization & Dynamic Frequency Recalibration
+During real-time MP3 decoding on Core 1, the ESP32-S3 uses highly optimized assembly routines for fast floating-point processing.
+*   **The Conflict:** The ESP32-S3 does not support a dedicated physical APLL (Audio PLL) block like the original ESP32. Setting `.use_apll = true` (or `APLL_ENABLE`) on the ESP32-S3 causes a fatal hardware register access panic during driver initialization, crashing the system. Shifting the CPU frequency dynamically between 80 MHz (standby) and 160 MHz (playback) also shifts internal APB dividers, causing pitch shifts.
+*   **The Solution:** The system initializes the I2S driver with `APLL_DISABLE`, routing clocks safely through the System PLL (PLL_D2/APB). To prevent pops and clicks from repeated hardware resets, the sample rate is updated dynamically at runtime via the fast ESP-IDF `i2s_set_clk` register calculation instead of a full driver reinstall. An idempotency check (`currentSampleRate == hz`) bypasses duplicate rate updates, and the CPU frequency is scaled to 160 MHz *prior* to starting the MP3 decoder so that the clock dividers remain static throughout playback. Additionally, during scheduled playbacks, `ConsumeSample()` streams zero-sample digital silence to keep the I2S DMA FIFO active and clock multipliers locked, eliminating underflow glitches.
 
 ### B. Runtime PSRAM BIST (Built-In Self-Test) & SRAM Routing
 The ESP32-S3 features an internal memory controller that manages external Octal SPI (OPI) PSRAM at 80 MHz. Under maximum LoRa transmission load (+22 dBm) or due to manufacturing/thermal fatigue of the co-packaged silicon micro-bonds, the high-speed OPI bus can suffer from signal integrity issues or bit corruption.

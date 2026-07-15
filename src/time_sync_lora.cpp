@@ -11,7 +11,7 @@
 volatile int loraSpiActiveCount = 0;
 
 volatile int16_t activeDqsDegrees = 0;
-volatile int16_t activeDfsFreqMh = 0;
+volatile int16_t activeDfsFreq_mHz = 0;
 
 struct SpiLock {
     SpiLock() { loraSpiActiveCount++; }
@@ -105,8 +105,11 @@ namespace TimeSyncLoRa {
         
         if (state == RADIOLIB_ERR_NONE) {
             lastTxState = RADIOLIB_ERR_NONE;
-            // Immediately return to receive mode (continuous standby RX)
-            radioModule.startReceive();
+            if (isMasterNode || slaveWaitingForResponse) {
+                radioModule.startReceive();
+            } else {
+                setSystemState(systemState, true);
+            }
             return true;
         } else {
             lastTxState = state;
@@ -126,24 +129,10 @@ namespace TimeSyncLoRa {
                 loraTxActive = false;
                 radioMode = 3; // RX
                 
-                if (isMasterNode) {
-                    if (systemState == SystemState::STANDBY) {
-                        radioModule.startReceiveDutyCycle(LORA_STANDBY_RX_MS * 1000, LORA_STANDBY_SLEEP_MS * 1000);
-                    } else {
-                        radioModule.startReceive();
-                    }
+                if (isMasterNode || slaveWaitingForResponse) {
+                    radioModule.startReceive();
                 } else {
-                    if (slaveWaitingForResponse) {
-                        radioModule.startReceive();
-                    } else {
-                        if (systemState == SystemState::IDLE) {
-                            radioModule.startReceiveDutyCycle(LORA_IDLE_RX_MS * 1000, LORA_IDLE_SLEEP_MS * 1000);
-                        } else if (systemState == SystemState::STANDBY) {
-                            radioModule.startReceiveDutyCycle(LORA_STANDBY_RX_MS * 1000, LORA_STANDBY_SLEEP_MS * 1000);
-                        } else {
-                            radioModule.startReceive();
-                        }
-                    }
+                    setSystemState(systemState, true);
                 }
                 if (lastTxState != RADIOLIB_ERR_NONE) {
                     if (isMasterNode) {
@@ -160,20 +149,14 @@ namespace TimeSyncLoRa {
                 loraTxActive = false;
                 radioMode = 3; // RX
                 
-                if (isMasterNode) {
-                    if (systemState == SystemState::STANDBY) {
-                        radioModule.startReceiveDutyCycle(LORA_STANDBY_RX_MS * 1000, LORA_STANDBY_SLEEP_MS * 1000);
-                    } else {
-                        radioModule.startReceive();
-                    }
+                 if (isMasterNode) {
+                    radioModule.startReceive();
                 } else {
                     if (slaveWaitingForResponse) {
                         radioModule.startReceive();
                     } else {
                         if (systemState == SystemState::IDLE) {
                             radioModule.startReceiveDutyCycle(LORA_IDLE_RX_MS * 1000, LORA_IDLE_SLEEP_MS * 1000);
-                        } else if (systemState == SystemState::STANDBY) {
-                            radioModule.startReceiveDutyCycle(LORA_STANDBY_RX_MS * 1000, LORA_STANDBY_SLEEP_MS * 1000);
                         } else {
                             radioModule.startReceive();
                         }
@@ -199,7 +182,7 @@ namespace TimeSyncLoRa {
                 loraTxActive = false;
                 break;
             }
-            vTaskDelay(pdMS_TO_TICKS(1));
+            vTaskDelay(1);
         }
         // Force clear if we hit the limit
         if (loraTxActive) {
@@ -222,11 +205,11 @@ namespace TimeSyncLoRa {
         }
     }
 
-    void setSystemState(SystemState state) {
+    void setSystemState(SystemState state, bool force) {
         if (isMasterNode && state == SystemState::IDLE) {
             state = SystemState::STANDBY;
         }
-        if (systemState == state) return;
+        if (systemState == state && !force) return;
 
         SystemState oldState = systemState;
         systemState = state;
@@ -240,29 +223,33 @@ namespace TimeSyncLoRa {
         } else if (state == SystemState::STANDBY) {
             targetFreq = CPU_FCK_MED;
         }
-        if (getCpuFrequencyMhz() != targetFreq) {
-            setCpuFrequencyMhz(targetFreq);
-            Serial.printf("[Power] Set CPU clock to %d MHz (%s)\n", targetFreq, systemStateToString(state));
-        }
+        setCPUfreq(targetFreq);
 
         if (!loraInitialized) return;
 
         SpiLock lock;
 
         if (state == SystemState::IDLE) {
-            radioModule.setPreambleLength(LORA_IDLE_PREAMBLE_SYMS);
-            radioModule.startReceiveDutyCycle(LORA_IDLE_RX_MS * 1000, LORA_IDLE_SLEEP_MS * 1000);
+            if (isMasterNode) {
+                radioModule.startReceive();
+            } else {
+                radioModule.setPreambleLength(LORA_IDLE_PREAMBLE_SYMS);
+                radioModule.startReceiveDutyCycle(LORA_IDLE_RX_MS * 1000, LORA_IDLE_SLEEP_MS * 1000);
+            }
             radioMode = 3;
         } 
         else if (state == SystemState::STANDBY) {
-            radioModule.standby();
             radioModule.setPreambleLength(LORA_STANDBY_PREAMBLE_SYMS);
-            radioModule.startReceiveDutyCycle(LORA_STANDBY_RX_MS * 1000, LORA_STANDBY_SLEEP_MS * 1000);
+            radioModule.startReceive(); // Continuous receive for both Master and Slaves in STANDBY
             radioMode = 3;
             lastStandbyActivityTime = millis();
+            if (!isMasterNode && oldState == SystemState::IDLE) {
+                triggerImmediateSyncRequest();
+            }
         } 
         else if (state == SystemState::PLAY) {
             lastStandbyActivityTime = millis();
+            radioModule.startReceive(); // Continuous receive for immediate trigger checks during playback
         }
     }
 
@@ -337,8 +324,8 @@ namespace TimeSyncLoRa {
         }
 
         // 2. Initialize the radio hardware using configuration settings from config.h
-        // We set the TCXO reference voltage to 1.6V as required by the Wio shield.
-        radioModule.setTCXO(1.6);
+        // We set the TCXO reference voltage to 1.6V as required by the Wio shield, and 2 ms stabilization delay
+        radioModule.setTCXO(1.6, 128);
         int state = radioModule.begin(LORA_FREQUENCY, LORA_BANDWIDTH, LORA_SF, LORA_CR, LORA_SYNC_WORD, LORA_POWER, 8);
         if (state != RADIOLIB_ERR_NONE) {
             Serial.printf("[LoRa] Init failed, code: %d\n", state);
@@ -362,27 +349,41 @@ namespace TimeSyncLoRa {
             return false;
         }
 
-        // 4. Put the radio in receive mode (standby duty cycle initially)
-        if (systemState == SystemState::STANDBY) {
-            state = radioModule.startReceiveDutyCycle(LORA_STANDBY_RX_MS * 1000, LORA_STANDBY_SLEEP_MS * 1000);
-        } else {
-            state = radioModule.startReceive();
-        }
-        if (state != RADIOLIB_ERR_NONE) {
-            Serial.printf("[LoRa] startReceive failed, code: %d\n", state);
-            radioMode = -1;
-            return false;
-        }
+        // 4. Put the radio in receive mode (initial state configuration)
+        setSystemState(systemState, true);
 
         radioMode = 3; // RX
         Serial.printf("[LoRa] Initialized successfully. Role: %s | Freq: %.1f MHz | BW: %.1f kHz | SF: %d | CR: %d | Sync: 0x%02X | Power: %d dBm | Preamble: %d syms\n",
                       isMaster ? "MASTER" : "SLAVE", LORA_FREQUENCY, LORA_BANDWIDTH, LORA_SF, LORA_CR, LORA_SYNC_WORD, LORA_POWER, LORA_STANDBY_PREAMBLE_SYMS);
         loraInitialized = true;
+
+        if (isMasterNode) {
+            Serial.println("[LoRa] Master Node booted/reset. Broadcasting startup WARM_UP to all nodes...");
+            SpiLock lock;
+            radioModule.setPreambleLength(LORA_IDLE_PREAMBLE_SYMS);
+            WarmUpPacket warmUp;
+            warmUp.type = PacketType::WARM_UP;
+            warmUp.target_node_id = 0xFF; // Broadcast to all
+            int warm_state = radioModule.transmit((uint8_t*)&warmUp, sizeof(WarmUpPacket));
+            if (warm_state == RADIOLIB_ERR_NONE) {
+                Serial.println("[LoRa] Startup WARM_UP packet broadcast complete.");
+            } else {
+                Serial.printf("[LoRa] Startup WARM_UP broadcast failed, code: %d\n", warm_state);
+            }
+            radioModule.setPreambleLength(LORA_STANDBY_PREAMBLE_SYMS);
+            radioModule.startReceive();
+        } else {
+            triggerImmediateSyncRequest();
+        }
+
         return true;
     }
 
     static void sendSyncRequest() {
         SpiLock lock;
+
+        // Force preamble to standby (short) symbols so the exchange uses 16/20 symbols
+        radioModule.setPreambleLength(LORA_STANDBY_PREAMBLE_SYMS);
 
         SyncRequestPacket request;
         request.type = PacketType::SYNC_REQUEST;
@@ -450,7 +451,11 @@ namespace TimeSyncLoRa {
                             response.t2 = millis();
 
                              if (startNonBlockingTransmit((uint8_t*)&response, sizeof(SyncResponsePacket))) {
-                                 Serial.printf("[LoRa] Received Slave %d sync request | Seq: %u | t0: %u. Sent response.\n", req->node_id, req->seq, req->t0);
+                                 Serial.printf("[LoRa] Received Slave %c sync request | Seq: %u | t0: %u. Sent response.\n", 
+                                    'A' + req->node_id, 
+                                    req->seq, 
+                                    req->t0
+                                );
                              }
                         } else {
                             if (!loraTxActive) {
@@ -489,16 +494,8 @@ namespace TimeSyncLoRa {
 
             // 2. Timeout for waiting for sync response (500 ms)
             if (slaveWaitingForResponse && (now - lastRequestTime > 500)) {
-                SpiLock lock;
-                
                 slaveWaitingForResponse = false;
-                if (systemState == SystemState::IDLE) {
-                    radioModule.startReceiveDutyCycle(LORA_IDLE_RX_MS * 1000, LORA_IDLE_SLEEP_MS * 1000);
-                } else if (systemState == SystemState::STANDBY) {
-                    radioModule.startReceiveDutyCycle(LORA_STANDBY_RX_MS * 1000, LORA_STANDBY_SLEEP_MS * 1000);
-                } else {
-                    radioModule.startReceive();
-                }
+                setSystemState(systemState, true);
                 
                 consecutiveFailedRequests++;
                 currentSyncInterval = (consecutiveFailedRequests < 5) ? 3000 : 30000;
@@ -558,13 +555,7 @@ namespace TimeSyncLoRa {
 
                             if (slaveWaitingForResponse) {
                                 slaveWaitingForResponse = false;
-                                if (systemState == SystemState::IDLE) {
-                                    radioModule.startReceiveDutyCycle(LORA_IDLE_RX_MS * 1000, LORA_IDLE_SLEEP_MS * 1000);
-                                } else if (systemState == SystemState::STANDBY) {
-                                    radioModule.startReceiveDutyCycle(LORA_STANDBY_RX_MS * 1000, LORA_STANDBY_SLEEP_MS * 1000);
-                                } else {
-                                    radioModule.startReceive();
-                                }
+                                setSystemState(systemState, true);
                             }
                         } 
                         else if (type == PacketType::WARM_UP && len >= sizeof(WarmUpPacket)) {
@@ -595,11 +586,13 @@ namespace TimeSyncLoRa {
                                         if (node_idx >= 1 && node_idx < 5) {
                                             setTargetVolume_log(trigger->nodeConfigs[trigger_idx].getVolume());
                                             activeDqsDegrees = trigger->nodeConfigs[trigger_idx].getDqsDegrees();
-                                            activeDfsFreqMh = trigger->nodeConfigs[trigger_idx].getDfsFreqMhz();
+                                            activeDfsFreq_mHz = trigger->nodeConfigs[trigger_idx].getDfsFreqMhz();
                                             Serial.printf("[LoRa] Applied immediate config for targeted Node %d (no playback): Vol=%.3f, DQS=%d deg, DFS=%d mHz\n", 
-                                                          node_idx, trigger->nodeConfigs[trigger_idx].getVolume(), activeDqsDegrees, activeDfsFreqMh);
+                                                          node_idx, trigger->nodeConfigs[trigger_idx].getVolume(), activeDqsDegrees, activeDfsFreq_mHz);
                                         }
+                                        stopAudioStreams();
                                     } else {
+                                        stopAudioStreams();
                                         strncpy(pendingPlayFile, trigger->filename, sizeof(pendingPlayFile) - 1);
                                         pendingPlayMasterTime = trigger->playTime;
                                         hasPendingPlay = true;
@@ -607,9 +600,9 @@ namespace TimeSyncLoRa {
                                         if (node_idx >= 1 && node_idx < 5) {
                                             setTargetVolume_log(trigger->nodeConfigs[trigger_idx].getVolume());
                                             activeDqsDegrees = trigger->nodeConfigs[trigger_idx].getDqsDegrees();
-                                            activeDfsFreqMh = trigger->nodeConfigs[trigger_idx].getDfsFreqMhz();
+                                            activeDfsFreq_mHz = trigger->nodeConfigs[trigger_idx].getDfsFreqMhz();
                                             Serial.printf("[LoRa] Applied config for targeted Node %d: Vol=%.3f, DQS=%d deg, DFS=%d mHz\n", 
-                                                          node_idx, trigger->nodeConfigs[trigger_idx].getVolume(), activeDqsDegrees, activeDfsFreqMh);
+                                                          node_idx, trigger->nodeConfigs[trigger_idx].getVolume(), activeDqsDegrees, activeDfsFreq_mHz);
                                         }
                                         Serial.printf("[LoRa] Play trigger received: %s at master time: %u\n", 
                                                       pendingPlayFile, pendingPlayMasterTime);
@@ -632,8 +625,6 @@ namespace TimeSyncLoRa {
                 if (!loraTxActive) {
                     if (systemState == SystemState::IDLE) {
                         radioModule.startReceiveDutyCycle(LORA_IDLE_RX_MS * 1000, LORA_IDLE_SLEEP_MS * 1000);
-                    } else if (systemState == SystemState::STANDBY) {
-                        radioModule.startReceiveDutyCycle(LORA_STANDBY_RX_MS * 1000, LORA_STANDBY_SLEEP_MS * 1000);
                     } else {
                         radioModule.startReceive();
                     }
@@ -643,6 +634,8 @@ namespace TimeSyncLoRa {
     }
 
     uint32_t getMasterTime() {
+        // Return Master Time
+        // If not cynced, clockOffset should be 0, and the local time is returned instead.
         if (isMasterNode) {
             return millis();
         }
@@ -686,6 +679,16 @@ namespace TimeSyncLoRa {
         return activeInterval - (now - lastRequestTime);
     }
 
+    static bool isTargetOnline(uint8_t target_node_id) {
+        if (target_node_id == 0xFF) {
+            // Check actual expected followers (Node B, C, D -> indices 0, 1, 2)
+            return slaveTrackers[0].online && slaveTrackers[1].online && slaveTrackers[2].online;
+        } else if (target_node_id >= 1 && target_node_id <= 3) {
+            return slaveTrackers[target_node_id - 1].online;
+        }
+        return true;
+    }
+
     static void sendWarmUpIfNeeded(uint8_t target_node_id) {
         uint32_t now = millis();
         if (now - lastMasterInteractionTime > LORA_STANDBY_TIMEOUT_MS) {
@@ -707,12 +710,7 @@ namespace TimeSyncLoRa {
             }
             
             radioModule.setPreambleLength(LORA_STANDBY_PREAMBLE_SYMS);
-            if (systemState == SystemState::STANDBY) {
-                radioModule.startReceiveDutyCycle(LORA_STANDBY_RX_MS * 1000, LORA_STANDBY_SLEEP_MS * 1000);
-            } else {
-                radioModule.startReceive();
-            }
-            radioMode = 3;
+            setSystemState(systemState, true);
             vTaskDelay(pdMS_TO_TICKS(50));
         }
         lastMasterInteractionTime = now;
@@ -721,7 +719,47 @@ namespace TimeSyncLoRa {
     void broadcastPlayTrigger(const char* filename, uint32_t delayMs, const NodeConfig* nodeConfigs, uint8_t target_node_id) {
         if (!isMasterNode) return;
 
-        sendWarmUpIfNeeded(target_node_id);
+        bool targetOnline = isTargetOnline(target_node_id);
+        if (!targetOnline) {
+            Serial.printf("[LoRa] Target node(s) offline. Sending long-preamble Warm-Up for Node %d first...\n", target_node_id);
+            
+            // Send the long-preamble Warm-Up packet
+            {
+                SpiLock lock;
+                radioModule.setPreambleLength(LORA_IDLE_PREAMBLE_SYMS);
+                
+                WarmUpPacket warmUp;
+                warmUp.type = PacketType::WARM_UP;
+                warmUp.target_node_id = target_node_id;
+                
+                int state = radioModule.transmit((uint8_t*)&warmUp, sizeof(WarmUpPacket));
+                if (state == RADIOLIB_ERR_NONE) {
+                    Serial.println("[LoRa] Warm-Up packet transmission complete.");
+                } else {
+                    Serial.printf("[LoRa] Warm-Up transmission failed, code: %d\n", state);
+                }
+                
+                radioModule.setPreambleLength(LORA_STANDBY_PREAMBLE_SYMS);
+                setSystemState(systemState, true);
+            }
+            
+            // Wait up to 3 seconds for offline targets to wake up and sync
+            uint32_t startWait = millis();
+            const uint32_t maxWaitMs = 3000;
+            Serial.println("[LoRa] Waiting up to 3 seconds for offline targets to sync...");
+            while (millis() - startWait < maxWaitMs) {
+                vTaskDelay(pdMS_TO_TICKS(50)); // Yield to task_lora to process incoming sync requests
+                if (isTargetOnline(target_node_id)) {
+                    Serial.printf("[LoRa] Offline targets synchronized after %lu ms. Proceeding to play.\n", millis() - startWait);
+                    break;
+                }
+            }
+            if (!isTargetOnline(target_node_id)) {
+                Serial.println("[LoRa] Timeout waiting for targets to sync (some may be permanently offline). Proceeding anyway.");
+            }
+        } else {
+            sendWarmUpIfNeeded(target_node_id);
+        }
 
         waitForTxComplete();
 
@@ -774,12 +812,12 @@ namespace TimeSyncLoRa {
         // Also schedule locally (using local Master config)
         if (nodeConfigs) {
             activeDqsDegrees = nodeConfigs[NODE_ID].getDqsDegrees();
-            activeDfsFreqMh = nodeConfigs[NODE_ID].getDfsFreqMhz();
+            activeDfsFreq_mHz = nodeConfigs[NODE_ID].getDfsFreqMhz();
             Serial.printf("[LoRa] Master applied local config: DQS=%d deg, DFS=%d mHz\n", 
-                          activeDqsDegrees, activeDfsFreqMh);
+                          activeDqsDegrees, activeDfsFreq_mHz);
         } else {
             activeDqsDegrees = 0;
-            activeDfsFreqMh = 0;
+            activeDfsFreq_mHz = 0;
         }
 
         strncpy(pendingPlayFile, filename, sizeof(pendingPlayFile) - 1);
@@ -816,17 +854,17 @@ namespace TimeSyncLoRa {
             strncpy(filenameOut, pendingPlayFile, 31);
             filenameOut[31] = '\0';
             
-            // Translate master target time to local millis() time
-            if (isMasterNode) {
-                triggerTimeOut = pendingPlayMasterTime;
-            } else {
-                triggerTimeOut = pendingPlayMasterTime - clockOffset;
-            }
+            // Keep target time in the master time domain for both Master and Slaves
+            triggerTimeOut = pendingPlayMasterTime;
             
             hasPendingPlay = false;
             return true;
         }
         return false;
+    }
+
+    bool hasPendingTrigger() {
+        return hasPendingPlay;
     }
 
     void sendNodeAData(uint8_t buttonState) {

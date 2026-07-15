@@ -302,7 +302,7 @@ void DlnaRenderer::handleAVTransportControl() {
     else if (body.indexOf("Play") != -1) {
         Serial.println("[DLNA] Play command received.");
         if (currentUri.length() > 0) {
-            playSoundFromUrl(currentUri);
+            playSoundFromURL(currentUri);
             transportState = "PLAYING";
         }
         responseXml = 

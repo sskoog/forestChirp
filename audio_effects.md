@@ -62,9 +62,9 @@ $$\theta = \text{activeDqsDegrees} \cdot \frac{\pi}{180}$$
 
 ### DFS (Dynamic Frequency Shifter):
 Shifts the carrier frequency continuously by incrementing a phase accumulator ($\phi$) at every sample period:
-$$\Delta\phi = \frac{2\pi \cdot \text{activeDfsFreqmHz}}{1000 \cdot f_s}$$
+$$\Delta\phi = \frac{2\pi \cdot \text{activeDfsFreq_mHz}}{1000 \cdot f_s}$$
 $$\phi[n] = (\phi[n-1] + \Delta\phi) \pmod{2\pi}$$
-Where `activeDfsFreqMh` represents the frequency shift in millihertz (mapped from Potentiometer 2).
+Where `activeDfsFreq_mHz` represents the frequency shift in millihertz (mapped from Potentiometer 2).
 
 ### Post-Mixing (SSB Modulation):
 The orthogonal filter outputs (`outReal` and `outImag`) are combined with the accumulated phase `totalPhase = phi + theta` using single-sideband modulation to output a single real value:
@@ -87,7 +87,7 @@ Sudden transitions in audio or clock rates can cause loud clicks or pops in clas
 
 ## 4. DAC Sampling Rates & Clocks
 * **Dynamic Sample Rate Switching:** The `SetRate(hz)` function reconfigures the ESP32-S3's internal I2S clock generator on the fly to support files of different sample rates (e.g. 44.1 kHz, 48 kHz).
-* **Audio PLL (APLL):** The I2S clock configuration uses the high-precision Audio PLL (`APLL_ENABLE`) to generate stable, low-jitter master and bit clocks, which prevents clock drift and phase noise.
+* **System PLL Clock Routing:** The ESP32-S3 does not support a physical APLL block. Instead, I2S clocks are routed using the System PLL (with APLL disabled) under a static 160 MHz CPU frequency during playback. This generates highly stable clocks, preventing phase noise and pitch drift without driver panics.
 
 ---
 

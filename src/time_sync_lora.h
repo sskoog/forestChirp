@@ -24,7 +24,7 @@ namespace TimeSyncLoRa {
     };
 
     extern volatile SystemState systemState;
-    void setSystemState(SystemState state);
+    void setSystemState(SystemState state, bool force = false);
     const char* systemStateToString(SystemState state);
 
     // Node Configuration parameters for spatial rendering
@@ -122,6 +122,7 @@ namespace TimeSyncLoRa {
     // Playback Coordination and Data Broadcast
     void broadcastPlayTrigger(const char* filename, uint32_t delayMs, const NodeConfig* nodeConfigs, uint8_t target_node_id = 0xFF);
     bool checkPlayTrigger(char* filenameOut, uint32_t& triggerTimeOut);
+    bool hasPendingTrigger();
     void sendNodeAData(uint8_t buttonState);
     void sleep();
 

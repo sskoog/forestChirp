@@ -5,14 +5,15 @@
 #include <AudioOutputI2S.h>
 #include "config.h"
 #include <driver/i2s.h>
+#include "time_sync_lora.h"
 
 // External dependencies defined in main.cpp
 extern volatile int currentDspMode;
 
 extern volatile int16_t activeDqsDegrees;
-extern volatile int16_t activeDfsFreqMh;
+extern volatile int16_t activeDfsFreq_mHz;
 
-extern volatile bool playScheduled;
+//extern volatile bool playScheduled;
 extern volatile uint32_t scheduledPlayTime;
 extern void unmuteAmplifier();
 
@@ -28,7 +29,16 @@ private:
     float xA0 = 0, yA0 = 0, xA1 = 0, yA1 = 0, xA2 = 0, yA2 = 0;
     float xB0 = 0, yB0 = 0, xB1 = 0, yB1 = 0, xB2 = 0, yB2 = 0;
 
-    float phi = 0.0f;
+    float osc_x = 1.0f;
+    float osc_y = 0.0f;
+    int16_t last_freq_mHz = -1;
+    int16_t last_dqs_deg = -999;
+    int last_sampleRate = -1;
+    float cos_omega = 1.0f;
+    float sin_omega = 0.0f;
+    float cos_theta = 1.0f;
+    float sin_theta = 0.0f;
+    uint32_t norm_counter = 0;
 
     inline float allpass(float x, float pole, float& x_z1, float& y_z1) {
         float y = pole * (x + y_z1) - x_z1;
@@ -39,10 +49,12 @@ private:
 
 public:
     SpatialAllpassSplitter() {
-        phi = 0.0f;
+        osc_x = 1.0f;
+        osc_y = 0.0f;
     }
 
     float process(float monoInput, int sampleRate) {
+        // Hilbert Transform Cascades
         float outA0 = allpass(monoInput, a0, xA0, yA0);
         float outA1 = allpass(outA0, a1, xA1, yA1);
         float outReal = allpass(outA1, a2, xA2, yA2);
@@ -51,20 +63,46 @@ public:
         float outB1 = allpass(outB0, b1, xB1, yB1);
         float outImag = allpass(outB1, b2, xB2, yB2);
 
-        int16_t freq_mH = activeDfsFreqMh;
-        if (freq_mH != 0 && sampleRate > 0) {
-            float phaseIncrement = (2.0f * PI * (float)freq_mH) / (1000.0f * (float)sampleRate);
-            phi += phaseIncrement;
-            if (phi > 2.0f * PI) phi -= 2.0f * PI;
-            else if (phi < 0.0f) phi += 2.0f * PI;
-        } else {
-            phi = 0.0f;
+        int16_t freq_mHz = activeDfsFreq_mHz;
+        int16_t dqs_deg = activeDqsDegrees;
+
+        // 1. Update coefficients ONLY if parameters changed
+        if (freq_mHz != last_freq_mHz || sampleRate != last_sampleRate) {
+            float omega = (sampleRate > 0) ? ((2.0f * PI * (float)freq_mHz) / (1000.0f * (float)sampleRate)) : 0.0f;
+            cos_omega = cosf(omega);
+            sin_omega = sinf(omega);
+            last_freq_mHz = freq_mHz;
+            last_sampleRate = sampleRate;
         }
 
-        float theta = (float)activeDqsDegrees * PI / 180.0f;
-        float totalPhase = phi + theta;
+        if (dqs_deg != last_dqs_deg) {
+            float theta = (float)dqs_deg * PI / 180.0f;
+            cos_theta = cosf(theta);
+            sin_theta = sinf(theta);
+            last_dqs_deg = dqs_deg;
+        }
 
-        return outReal * cosf(totalPhase) - outImag * sinf(totalPhase);
+        // 2. Update recursive oscillator (complex rotation)
+        float next_x = osc_x * cos_omega - osc_y * sin_omega;
+        float next_y = osc_y * cos_omega + osc_x * sin_omega;
+        osc_x = next_x;
+        osc_y = next_y;
+
+        // Normalize periodically to prevent numerical drift
+        if (++norm_counter >= 512) {
+            norm_counter = 0;
+            float len = sqrtf(osc_x * osc_x + osc_y * osc_y);
+            if (len > 1e-6f) {
+                osc_x /= len;
+                osc_y /= len;
+            }
+        }
+
+        // Combine oscillator phase with static theta offset
+        float cos_total = osc_x * cos_theta - osc_y * sin_theta;
+        float sin_total = osc_y * cos_theta + osc_x * sin_theta;
+
+        return outReal * cos_total - outImag * sin_total;
     }
 };
 
@@ -86,21 +124,33 @@ public:
     }
     
     void SetVolumeGain(float gain) {
-        if (gain > 0.5f) {
-            gain = 0.5f;
+        // Set output digital gain as float
+        if (gain > VOLUME_LOG_MAX) {
+            gain = VOLUME_LOG_MAX;
         }
-        if (gain < 0.01f) {
-            gain = 0.0f;
+        if (gain < VOLUME_LOG_MIN) {
+            gain = VOLUME_LOG_MIN;
         }
         volumeGain = gain;
     }
 
-    void WriteSilence(int durationMs) {
-        if (!i2sOn) return;
-        int bits = currentBitsPerSample;
-        int frames = (currentSampleRate * durationMs) / 1000;
-        for (int i = 0; i < frames; i++) {
+    bool WriteSilence_samples(uint32_t numSamples) {
+        if (!i2sOn) return false;
+        uint8_t bits = currentBitsPerSample;
+        for (uint32_t i = 0; i < numSamples; i++) {
             writeI2SSample(0, 0, bits);
+        }
+        return true;
+    }
+
+    bool WriteSilence_ms(uint32_t durationMs) {
+        uint32_t frames = (currentSampleRate * durationMs) / 1000;
+        return WriteSilence_samples(frames);
+    }
+    
+    void ClearDmaBuffer() {
+        if (i2sOn) {
+            i2s_zero_dma_buffer((i2s_port_t)portNo);
         }
     }
     
@@ -113,18 +163,9 @@ public:
         
         CalculateFilterCoefficients(HIGH_PASS_FREQ);
         
-        // Let the base class set up standard 16-bit clock first
+        // Let the base class set up standard clock dynamically without re-installing the driver
         bool ret = AudioOutputI2S::SetRate(hz);
-        if (!ret) return false;
-        
-        // Force reconfigure I2S driver to align BCLK/LRCK dividers with the active CPU clock frequency
-        reconfigureI2SBits(currentBitsPerSample);
-        
-        #ifdef ESP32
-        delay(2);
-        #endif
-        
-        return true;
+        return ret;
     }
 
     void flush() override {
@@ -204,22 +245,31 @@ public:
     }
 
     virtual bool ConsumeSample(int16_t sample[2]) override {
-        int bits = I2S_BIT_DEPTH;
-        if (playScheduled) {
-            while (millis() < scheduledPlayTime && playScheduled) {
-                writeI2SSample(0, 0, bits);
-            }
-            playScheduled = false;
-            unmuteAmplifier();
+        extern volatile bool stopRequestPending;
+        extern volatile int currentDspMode;
+        if (stopRequestPending) {
+            return false;
         }
-        // Apply 1st-order high-pass filter (processFirstOrderHP)
-        float hp_val = processFirstOrderHP( (float)sample[0] );
-        
-        // Apply IIR Hilbert phase rotation and frequency shifting
-        float processed = spatialSplitter.process(hp_val, currentSampleRate);
-        
-        int16_t val = applyGain_float(processed);
-        return writeI2SSample(val, val, bits);
+        int16_t output_mono = 0;
+        float processed_mono = (float)sample[0];
+        if (currentDspMode >= 2) {
+            // Apply 1st-order high-pass filter (processFirstOrderHP)
+            processed_mono = processFirstOrderHP( processed_mono );   
+        }
+        if (currentDspMode == 3) {
+            // Apply mono IIR Hilbert phase rotation and frequency shifting
+            processed_mono = spatialSplitter.process(processed_mono, currentSampleRate);
+        }
+        if (currentDspMode == 4) {
+            // Apply stereo IIR Hilbert phase rotation and frequency shifting
+            // To be implemented!
+            //processed_mono = spatialSplitter.process(sample[0], sample[1], currentSampleRate);
+        }
+        if (currentDspMode >= 1) {
+            // Apply gain
+            output_mono = applyGain_float( processed_mono );
+        }
+        return writeI2SSample(output_mono, output_mono, I2S_BIT_DEPTH);
     }
     
 private:
@@ -272,7 +322,7 @@ private:
             .intr_alloc_flags = ESP_INTR_FLAG_LEVEL1,
             .dma_buf_count = 8, 
             .dma_buf_len = 128,
-            .use_apll = APLL_ENABLE,
+            .use_apll = APLL_DISABLE,
             .tx_desc_auto_clear = true
         };
         
