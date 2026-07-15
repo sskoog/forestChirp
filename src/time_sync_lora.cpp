@@ -149,20 +149,14 @@ namespace TimeSyncLoRa {
                 loraTxActive = false;
                 radioMode = 3; // RX
                 
-                if (isMasterNode) {
-                    if (systemState == SystemState::STANDBY) {
-                        radioModule.startReceiveDutyCycle(LORA_STANDBY_RX_MS * 1000, LORA_STANDBY_SLEEP_MS * 1000);
-                    } else {
-                        radioModule.startReceive();
-                    }
+                 if (isMasterNode) {
+                    radioModule.startReceive();
                 } else {
                     if (slaveWaitingForResponse) {
                         radioModule.startReceive();
                     } else {
                         if (systemState == SystemState::IDLE) {
                             radioModule.startReceiveDutyCycle(LORA_IDLE_RX_MS * 1000, LORA_IDLE_SLEEP_MS * 1000);
-                        } else if (systemState == SystemState::STANDBY) {
-                            radioModule.startReceiveDutyCycle(LORA_STANDBY_RX_MS * 1000, LORA_STANDBY_SLEEP_MS * 1000);
                         } else {
                             radioModule.startReceive();
                         }
@@ -249,6 +243,9 @@ namespace TimeSyncLoRa {
             radioModule.startReceive(); // Continuous receive for both Master and Slaves in STANDBY
             radioMode = 3;
             lastStandbyActivityTime = millis();
+            if (!isMasterNode && oldState == SystemState::IDLE) {
+                triggerImmediateSyncRequest();
+            }
         } 
         else if (state == SystemState::PLAY) {
             lastStandbyActivityTime = millis();
@@ -359,6 +356,26 @@ namespace TimeSyncLoRa {
         Serial.printf("[LoRa] Initialized successfully. Role: %s | Freq: %.1f MHz | BW: %.1f kHz | SF: %d | CR: %d | Sync: 0x%02X | Power: %d dBm | Preamble: %d syms\n",
                       isMaster ? "MASTER" : "SLAVE", LORA_FREQUENCY, LORA_BANDWIDTH, LORA_SF, LORA_CR, LORA_SYNC_WORD, LORA_POWER, LORA_STANDBY_PREAMBLE_SYMS);
         loraInitialized = true;
+
+        if (isMasterNode) {
+            Serial.println("[LoRa] Master Node booted/reset. Broadcasting startup WARM_UP to all nodes...");
+            SpiLock lock;
+            radioModule.setPreambleLength(LORA_IDLE_PREAMBLE_SYMS);
+            WarmUpPacket warmUp;
+            warmUp.type = PacketType::WARM_UP;
+            warmUp.target_node_id = 0xFF; // Broadcast to all
+            int warm_state = radioModule.transmit((uint8_t*)&warmUp, sizeof(WarmUpPacket));
+            if (warm_state == RADIOLIB_ERR_NONE) {
+                Serial.println("[LoRa] Startup WARM_UP packet broadcast complete.");
+            } else {
+                Serial.printf("[LoRa] Startup WARM_UP broadcast failed, code: %d\n", warm_state);
+            }
+            radioModule.setPreambleLength(LORA_STANDBY_PREAMBLE_SYMS);
+            radioModule.startReceive();
+        } else {
+            triggerImmediateSyncRequest();
+        }
+
         return true;
     }
 
@@ -608,8 +625,6 @@ namespace TimeSyncLoRa {
                 if (!loraTxActive) {
                     if (systemState == SystemState::IDLE) {
                         radioModule.startReceiveDutyCycle(LORA_IDLE_RX_MS * 1000, LORA_IDLE_SLEEP_MS * 1000);
-                    } else if (systemState == SystemState::STANDBY) {
-                        radioModule.startReceiveDutyCycle(LORA_STANDBY_RX_MS * 1000, LORA_STANDBY_SLEEP_MS * 1000);
                     } else {
                         radioModule.startReceive();
                     }
