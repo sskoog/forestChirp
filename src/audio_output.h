@@ -155,9 +155,6 @@ public:
     }
     
     virtual bool SetRate(int hz) override {
-        if (currentSampleRate == hz) {
-            return true;
-        }
         currentSampleRate = hz;
         
         // Reset filter history to prevent transient noise when sample rate changes

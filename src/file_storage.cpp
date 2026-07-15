@@ -353,7 +353,10 @@ AudioFileSource* openAudioFile(const String& filename) {
 
     // 2. Resolve from Flash
     if (LittleFS.exists(standardized)) {
-        Serial.printf("[FileStorage] Opening '%s' from Flash (LittleFS)\n", standardized.c_str());
+        File f = LittleFS.open(standardized, "r");
+        uint32_t fsize = f.size();
+        f.close();
+        Serial.printf("[FileStorage] Opening '%s' from Flash (LittleFS), size: %u bytes\n", standardized.c_str(), fsize);
         return new AudioFileSourceLittleFS(standardized.c_str());
     } else {
         // Fallback: If not found in the root, try prefixing /SYSTEM/
@@ -363,7 +366,10 @@ AudioFileSource* openAudioFile(const String& filename) {
         }
         String systemPath = "/SYSTEM/" + nameOnly;
         if (LittleFS.exists(systemPath)) {
-            Serial.printf("[FileStorage] Opening '%s' from Flash (LittleFS, fallback to /SYSTEM/)\n", systemPath.c_str());
+            File f = LittleFS.open(systemPath, "r");
+            uint32_t fsize = f.size();
+            f.close();
+            Serial.printf("[FileStorage] Opening '%s' from Flash (LittleFS, fallback to /SYSTEM/), size: %u bytes\n", systemPath.c_str(), fsize);
             return new AudioFileSourceLittleFS(systemPath.c_str());
         }
     }
