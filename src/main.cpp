@@ -727,8 +727,8 @@ void handleSerialCommands() {
     else if (cmd.startsWith("d")) {
       int ms = cmd.substring(1).toInt();
       if (ms >= 0 && ms <= 1000) {
-        targetPlaybackDelayMs = ms;
-        Serial.printf("\n[Serial] Broadcast Playback Delay updated to: %d ms\n\n", targetPlaybackDelayMs);
+        targetPlaybackDelay_ms = ms;
+        Serial.printf("\n[Serial] Broadcast Playback Delay updated to: %d ms\n\n", targetPlaybackDelay_ms);
       } else {
         Serial.println("[Serial] Error: Delay must be between 0 and 1000 ms");
       }
@@ -821,7 +821,7 @@ void handleSerialCommands() {
         }
         
         Serial.printf("[Serial] Triggering playback of %s to Target Node 0x%02X\n", fn.c_str(), target_id);
-        TimeSyncLoRa::broadcastPlayTrigger(fn.c_str(), targetPlaybackDelayMs, targetNodeConfigs, target_id);
+        TimeSyncLoRa::broadcastPlayTrigger(fn.c_str(), targetPlaybackDelay_ms, targetNodeConfigs, target_id);
       } else {
         Serial.println("[Serial] Error: Invalid format. Use 't <target_node_id_hex> [filename]'");
       }

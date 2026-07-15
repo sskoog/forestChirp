@@ -158,7 +158,7 @@ void onButtonSingleClick() {
       String target = getRandomNonSystemFile();
       if (target != "") {
         target = "/" + target;
-        TimeSyncLoRa::broadcastPlayTrigger(target.c_str(), targetPlaybackDelayMs, targetNodeConfigs);
+        TimeSyncLoRa::broadcastPlayTrigger(target.c_str(), targetPlaybackDelay_ms, targetNodeConfigs);
       } else {
         Serial.println("[Button] Master single-press: No non-system MP3 files to broadcast!");
       }

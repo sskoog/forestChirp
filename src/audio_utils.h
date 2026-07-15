@@ -14,7 +14,7 @@ extern uint32_t playStartTime;
 extern volatile float toneFrequency;
 extern volatile float targetVolume;
 extern volatile bool ampIsMuted;
-extern volatile int targetPlaybackDelayMs;
+extern volatile int targetPlaybackDelay_ms;
 extern bool enablePlaybackDebug;
 extern volatile bool audioTaskActive;
 

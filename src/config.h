@@ -76,7 +76,8 @@
 #define LORA_IDLE_SLEEP_MS          300    // Idle mode duty cycle sleep in ms (3Hz wakeup cycle)
 #define LORA_IDLE_RX_MS             33     // Idle mode duty cycle listen in ms
 #define LORA_IDLE_PREAMBLE_SYMS     342    // Preamble symbols covering 350ms (covers 333ms cycle)
-
+// Default delay between LORA-trigger received to audio playback. This needs to cover all latencies in the communication chain, including Node Wakeup, Message processing, on-board file read, and I2S initialization
+#define LORA_DEFAULT_PLAYBACK_DELAY_MS 350 
 
 // ---------------- Audio & playback settings ---------------- //
 // Audio gain settings

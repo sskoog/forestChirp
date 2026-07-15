@@ -238,15 +238,27 @@ public:
     virtual bool ConsumeSample(int16_t sample[2]) override {
         int bits = I2S_BIT_DEPTH;
         if (playScheduled) {
+            // Unmute 20ms before the actual scheduled play time to allow amplifier bias stages to stabilize
+            uint32_t unmuteTime = (scheduledPlayTime > 20) ? (scheduledPlayTime - 20) : 0;
+            bool unmuted = false;
+            
             while (millis() < scheduledPlayTime && playScheduled) {
                 if (TimeSyncLoRa::hasPendingTrigger()) {
                     playScheduled = false;
                     return false; // Abort sample processing to handle the new trigger immediately
                 }
+                
+                if (!unmuted && millis() >= unmuteTime) {
+                    unmuteAmplifier();
+                    unmuted = true;
+                }
+                
                 writeI2SSample(0, 0, bits);
             }
             playScheduled = false;
-            unmuteAmplifier();
+            if (!unmuted) {
+                unmuteAmplifier();
+            }
         }
         // Apply 1st-order high-pass filter (processFirstOrderHP)
         float hp_val = processFirstOrderHP( (float)sample[0] );

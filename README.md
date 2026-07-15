@@ -35,7 +35,7 @@ To build the 5 audio nodes, the following hardware components have been selected
 
 ## Microcontroller and Communication
 **[ESP32-S3 with LoRa 868 MHz](https://www.aliexpress.com/item/1005008094638318.html):** Serves as the main brain for processing audio and controlling logic, with LoRa providing long-range wireless communication to sync nodes.
-- XIAO / WIO-S3
+- XIAO / WIO-S3-Plus
   - Espressif ESP32S3R8 32-bit, dual-core, Xtensa CPU @ 240 MHz
     - Internal ROM: 384 KB
     - Internal SRAM: 512 KB
@@ -44,6 +44,7 @@ To build the 5 audio nodes, the following hardware components have been selected
   - Module flash: 8 MB flash (non-volatile memory)
   - Module PSRAM: 8 MB PSRAM (volatile memory)
   - Thumb-sized Compact Design: 21 x 18mm
+  - Has an SMD board-to-board (B2B) connector populated (which is not present on the standard XIAO ESP32-S3)
   - 2.4GHz Wi-Fi and BLE 5.0 dual wireless communication
   - Native USB serial port emulator
   - User-LED (GPIO21)

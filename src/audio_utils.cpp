@@ -12,8 +12,21 @@
 // External variables
 extern unsigned long lastPlaybackTime;
 
-bool enablePlaybackDebug = false;
+// Sine wave generator parameters
+volatile float toneFrequency = 444.0f;
+volatile float targetVolume = VOLUME_DEFAULT;
+volatile int targetPlaybackDelay_ms = LORA_DEFAULT_PLAYBACK_DELAY_MS;  // (ms) delay from LORA-trigger received to audio playback 
 
+// Keep track of power amplifier mute status, since the MUTE signal is shared with Vbat voltage reading through ADC
+volatile bool ampIsMuted = true;
+
+// Audio sources
+AudioFileSource *fileSource = nullptr;
+AudioFileSourceBuffer *buff = nullptr;
+static uint8_t* audioBufferMem = nullptr;
+
+// Print out optional detailed playback info for debugging
+bool enablePlaybackDebug = false;
 void playback_printf(const char* format, ...) {
     if (enablePlaybackDebug) {
         va_list args;
@@ -25,10 +38,6 @@ void playback_printf(const char* format, ...) {
     }
 }
 
-// Audio sources
-AudioFileSource *fileSource = nullptr;
-AudioFileSourceBuffer *buff = nullptr;
-static uint8_t* audioBufferMem = nullptr;
 
 AudioFileSourceBuffer* createAudioBuffer(AudioFileSource* src, int size) {
     if (audioBufferMem) {
@@ -90,7 +99,7 @@ uint32_t sampleRateChecker(uint32_t sampleRate) {
 
 class SineSource : public AudioFileSource {
 public:
-    // Constructor parameter durationSeconds determines length. If <=0.0, runs infinitely (hybrid mode)
+    // Constructor parameter durationSeconds determines length. If <=0.0, runs infinitely until it's terminated.
     // Constructor parameter sampleRate supports arbitrary standard frequencies (e.g. 11025, 22050, 32000, 44100 Hz)
     SineSource(float durationSeconds = 0.0f, uint32_t sampleRate = 44100) {
         pos = 0;
@@ -212,12 +221,6 @@ private:
 SineSource *sineSource = nullptr;
 uint32_t playStartTime = 0;
 
-// Sine wave generator parameters
-volatile float toneFrequency = 444.0f;
-volatile float targetVolume = VOLUME_DEFAULT;
-
-volatile int targetPlaybackDelayMs = 350;  // (ms) delay from LORA-trigger received to audio playback 
-volatile bool ampIsMuted = true;
 
 // Getter and Setter functions for volume management
 float getTargetVolume_log() {
@@ -298,7 +301,11 @@ void playTestTone() {
       wavGen = new AudioGeneratorWAV();
   }
   
-  unmuteAmplifier();
+  // Clean initialization sequence to prevent DAC/AMP startup clicks/pops
+  out->SetRate(44100);             // 1. Force I2S clocks active (BCLK/LRCK)
+  out->WriteSilence(100);          // 2. Feed silence for 100ms (DAC PLL/charge-pump lock)
+  unmuteAmplifier();               // 3. Unmute amplifier
+  out->WriteSilence(20);           // 4. Feed silence for 20ms (Amplifier bias settling)
   setWioLedMode(LED_MODE_ON);
   
   playback_printf("[Playback] Starting continuous sine wave generator...\n");
@@ -453,6 +460,12 @@ void playSoundFromUrl(const String& url) {
   // Larger 8KB buffer for Wi-Fi latency
   buff = createAudioBuffer(fileSource, 8192);
   
+  // Clean initialization sequence to prevent DAC/AMP startup clicks/pops
+  out->SetRate(44100);             // 1. Force I2S clocks active (BCLK/LRCK)
+  out->WriteSilence(100);          // 2. Feed silence for 100ms (DAC PLL/charge-pump lock)
+  unmuteAmplifier();               // 3. Unmute amplifier
+  out->WriteSilence(20);           // 4. Feed silence for 20ms (Amplifier bias settling)
+  
   if (mp3->begin(buff, out)) {
     playback_printf("[Playback] MP3 network decoder started.\n");
   } else {
@@ -462,11 +475,6 @@ void playSoundFromUrl(const String& url) {
     return;
   }
   
-  // Delay to allow DAC clocks to stabilize before unmuting (2 ms)
-  vTaskDelay(pdMS_TO_TICKS(2));
-  unmuteAmplifier();
-  
-
   playStartTime = millis();
   currentPlaybackState = PLAYSTATE_DECODING;
   audioTaskActive = true;
