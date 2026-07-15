@@ -64,6 +64,24 @@ TimeSyncLoRa::NodeConfig targetNodeConfigs[5] = {
   {255, 0, 0}          // Dummy
 };
 
+
+// Forward declarations
+void goToSleep();
+void printPinStatus();
+void checkSerialConnectionState();
+void handleSerialCommands();
+void printStatusSerial();
+void printWelcomeMessage();
+void printResetStatus();
+
+// Global playback and timing variables (moved to top for scope visibility)
+volatile uint32_t scheduledPlayTime = 0;
+volatile bool playScheduled = false;
+char scheduledPlayFile[64] = {0};
+void task_lora(void *pvParameters);
+void task_main(void *pvParameters);
+void task_audio(void *pvParameters);
+
 // WiFi WebServer instance
 WebServer server(80);
 
@@ -135,23 +153,6 @@ void toggleDlnaMode() {
   }
 }
 
-// Forward declarations
-void goToSleep();
-void printPinStatus();
-void checkSerialConnectionState();
-void handleSerialCommands();
-void printStatusSerial();
-void printWelcomeMessage();
-void printResetStatus();
-
-// Global playback and timing variables (moved to top for scope visibility)
-unsigned long lastPlaybackTime = 0;
-volatile uint32_t scheduledPlayTime = 0;
-volatile bool playScheduled = false;
-char scheduledPlayFile[64] = {0};
-void task_lora(void *pvParameters);
-void task_main(void *pvParameters);
-void task_audio(void *pvParameters);
 
 
 // ------------------- Task definitions ------------------- //

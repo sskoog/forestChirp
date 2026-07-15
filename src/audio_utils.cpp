@@ -9,16 +9,15 @@
 #include "adc.h"
 #include "time_sync_lora.h"
 
-// External variables
-extern unsigned long lastPlaybackTime;
-
 AudioState audioState = {
     "",              // currentPlayingFile
     AUDIO_IDLE,      // currentPlaybackState
     true,            // ampIsMuted
     444.0f,          // toneFrequency
     VOLUME_DEFAULT,  // targetVolume
-    nullptr          // audioOut
+    nullptr,         // audioOut
+    0,               // playStartTime
+    0                // lastPlaybackTime
 };
 
 volatile int targetPlaybackDelay_ms = LORA_DEFAULT_PLAYBACK_DELAY_MS;  // (ms) delay from LORA-trigger received to audio playback 
@@ -224,7 +223,6 @@ private:
     } wav_header;
 };
 SineSource *sineSource = nullptr;
-uint32_t playStartTime = 0;
 
 
 // Getter and Setter functions for volume management
@@ -283,10 +281,10 @@ void unmuteAmplifier() {
 }
 
 void stopAudioStreams() {
-  transitionToIdle();
+  audioState.transitionToIdle();
 }
 
-bool transitionToReady(const String& source, bool isURL) {
+bool AudioState::transitionToReady(const String& source, bool isURL) {
   // If not currently idle, make sure we return to IDLE first
   if (currentPlaybackState != AUDIO_IDLE) {
     transitionToIdle();
@@ -343,7 +341,7 @@ bool transitionToReady(const String& source, bool isURL) {
   return true;
 }
 
-bool transitionToStreaming() {
+bool AudioState::transitionToStreaming() {
   if (currentPlaybackState != AUDIO_READY) {
     return false;
   }
@@ -373,7 +371,7 @@ bool transitionToStreaming() {
   }
 }
 
-void transitionToIdle() {
+void AudioState::transitionToIdle() {
   playback_printf("[State] Transitioning to IDLE\n");
   audioTaskActive = false;
   playScheduled = false;
@@ -397,7 +395,7 @@ void transitionToIdle() {
 
 void playTestTone() {
   // Stop whatever is currently playing
-  transitionToIdle();
+  audioState.transitionToIdle();
   
   // If not already scheduled (e.g. local playback), schedule it for the near future
   if (!playScheduled) {
@@ -407,7 +405,7 @@ void playTestTone() {
   setWioLedMode(LED_MODE_ON);
   
   playback_printf("[Playback] Starting continuous sine wave generator...\n");
-  if (!transitionToReady("TEST_TONE", false)) {
+  if (!audioState.transitionToReady("TEST_TONE", false)) {
     playScheduled = false;
   }
 }
@@ -420,7 +418,7 @@ void task_audio(void *pvParameters) {
       if (audioTaskActive) {
         if (mp3 && mp3->isRunning()) {
           if (!mp3->loop()) {
-            transitionToIdle();
+            audioState.transitionToIdle();
             lastPlaybackTime = millis();
             playback_printf("[Playback] Finished playing. Duration: %lu ms\n", 
                             millis() - playStartTime);
@@ -428,13 +426,13 @@ void task_audio(void *pvParameters) {
         } else if (wavGen && wavGen->isRunning()) {
           if (millis() - playStartTime > 5000) {
             playback_printf("[Playback] Test tone finished (5 second limit reached).\n");
-            transitionToIdle();
+            audioState.transitionToIdle();
           } else if (!wavGen->loop()) {
             playback_printf("[Playback] Test tone finished.\n");
-            transitionToIdle();
+            audioState.transitionToIdle();
           }
         } else {
-          transitionToIdle();
+          audioState.transitionToIdle();
         }
       }
       unmuted = false; // Reset unmuted flag
@@ -460,7 +458,7 @@ void task_audio(void *pvParameters) {
           unmuted = true;
         }
         playScheduled = false; // Turn off scheduling wait
-        transitionToStreaming();
+        audioState.transitionToStreaming();
       }
     } else {
       // AUDIO_IDLE: No decoding, I2S disabled, AMP muted
@@ -482,7 +480,7 @@ void playSound(const String& targetFile) {
   TimeSyncLoRa::setSystemState(TimeSyncLoRa::SystemState::PLAY);
   
   // Stop whatever is currently streaming
-  transitionToIdle();
+  audioState.transitionToIdle();
 
   playback_printf("[Playback] Starting: /%s\n", targetFile.c_str());
   
@@ -492,7 +490,7 @@ void playSound(const String& targetFile) {
       playScheduled = true;
   }
   
-  if (!transitionToReady(targetFile, false)) {
+  if (!audioState.transitionToReady(targetFile, false)) {
     playScheduled = false;
   }
 }
@@ -523,7 +521,7 @@ void playSoundFromURL(const String& url) {
   audioTaskActive = false;
   
   // Stop whatever streaming is going on
-  transitionToIdle();
+  audioState.transitionToIdle();
   
   printf("[Playback] Starting URL Stream: %s\n", url.c_str());
   
@@ -533,7 +531,7 @@ void playSoundFromURL(const String& url) {
       playScheduled = true;
   }
   
-  if (!transitionToReady(url, true)) {
+  if (!audioState.transitionToReady(url, true)) {
     playScheduled = false;
   }
 }

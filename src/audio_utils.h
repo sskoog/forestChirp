@@ -19,6 +19,12 @@ struct AudioState {
     volatile float toneFrequency;
     volatile float targetVolume;
     FilteredAudioOutputI2S *audioOut;
+    uint32_t playStartTime;
+    unsigned long lastPlaybackTime;
+
+    bool transitionToReady(const String& source, bool isURL = false);
+    bool transitionToStreaming();
+    void transitionToIdle();
 };
 
 extern AudioState audioState;
@@ -30,18 +36,14 @@ extern AudioState audioState;
 #define toneFrequency           (audioState.toneFrequency)
 #define targetVolume            (audioState.targetVolume)
 #define out                     (audioState.audioOut)
+#define playStartTime           (audioState.playStartTime)
+#define lastPlaybackTime        (audioState.lastPlaybackTime)
 
 extern AudioGeneratorMP3 *mp3;
 extern AudioGeneratorWAV *wavGen;
-extern uint32_t playStartTime;
 extern volatile int targetPlaybackDelay_ms;
 extern bool enablePlaybackDebug;
 extern volatile bool audioTaskActive;
-
-// State transition functions
-bool transitionToReady(const String& source, bool isURL = false);
-bool transitionToStreaming();
-void transitionToIdle();
 
 
 // Audio function prototypes

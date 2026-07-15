@@ -149,7 +149,6 @@ ButtonDebouncer extButton("ExtButton");
 
 // External configurations and state variables
 extern TimeSyncLoRa::NodeConfig targetNodeConfigs[5];
-extern uint32_t playStartTime;
 
 // Callback functions
 void onButtonSingleClick() {
