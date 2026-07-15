@@ -549,6 +549,7 @@ void printSoundFiles() {
 }
 
 void playSound(const String& targetFile, uint32_t delay_ms) {
+  stopAudioStreams();
   uint32_t absoluteTime = getMasterTime() + delay_ms;
   playback_printf("[Playback] Requesting: /%s relative delay: %u (absolute start: %u)\n", targetFile.c_str(), delay_ms, absoluteTime);
   initAudioMutex();
@@ -563,6 +564,7 @@ void playSound(const String& targetFile, uint32_t delay_ms) {
 }
 
 void playScheduledSound(const String& targetFile, uint32_t absoluteStartTime) {
+  stopAudioStreams();
   playback_printf("[Playback] Requesting scheduled: /%s at %u\n", targetFile.c_str(), absoluteStartTime);
   initAudioMutex();
   if (audioMutex && xSemaphoreTake(audioMutex, portMAX_DELAY) == pdTRUE) {

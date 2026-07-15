@@ -573,7 +573,9 @@ namespace TimeSyncLoRa {
                                             Serial.printf("[LoRa] Applied immediate config for targeted Node %d (no playback): Vol=%.3f, DQS=%d deg, DFS=%d mHz\n", 
                                                           node_idx, trigger->nodeConfigs[trigger_idx].getVolume(), activeDqsDegrees, activeDfsFreqMh);
                                         }
+                                        stopAudioStreams();
                                     } else {
+                                        stopAudioStreams();
                                         strncpy(pendingPlayFile, trigger->filename, sizeof(pendingPlayFile) - 1);
                                         pendingPlayMasterTime = trigger->playTime;
                                         hasPendingPlay = true;

@@ -15,6 +15,8 @@ extern void toggleDlnaMode();
 #define BLINK_SLOW_PERIOD 1200  // (ms) full-period time for slow blink (e.g. 1000 ms = 1 Hz)
 #define BLINK_FAST_PERIOD 200
 #define BLINK_SUPERSLOW_PERIOD 3000
+#define BLINK_DUTY_MEDIUM 5
+#define BLINK_DUTY_LOW 30
 
 static LedMode xiaoLedMode = LED_MODE_OFF;
 static LedMode wioLedMode = LED_MODE_ON;
@@ -88,22 +90,22 @@ void updateLedsAndButtons() {
     if (currentWioMode == LED_MODE_ON) {
         wioLedOn = true;
     } else if (currentWioMode == LED_MODE_BLINK_SLOW) {
-        wioLedOn = ((now % BLINK_SLOW_PERIOD) < (BLINK_SLOW_PERIOD / 4.0));
+        wioLedOn = ((now % BLINK_SLOW_PERIOD) < (BLINK_SLOW_PERIOD / BLINK_DUTY_MEDIUM));
     } else if (currentWioMode == LED_MODE_BLINK_FAST) {
-        wioLedOn = ((now % BLINK_FAST_PERIOD) < (BLINK_FAST_PERIOD / 4.0));
+        wioLedOn = ((now % BLINK_FAST_PERIOD) < (BLINK_FAST_PERIOD / BLINK_DUTY_MEDIUM));
     } else if (currentWioMode == LED_MODE_BLINK_SUPERSLOW) {
-        wioLedOn = ((now % BLINK_SUPERSLOW_PERIOD) < (BLINK_SUPERSLOW_PERIOD / 20.0));
+        wioLedOn = ((now % BLINK_SUPERSLOW_PERIOD) < (BLINK_SUPERSLOW_PERIOD / BLINK_DUTY_LOW));
     }
  
     // 2. Process XIAO_LED (GPIO 21, shared with button, active-LOW)
     bool xiaoLedOn = false;
     
     if (xiaoLedMode == LED_MODE_BLINK_SLOW) {
-        xiaoLedOn = ((now % BLINK_SLOW_PERIOD) < (BLINK_SLOW_PERIOD / 4.0));
+        xiaoLedOn = ((now % BLINK_SLOW_PERIOD) < (BLINK_SLOW_PERIOD / BLINK_DUTY_MEDIUM));
     } else if (xiaoLedMode == LED_MODE_BLINK_FAST) {
-        xiaoLedOn = ((now % BLINK_FAST_PERIOD) < (BLINK_FAST_PERIOD / 4.0));
+        xiaoLedOn = ((now % BLINK_FAST_PERIOD) < (BLINK_FAST_PERIOD / BLINK_DUTY_MEDIUM));
     } else if (xiaoLedMode == LED_MODE_BLINK_SUPERSLOW) {
-        xiaoLedOn = ((now % BLINK_SUPERSLOW_PERIOD) < (BLINK_SUPERSLOW_PERIOD / 20.0));
+        xiaoLedOn = ((now % BLINK_SUPERSLOW_PERIOD) < (BLINK_SUPERSLOW_PERIOD / BLINK_DUTY_LOW));
     }
  
     // 3. Process External LED (GPIO 43, unshared, active-HIGH)
@@ -112,11 +114,11 @@ void updateLedsAndButtons() {
     if (extLedMode == LED_MODE_ON) {
         extLedOn = true;
     } else if (extLedMode == LED_MODE_BLINK_SLOW) {
-        extLedOn = ((now % BLINK_SLOW_PERIOD) < (BLINK_SLOW_PERIOD / 4.0));
+        extLedOn = ((now % BLINK_SLOW_PERIOD) < (BLINK_SLOW_PERIOD / BLINK_DUTY_MEDIUM));
     } else if (extLedMode == LED_MODE_BLINK_FAST) {
-        extLedOn = ((now % BLINK_FAST_PERIOD) < (BLINK_FAST_PERIOD / 4.0));
+        extLedOn = ((now % BLINK_FAST_PERIOD) < (BLINK_FAST_PERIOD / BLINK_DUTY_MEDIUM));
     } else if (extLedMode == LED_MODE_BLINK_SUPERSLOW) {
-        extLedOn = ((now % BLINK_SUPERSLOW_PERIOD) < (BLINK_SUPERSLOW_PERIOD / 20.0));
+        extLedOn = ((now % BLINK_SUPERSLOW_PERIOD) < (BLINK_SUPERSLOW_PERIOD / BLINK_DUTY_LOW));
     }
 
     // Control the WIO_LED (GPIO 48, unshared, active-HIGH)

@@ -862,7 +862,7 @@ void printStatusSerial() {
     }
     syncStr[idx] = '\0';
     
-    Serial.printf("%7.0f Online: %5s | ",
+    Serial.printf("%7.0f | [%5s] | ",
                 (float)millis() / 1000.0f,
                 syncStr
                 );
