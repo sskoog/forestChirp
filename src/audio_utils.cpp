@@ -386,6 +386,7 @@ void AudioState::transitionToIdle() {
   cleanupAudioSources();
   
   currentPlaybackState = AUDIO_IDLE;
+  TimeSyncLoRa::setSystemState(TimeSyncLoRa::SystemState::STANDBY);
 }
 
 // -------------- Audio Loop Task -------------- //
@@ -433,7 +434,7 @@ void task_audio(void *pvParameters) {
       Serial.printf("[Playback] ERROR: Unknown audio state: %d\n", currentPlaybackState);
       audioState.transitionToIdle();
     }
-    vTaskDelay(1); 
+    vTaskDelay(2); 
   }
 }
 

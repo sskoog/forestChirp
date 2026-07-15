@@ -323,6 +323,8 @@ void setup() {
   bootTriggeredByButton = (bootWakeupCause == ESP_SLEEP_WAKEUP_EXT0 || bootWakeupCause == ESP_SLEEP_WAKEUP_EXT1 || (getWioButtonRawState() == LOW));
 
   // Init serial port (virtual over native USB)
+  Serial.setTxBufferSize(512);
+  Serial.setRxBufferSize(128);
   Serial.begin(SERIAL_BAUD_RATE);
 
   // Init internal CPU temperature sensor
