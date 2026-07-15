@@ -493,18 +493,20 @@ void audio_streaming_state() {
       vTaskDelay(1); 
       return;
     } else {
+      uint32_t end_time = getMasterTime();
       uint32_t start_time = playStartTime;
       audioState.previousStartTime = playStartTime;
-      audioState.previousEndTime = now;
+      audioState.previousEndTime = end_time;
       audioState.transitionToIdle();
-      playback_printf("[Playback] Finished playing. Duration: %lu ms\n", now - start_time);
+      playback_printf("[Playback] Finished playing. Duration: %lu ms\n", end_time - start_time);
       return;
     }
   } else if (wavGen && wavGen->isRunning()) {
     if (!wavGen->loop()) {
+      uint32_t end_time = getMasterTime();
       playback_printf("[Playback] Test tone finished.\n");
       audioState.previousStartTime = playStartTime;
-      audioState.previousEndTime = now;
+      audioState.previousEndTime = end_time;
       audioState.transitionToIdle();
       return; 
     }
