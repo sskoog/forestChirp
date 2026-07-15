@@ -294,16 +294,12 @@ void task_main(void *pvParameters) {
 
       // If a new trigger arrives, register the target file and network playback time
       if (hasTrigger) {
-        //strncpy(scheduledPlayFile, triggerFile, sizeof(scheduledPlayFile) - 1);
         Serial.printf("[Sync] Scheduled playback of %s at local time: %u (now: %u, delta: %d ms)\n", 
                       triggerFile, triggerTime, millis(), (int32_t)(triggerTime - millis()));
         
-        // Stop current playback, keep amp muted, and pre-start buffer decoding to eliminate file load latency
+        // Stop current playback and prepare the state machine for the scheduled playback
         stopAudioStreams();
-        muteAmplifier();
-        playSound(scheduledPlayFile, triggerTime);
-        muteAmplifier(); // Force mute again since playSound() unmutes at end of initialization
-        playStartTime = millis();
+        playSound(triggerFile, triggerTime);
       }
     }
 
