@@ -56,7 +56,6 @@ extern bool enablePlaybackDebug;
 void stopAudioStreams();
 void playTestTone();
 
-
 // Amplifier control functions 
 void muteAmplifier();
 void unmuteAmplifier();
@@ -69,6 +68,7 @@ void setTargetVolume_pct(int pct);
 
 // Audio state machine function
 void handleAudioState();
+uint32_t getMasterTime();
 
 // Playback controls
 void scanSoundFiles();

@@ -243,12 +243,16 @@ void audio_streaming_state();
 
 // -------------- Audio State Machine Functions -------------- //
 bool AudioState::transitionToReady(const String& source, uint32_t startTime, uint32_t duration_ms) {
+  // Set CPU frequency to high
+  setCpuFrequencyMhz(CPU_FCK_HIGH);
+
+
   if (currentPlaybackState != AUDIO_IDLE) {
     transitionToIdle();
   }
   
   currentPlayingFile = source;
-  uint32_t now = TimeSyncLoRa::getMasterTime();
+  uint32_t now = getMasterTime();
   if (startTime == 0) {
     playStartTime = now;
   } else if (startTime < 100000) {
@@ -339,7 +343,7 @@ bool AudioState::transitionToStreaming() {
   
   if (success) {
     TimeSyncLoRa::setSystemState(TimeSyncLoRa::SystemState::PLAY);
-    audioState.previousStartTime = TimeSyncLoRa::getMasterTime();
+    audioState.previousStartTime = getMasterTime();
     audioState.previousPlayingFile = currentPlayingFile;
     currentPlaybackState = AUDIO_STREAMING;
     unmuteAmplifier();
@@ -368,7 +372,6 @@ void AudioState::transitionToIdle() {
   
   cleanupAudioSources();
   
-  TimeSyncLoRa::setSystemState(TimeSyncLoRa::SystemState::STANDBY);
   currentPlaybackState = AUDIO_IDLE;
 }
 
@@ -390,11 +393,21 @@ void task_audio(void *pvParameters) {
 }
 
 void audio_idle_state() {
-  // Nothing to do
+  // If there's no scheduled play events coming up, and more than 5 seconds since end of last playback, set CPU frequency to medium
+  uint32_t now = getMasterTime();
+  uint32_t idle_timeout_ms = 5000;
+  if ( audioState.playEndTime == 0 && (now - audioState.previousEndTime > idle_timeout_ms) ) {
+    if (playStartTime == 0) {
+      Serial.printf("[Power] Setting CPU to %d MHz.\n", CPU_FCK_MED);
+      setCpuFrequencyMhz(CPU_FCK_MED);
+    }
+  }
+  // Yield to RTOS a lot more in idle state.
+  vTaskDelay(pdMS_TO_TICKS(9)); 
 }
 
 void audio_ready_state() {
-  uint32_t masterTime = TimeSyncLoRa::getMasterTime();
+  uint32_t masterTime = getMasterTime();
 
   if (playStartTime != 0) {
     if (masterTime < playStartTime) {
@@ -416,7 +429,7 @@ void audio_ready_state() {
 }
 
 void audio_streaming_state() {
-  uint32_t now = TimeSyncLoRa::getMasterTime();
+  uint32_t now = getMasterTime();
   if (audioState.playEndTime != 0) {
     if (now >= audioState.playEndTime) {
       audioState.previousStartTime = playStartTime;
