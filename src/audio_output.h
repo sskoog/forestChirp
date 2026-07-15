@@ -11,7 +11,7 @@
 extern volatile int currentDspMode;
 
 extern volatile int16_t activeDqsDegrees;
-extern volatile int16_t activeDfsFreqMh;
+extern volatile int16_t activeDfsFreq_mHz;
 
 //extern volatile bool playScheduled;
 extern volatile uint32_t scheduledPlayTime;
@@ -63,7 +63,7 @@ public:
         float outB1 = allpass(outB0, b1, xB1, yB1);
         float outImag = allpass(outB1, b2, xB2, yB2);
 
-        int16_t freq_mHz = activeDfsFreqMh;
+        int16_t freq_mHz = activeDfsFreq_mHz;
         int16_t dqs_deg = activeDqsDegrees;
 
         // 1. Update coefficients ONLY if parameters changed

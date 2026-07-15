@@ -12,7 +12,7 @@ extern volatile int loraSpiActiveCount;
 #include "audio_utils.h"
 extern volatile int currentDspMode;
 extern volatile int16_t activeDqsDegrees;
-extern volatile int16_t activeDfsFreqMh;
+extern volatile int16_t activeDfsFreq_mHz;
 #include "time_sync_lora.h"
 extern TimeSyncLoRa::NodeConfig targetNodeConfigs[5];
 extern bool pot1Connected;

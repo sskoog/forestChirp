@@ -11,7 +11,7 @@
 volatile int loraSpiActiveCount = 0;
 
 volatile int16_t activeDqsDegrees = 0;
-volatile int16_t activeDfsFreqMh = 0;
+volatile int16_t activeDfsFreq_mHz = 0;
 
 struct SpiLock {
     SpiLock() { loraSpiActiveCount++; }
@@ -586,9 +586,9 @@ namespace TimeSyncLoRa {
                                         if (node_idx >= 1 && node_idx < 5) {
                                             setTargetVolume_log(trigger->nodeConfigs[trigger_idx].getVolume());
                                             activeDqsDegrees = trigger->nodeConfigs[trigger_idx].getDqsDegrees();
-                                            activeDfsFreqMh = trigger->nodeConfigs[trigger_idx].getDfsFreqMhz();
+                                            activeDfsFreq_mHz = trigger->nodeConfigs[trigger_idx].getDfsFreqMhz();
                                             Serial.printf("[LoRa] Applied immediate config for targeted Node %d (no playback): Vol=%.3f, DQS=%d deg, DFS=%d mHz\n", 
-                                                          node_idx, trigger->nodeConfigs[trigger_idx].getVolume(), activeDqsDegrees, activeDfsFreqMh);
+                                                          node_idx, trigger->nodeConfigs[trigger_idx].getVolume(), activeDqsDegrees, activeDfsFreq_mHz);
                                         }
                                         stopAudioStreams();
                                     } else {
@@ -600,9 +600,9 @@ namespace TimeSyncLoRa {
                                         if (node_idx >= 1 && node_idx < 5) {
                                             setTargetVolume_log(trigger->nodeConfigs[trigger_idx].getVolume());
                                             activeDqsDegrees = trigger->nodeConfigs[trigger_idx].getDqsDegrees();
-                                            activeDfsFreqMh = trigger->nodeConfigs[trigger_idx].getDfsFreqMhz();
+                                            activeDfsFreq_mHz = trigger->nodeConfigs[trigger_idx].getDfsFreqMhz();
                                             Serial.printf("[LoRa] Applied config for targeted Node %d: Vol=%.3f, DQS=%d deg, DFS=%d mHz\n", 
-                                                          node_idx, trigger->nodeConfigs[trigger_idx].getVolume(), activeDqsDegrees, activeDfsFreqMh);
+                                                          node_idx, trigger->nodeConfigs[trigger_idx].getVolume(), activeDqsDegrees, activeDfsFreq_mHz);
                                         }
                                         Serial.printf("[LoRa] Play trigger received: %s at master time: %u\n", 
                                                       pendingPlayFile, pendingPlayMasterTime);
@@ -812,12 +812,12 @@ namespace TimeSyncLoRa {
         // Also schedule locally (using local Master config)
         if (nodeConfigs) {
             activeDqsDegrees = nodeConfigs[NODE_ID].getDqsDegrees();
-            activeDfsFreqMh = nodeConfigs[NODE_ID].getDfsFreqMhz();
+            activeDfsFreq_mHz = nodeConfigs[NODE_ID].getDfsFreqMhz();
             Serial.printf("[LoRa] Master applied local config: DQS=%d deg, DFS=%d mHz\n", 
-                          activeDqsDegrees, activeDfsFreqMh);
+                          activeDqsDegrees, activeDfsFreq_mHz);
         } else {
             activeDqsDegrees = 0;
-            activeDfsFreqMh = 0;
+            activeDfsFreq_mHz = 0;
         }
 
         strncpy(pendingPlayFile, filename, sizeof(pendingPlayFile) - 1);
@@ -854,12 +854,8 @@ namespace TimeSyncLoRa {
             strncpy(filenameOut, pendingPlayFile, 31);
             filenameOut[31] = '\0';
             
-            // Translate master target time to local millis() time
-            if (isMasterNode) {
-                triggerTimeOut = pendingPlayMasterTime;
-            } else {
-                triggerTimeOut = pendingPlayMasterTime - clockOffset;
-            }
+            // Keep target time in the master time domain for both Master and Slaves
+            triggerTimeOut = pendingPlayMasterTime;
             
             hasPendingPlay = false;
             return true;

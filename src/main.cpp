@@ -542,7 +542,7 @@ void pot2_to_dfs(uint8_t node_ID) {
   dfs = constrain(dfs, 0, max_dfs);
   node_ID = nodeID_check(node_ID);
   targetNodeConfigs[node_ID].setDfsFreqMhz(dfs);
-  activeDfsFreqMh = dfs;
+  activeDfsFreq_mHz = dfs;
 }
 
 
@@ -752,9 +752,9 @@ void handleSerialCommands() {
           // If we updated the local node configuration, apply it immediately
           if (node_idx == NODE_ID) {
             activeDqsDegrees = (int16_t)dqs;
-            activeDfsFreqMh = (int16_t)dfs;
+            activeDfsFreq_mHz = (int16_t)dfs;
             Serial.printf("[Serial] Master local spatial config applied: DQS=%d deg, DFS=%d mHz\n\n", 
-                          activeDqsDegrees, activeDfsFreqMh);
+                          activeDqsDegrees, activeDfsFreq_mHz);
           }
         } else {
           Serial.println("\n[Serial] Error: Node ID must be 0 to 4 (A to E)\n");
@@ -891,10 +891,12 @@ void printStatusSerial() {
                 );
 
   // 4. Audio status (DSP Mode, Volume, Mute state)
-  Serial.printf("Audio: %d %0.2f %s | ",
+  Serial.printf("Audio: %d %2d%% %s %3d° %4d mHz | ",
                 currentDspMode,
-                getTargetVolume_log(),
-                !ampIsMuted ? " ON" : "OFF"
+                getTargetVolume_pct(),
+                !ampIsMuted ? " ON" : "OFF",
+                activeDqsDegrees,
+                activeDfsFreq_mHz
                 );
 
   // 5. Battery voltage and CPU temperature
