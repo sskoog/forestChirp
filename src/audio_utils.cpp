@@ -285,16 +285,18 @@ void unmuteAmplifier() {
 void stopAudioStreams() {
   audioTaskActive = false;  // Tell task_audio to stop processing
   playScheduled = false; // Cancel any active scheduled play wait
+  currentPlayingFile = "";
+  currentPlaybackState = PLAYSTATE_IDLE;
+  lastPlaybackTime = millis();
   muteAmplifier(); // Pull AMP mute-signal low, electrically muting the power amplifier
   setWioLedMode(LED_MODE_OFF);  // Turn off the on-board amber status LED
-  
+
   if (mp3 && mp3->isRunning()) {
       mp3->stop();
   }
   if (wavGen && wavGen->isRunning()) {
       wavGen->stop();
   }
-  currentPlaybackState = PLAYSTATE_IDLE;
 }
 
 void playTestTone() {
@@ -321,43 +323,63 @@ void playTestTone() {
 }
 
 
-void handleAudioState() {
-  if (mp3 && mp3->isRunning()) {
-    if (!mp3->loop()) {
-      audioTaskActive = false;
-      mp3->stop();
-      muteAmplifier();
-      setWioLedMode(LED_MODE_OFF);
-      currentPlayingFile = "";
-      currentPlaybackState = PLAYSTATE_IDLE;
-      lastPlaybackTime = millis();
-      playback_printf("[Playback] Finished playing. Duration: %lu ms\n", 
-                      millis() - playStartTime);
-    }
-  } else if (wavGen && wavGen->isRunning()) {
-    if (millis() - playStartTime > 5000) {
-      playback_printf("[Playback] Test tone finished (5 second limit reached).\n");
-      wavGen->stop();
-      muteAmplifier();
-      setWioLedMode(LED_MODE_OFF);
-      currentPlaybackState = PLAYSTATE_IDLE;
-      audioTaskActive = false;
-    } else if (!wavGen->loop()) {
-      playback_printf("[Playback] Test tone finished.\n");
-      wavGen->stop();
-      muteAmplifier();
-      setWioLedMode(LED_MODE_OFF);
-      currentPlaybackState = PLAYSTATE_IDLE;
-      audioTaskActive = false;
-    }
-  } else {
-    audioTaskActive = false;
-    if (currentPlaybackState == PLAYSTATE_DECODING) {
-      currentPlaybackState = PLAYSTATE_IDLE;
-      currentPlayingFile = "";
-    }
+// Audio task: Decoding and state handling (Core 1, Priority 3)
+void task_audio(void *pvParameters) {
+  bool unmuted = false;
+  for (;;) {
+    if (audioTaskActive) {
+      unmuted = false; // Reset for next playback
+      if (mp3 && mp3->isRunning()) {
+        // The mp3 decoder is running (enabled through mp3->begin)
+        // Run one loop of decoding
+        bool mp3decode = mp3->loop();
+        if (!mp3decode) {
+          // Decoding returned false, meaning it's the end of the mp3-file
+          stopAudioStreams();
+          Serial.printf("[Playback] Finished playing. Duration: %lu ms\n", 
+                        millis() - playStartTime);
+        }
+      } else if (wavGen && wavGen->isRunning()) {
+        // The wavGen decoder is running (enabled through wavGen->begin)
+        // Run one loop of decoding
+        bool wavGendecode = wavGen->loop();
+        if (!wavGendecode) {
+          // Decoding returned false, meaning it's the end of the wav-file
+          stopAudioStreams();
+          Serial.printf("[Playback] Finished playing. Duration: %lu ms\n", 
+                        millis() - playStartTime);
+        }
+      } else {
+        // Neither generator is running but task was marked active; stop safely
+        stopAudioStreams();
+      }
+    } else if (playScheduled) {
+      uint32_t now = millis();
+      if (now < scheduledPlayTime) {
+        // Unmute 20ms before the actual scheduled play time to allow amplifier bias stages to stabilize
+        uint32_t unmuteTime = (scheduledPlayTime > 20) ? (scheduledPlayTime - 20) : 0;
+        if (!unmuted && now >= unmuteTime) {
+          unmuteAmplifier();
+          unmuted = true;
+        }
+        // Write silence (zeros) to keep I2S clock active and stabilize the DAC
+        if (out) {
+          out->WriteSilence(10);
+        } else {
+          vTaskDelay(pdMS_TO_TICKS(10));
+        }
+      } else {
+        // Scheduled time reached! Start decoding!
+        if (!unmuted) {
+          unmuteAmplifier();
+          unmuted = true;
+        }
+        playScheduled = false; // Turn off scheduling wait
+        audioTaskActive = true; // Activate MP3/WAV decoding loop
+      }
+    } 
+    yield();  // Let FreeRTOS do other things, prevent task starvation for e.g. USB CDC serial task.
   }
-  yield(); // Yield to RTOS to prevent USB CDC serial task starvation
 }
 
 
