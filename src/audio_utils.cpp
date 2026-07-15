@@ -30,7 +30,7 @@ AudioFileSource *fileSource = nullptr;
 AudioFileSourceBuffer *audioFileBuffer = nullptr;
 static uint8_t* audioBufferMem = nullptr;
 AudioGeneratorWAV *wavGen = nullptr;
-bool enablePlaybackDebug = false;
+bool enablePlaybackDebug = true;
 
 #include "freertos/semphr.h"
 
@@ -393,18 +393,17 @@ void AudioState::transitionToIdle() {
 void task_audio(void *pvParameters) {
   initAudioMutex();
   for (;;) {
-    // Handle external stop request
-    if (stopRequestPending) {
-      stopRequestPending = false;
-      audioState.transitionToIdle();
-    }
-    // Handle external play request
+    bool localStop = false;
     bool localPending = false;
     char localFilename[64] = {0};
     uint32_t localStartTime = 0;
     uint32_t localDurationMs = 0;
 
     if (audioMutex && xSemaphoreTake(audioMutex, 0) == pdTRUE) {
+      if (stopRequestPending) {
+        localStop = true;
+        stopRequestPending = false;
+      }
       if (playRequest.pending) {
         localPending = true;
         playRequest.pending = false;
@@ -416,6 +415,9 @@ void task_audio(void *pvParameters) {
       xSemaphoreGive(audioMutex);
     }
 
+    if (localStop) {
+      audioState.transitionToIdle();
+    }
     if (localPending) {
       audioState.transitionToReady(localFilename, localStartTime, localDurationMs);
     }
@@ -475,14 +477,6 @@ void audio_ready_state() {
 }
 
 void audio_streaming_state() {
-  if (stopRequestPending) {
-    stopRequestPending = false;
-    uint32_t now = getMasterTime();
-    audioState.previousStartTime = playStartTime;
-    audioState.previousEndTime = now;
-    audioState.transitionToIdle();
-    return;
-  }
   uint32_t now = getMasterTime();
   if (audioState.playEndTime != 0) {
     if (now >= audioState.playEndTime) {

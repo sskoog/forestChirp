@@ -98,7 +98,7 @@ void task_lora(void *pvParameters) {
     if (TimeSyncLoRa::radioMode != 0) {
       TimeSyncLoRa::update();
     }
-    vTaskDelay(2); // Yield for 5 ticks to prevent CPU starvation on Core 0
+    vTaskDelay(2); // Yield for 2 tick to prevent CPU starvation on Core 0
   }
 }
 
@@ -893,6 +893,9 @@ void printStatusSerial() {
                 p1Str,
                 p2Str
                 );
+  
+  extern AudioState audioState;
+  Serial.printf("File: %s | ", currentPlayingFile.length() > 0 ? currentPlayingFile.c_str() : "None");
   
   // End long string with newline
   Serial.printf("\n");
