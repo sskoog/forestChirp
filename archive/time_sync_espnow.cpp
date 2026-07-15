@@ -142,6 +142,8 @@ namespace TimeSyncEspNow {
     }
 
     uint32_t getMasterTime() {
+        // Returns Master time.
+        // If time is not synchronized, clockOffset should be 0, hence, returning the local time.
         if (isMasterNode) {
             return millis();
         }

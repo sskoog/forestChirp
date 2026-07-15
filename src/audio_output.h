@@ -13,7 +13,7 @@ extern volatile int currentDspMode;
 extern volatile int16_t activeDqsDegrees;
 extern volatile int16_t activeDfsFreqMh;
 
-extern volatile bool playScheduled;
+//extern volatile bool playScheduled;
 extern volatile uint32_t scheduledPlayTime;
 extern void unmuteAmplifier();
 
@@ -124,22 +124,28 @@ public:
     }
     
     void SetVolumeGain(float gain) {
-        if (gain > 0.5f) {
-            gain = 0.5f;
+        // Set output digital gain as float
+        if (gain > VOLUME_LOG_MAX) {
+            gain = VOLUME_LOG_MAX;
         }
-        if (gain < 0.01f) {
-            gain = 0.0f;
+        if (gain < VOLUME_LOG_MIN) {
+            gain = VOLUME_LOG_MIN;
         }
         volumeGain = gain;
     }
 
-    void WriteSilence(int durationMs) {
-        if (!i2sOn) return;
-        int bits = currentBitsPerSample;
-        int frames = (currentSampleRate * durationMs) / 1000;
-        for (int i = 0; i < frames; i++) {
+    bool WriteSilence_samples(uint32_t numSamples) {
+        if (!i2sOn) return false;
+        uint8_t bits = currentBitsPerSample;
+        for (uint32_t i = 0; i < numSamples; i++) {
             writeI2SSample(0, 0, bits);
         }
+        return true;
+    }
+
+    bool WriteSilence_ms(uint32_t durationMs) {
+        uint32_t frames = (currentSampleRate * durationMs) / 1000;
+        return WriteSilence_samples(frames);
     }
     
     virtual bool SetRate(int hz) override {

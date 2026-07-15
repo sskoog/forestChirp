@@ -616,6 +616,8 @@ namespace TimeSyncLoRa {
     }
 
     uint32_t getMasterTime() {
+        // Return Master Time
+        // If not cynced, clockOffset should be 0, and the local time is returned instead.
         if (isMasterNode) {
             return millis();
         }

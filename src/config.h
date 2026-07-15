@@ -81,10 +81,11 @@
 
 // ---------------- Audio & playback settings ---------------- //
 // Audio gain settings
-#define VOLUME_LOG_MIN          0.01f  // Minimum audible volume gain limit
+#define VOLUME_LOG_MIN          0.01f   // Minimum audible volume gain limit
 #define VOLUME_LOG_MAX          1.0f    // Maximum output volume gain limit
 #define VOLUME_DEFAULT          0.02f   // Default output volume gain (low for testing)
 // I2S audio and DAC configuration
+#define DEFAULT_SAMPLE_RATE     44100   // Hz
 #define I2S_BIT_DEPTH           16      // Default I2S bit depth (16, 24, or 32 bits)
 // Digital filter settings
 #define HIGH_PASS_FREQ          150.0f  // Configurable digital high-pass filter cutoff in Hz

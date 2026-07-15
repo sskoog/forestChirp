@@ -9,35 +9,30 @@
 #include "adc.h"
 #include "time_sync_lora.h"
 
+// -------------- Global Audio Variables -------------- //
 AudioState audioState = {
     "",              // currentPlayingFile
+    "",              // previousPlayingFile
     AUDIO_IDLE,      // currentPlaybackState
     true,            // ampIsMuted
     444.0f,          // toneFrequency
     VOLUME_DEFAULT,  // targetVolume
-    nullptr,         // audioOut
     0,               // playStartTime
-    0                // lastPlaybackTime
+    0,               // playEndTime
+    0,               // previousStartTime
+    0                // previousEndTime
 };
 
-volatile int targetPlaybackDelay_ms = LORA_DEFAULT_PLAYBACK_DELAY_MS;  // (ms) delay from LORA-trigger received to audio playback 
-
-// Audio decoder pointers
+volatile int targetPlaybackDelay_ms = LORA_DEFAULT_PLAYBACK_DELAY_MS;
+FilteredAudioOutputI2S *audioOut = nullptr;
 AudioGeneratorMP3 *mp3 = nullptr;
-
-// Current playback information
-volatile bool audioTaskActive = false;  // Tells task_audio if it should decode audio
-
-// Audio sources
 AudioFileSource *fileSource = nullptr;
-// Audio streaming object (without internal memory space)
 AudioFileSourceBuffer *audioFileBuffer = nullptr;
-// Manually allocated memory buffer for the ESPAudio library and feed into audioFileBuffer
-static uint8_t* audioBufferMem = nullptr;  
-
-
-// Print out optional detailed playback info for debugging
+static uint8_t* audioBufferMem = nullptr;
+AudioGeneratorWAV *wavGen = nullptr;
 bool enablePlaybackDebug = false;
+
+// -------------- Helper Functions -------------- //
 void playback_printf(const char* format, ...) {
     if (enablePlaybackDebug) {
         va_list args;
@@ -49,56 +44,19 @@ void playback_printf(const char* format, ...) {
     }
 }
 
-
 AudioFileSourceBuffer* createAudioBuffer(AudioFileSource* src, int size) {
     if (audioBufferMem) {
-      // Free memory of prior buffer if it exists
       free(audioBufferMem);
       audioBufferMem = nullptr;
     }
-    
     audioBufferMem = (uint8_t*)malloc(size);
     if (audioBufferMem) {
-      // Successful memory allocation
       playback_printf("[Playback] Allocated %d bytes in SRAM for audio buffer\n", size);
       return new AudioFileSourceBuffer(src, audioBufferMem, size);
     } else {
-      // Memory allocation failed
       playback_printf("[Playback] WARNING: Failed to allocate memory for custom buffer, using default.\n");
       return new AudioFileSourceBuffer(src, size);
     }
-}
-
-
-// Test Tone components
-AudioGeneratorWAV *wavGen = nullptr;
-/**
- * EndlessSineSource & AudioGeneratorWAV Architecture:
- * 
- * 1. EndlessSineSource (Data Generator):
- *    Inherits from AudioFileSource (which normally reads files). It generates an infinite 
- *    in-memory WAV file dynamically.
- *    - Constructor parameter sampleRate supports arbitrary frequencies (e.g. 11025, 22050, 32000, 44100 Hz).
- *    - HARD-WIRED FOR MONO OUTPUT (1 channel) and 16-bit depth PCM samples.
- *    - toneFrequency is in Hertz (Hz).
- *    - phase is in radians [0, 2*PI].
- *    - The read() function outputs the pre-synthesized WAV header for the first 44 bytes read.
- *      For all subsequent bytes, it uses sinf() to calculate real-time sine wave samples.
- */
-uint32_t sampleRateChecker(uint32_t sampleRate) {
-  // Round an audio sample rate to the nearest standard sample rate.
-  const uint32_t standardRates[] = {8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000, 88200, 96000};
-  int numRates = sizeof(standardRates) / sizeof(standardRates[0]);
-  uint32_t closestRate = standardRates[0];
-  uint32_t minDifference = abs((long)sampleRate - (long)standardRates[0]);
-  for (int i = 1; i < numRates; i++) {
-      uint32_t diff = abs((long)sampleRate - (long)standardRates[i]);
-      if (diff < minDifference) {
-          minDifference = diff;
-          closestRate = standardRates[i];
-      }
-  }
-  return closestRate;
 }
 
 class SineSource : public AudioFileSource {
@@ -163,8 +121,6 @@ public:
                 if (i + 1 < len) {
                     int16_t* sampleOut = reinterpret_cast<int16_t*>(d + i);
                     
-                    // toneFrequency parameter is in Hertz (Hz)
-                    // phase parameter is updated in radians [0, 2*PI]
                     float phaseStep = (2.0f * PI * toneFrequency) / (float)sampleRate;
                     phase += phaseStep;
                     if (phase >= 2.0f * PI) {
@@ -222,10 +178,10 @@ private:
         uint8_t bytes[44];
     } wav_header;
 };
+
 SineSource *sineSource = nullptr;
 
-
-// Getter and Setter functions for volume management
+// -------------- Volume Management -------------- //
 float getTargetVolume_log() {
     if (targetVolume < VOLUME_LOG_MIN) {
         return 0.0f;
@@ -249,136 +205,159 @@ void setTargetVolume_log(float vol) {
     } else {
         targetVolume = constrain(vol, VOLUME_LOG_MIN, VOLUME_LOG_MAX);
     }
+    if (audioOut) {
+        audioOut->SetVolumeGain(getTargetVolume_log());
+    }
 }
 
 void setTargetVolume_pct(int pct) {
     pct = constrain(pct, 0, 100);
-    if (pct <= 0) {
+    if (pct == 0) {
         targetVolume = 0.0f;
     } else {
-        float z = (pct - 1) / 99.0f;
-        float y_out = VOLUME_LOG_MIN * powf(VOLUME_LOG_MAX / VOLUME_LOG_MIN, z);
+        float x = (float)(pct - 1) / 99.0f;
+        float y_out = VOLUME_LOG_MIN * expf(x * logf(VOLUME_LOG_MAX / VOLUME_LOG_MIN));
         targetVolume = constrain(y_out, VOLUME_LOG_MIN, VOLUME_LOG_MAX);
+    }
+    if (audioOut) {
+        audioOut->SetVolumeGain(getTargetVolume_log());
     }
 }
 
+// -------------- Amplifier Control -------------- //
 void muteAmplifier() {
-    // Set AMP_SD_PIN to low to mute the power amplifier
-    // This will electrically put the TPA-amplifier in shutdown mode (as per datasheet)
-    // This sinal is low-pass filtered in hardware on the TPA-board, it needs some milliseconds to propagate.
-    // Note: Vbat sampling is NOT possible when MUTE is enabled due to HW design (pin sharing).
     pinMode(AMP_SD_PIN, OUTPUT);
     digitalWrite(AMP_SD_PIN, LOW);
     ampIsMuted = true;
 }
 
 void unmuteAmplifier() {
-    // Release AMP_SD_PIN: Set as input, and external pull-up will bring it to HIGH.
-    // This signal needs some milliseconds to propagate due to LP-filter on the AMP's PCB.
-    // Sampling of Vbat can now be done, handled in task_adc
     pinMode(AMP_SD_PIN, INPUT);
     ampIsMuted = false;
 }
 
-void stopAudioStreams() {
-  audioState.transitionToIdle();
-}
+// -------------- Forward Declarations for Playback Machine -------------- //
+void audio_idle_state();
+void audio_ready_state();
+void audio_streaming_state();
 
-bool AudioState::transitionToReady(const String& source, bool isURL) {
-  // If not currently idle, make sure we return to IDLE first
+// -------------- Audio State Machine Functions -------------- //
+bool AudioState::transitionToReady(const String& source, uint32_t startTime, uint32_t duration_ms) {
   if (currentPlaybackState != AUDIO_IDLE) {
     transitionToIdle();
   }
   
-  playback_printf("[State] Transitioning from IDLE to READY for: %s\n", source.c_str());
   currentPlayingFile = source;
+  uint32_t now = TimeSyncLoRa::getMasterTime();
+  if (startTime == 0) {
+    playStartTime = now;
+  } else if (startTime < 100000) {
+    playStartTime = now + startTime;
+  } else {
+    playStartTime = startTime;
+  }
+
+  if (duration_ms > 0) {
+    audioState.playEndTime = playStartTime + duration_ms;
+  } else {
+    audioState.playEndTime = 0;
+  }
   
-  // Clean up any lingering sources
-  cleanupAudioSources();
+  playback_printf("[State] Transitioning from IDLE to READY for: %s\n", source.c_str());
   
-  if (source == "TEST_TONE") {
+  if (currentPlayingFile == "TONE") {
     if (!sineSource) {
-      sineSource = new SineSource(0.0f);
+      sineSource = new SineSource(0.0f, DEFAULT_SAMPLE_RATE);
     }
     if (!wavGen) {
       wavGen = new AudioGeneratorWAV();
     }
-    // Set rate to start clocks
-    out->SetRate(44100);
-  } else if (isURL) {
+    audioOut->SetRate(DEFAULT_SAMPLE_RATE);
+
+  } else if (currentPlayingFile.startsWith("http")) {
     fileSource = new AudioFileSourceHTTPStream(source.c_str());
     if (!fileSource || !fileSource->isOpen()) {
-      printf("[Playback] ERROR: Failed to open HTTP stream!\n");
+      printf("[AudioState] ERROR: Failed to open HTTP stream!\n");
       if (fileSource) {
         delete fileSource;
         fileSource = nullptr;
       }
-      currentPlayingFile = "";
+      transitionToIdle();
       return false;
     }
     audioFileBuffer = createAudioBuffer(fileSource, 8192);
-    out->SetRate(44100);
+    out->SetRate(DEFAULT_SAMPLE_RATE);
   } else {
     fileSource = openAudioFile(source);
     if (!fileSource || !fileSource->isOpen()) {
-      playback_printf("[Playback] Error: File failed to open!\n");
+      playback_printf("[AudioState] Error: Failed to open file %s!\n", source.c_str());
       if (fileSource) {
         delete fileSource;
         fileSource = nullptr;
       }
-      currentPlayingFile = "";
+      transitionToIdle();
       return false;
     }
-    audioFileBuffer = createAudioBuffer(fileSource, 4096);
-    out->SetRate(44100);
+    audioFileBuffer = createAudioBuffer(fileSource, 2048);
+    if (!audioFileBuffer) {
+      playback_printf("[AudioState] Error: Failed to create audio buffer\n");
+      delete fileSource;
+      fileSource = nullptr;
+      transitionToIdle();
+      return false;
+    }
+    bool mp3_init_ok = mp3->begin(audioFileBuffer, audioOut);
+    if (!mp3_init_ok) {
+      playback_printf("[AudioState] Error: Failed to initialize mp3 decoder\n");
+      delete audioFileBuffer;
+      audioFileBuffer = nullptr;
+      delete fileSource;
+      fileSource = nullptr;
+      transitionToIdle();
+      return false;
+    }
   }
-  
-  // 1. Force I2S clocks active and stream silence for 100ms (DAC PLL/charge-pump lock)
-  // The amplifier remains muted.
-  out->WriteSilence(100);
-  
+  audioOut->WriteSilence_ms(10);
   currentPlaybackState = AUDIO_READY;
   return true;
 }
 
 bool AudioState::transitionToStreaming() {
-  if (currentPlaybackState != AUDIO_READY) {
-    return false;
-  }
-  
-  playback_printf("[State] Transitioning from READY to STREAMING\n");
-  
-  // Unmute amplifier
-  unmuteAmplifier();
+  playback_printf("[AudioState] Transitioning from READY to STREAMING\n");
   
   bool success = false;
-  if (currentPlayingFile == "TEST_TONE") {
-    playStartTime = millis();
+  if (currentPlayingFile == "") {
+    Serial.println("[AudioState] ERROR: currentPlayingFile is empty, cannot transition to streaming");
+    success = false;
+  } else if (currentPlayingFile == "TONE") {
     success = wavGen->begin(sineSource, (AudioOutput*)out);
+  } else if (currentPlayingFile == "URL") {
+    // NOT IMPLEMENTED YET
   } else {
-    playStartTime = millis();
-    success = mp3->begin(audioFileBuffer, out);
+    success = mp3->loop();
   }
   
   if (success) {
+    TimeSyncLoRa::setSystemState(TimeSyncLoRa::SystemState::PLAY);
+    audioState.previousStartTime = TimeSyncLoRa::getMasterTime();
+    audioState.previousPlayingFile = currentPlayingFile;
     currentPlaybackState = AUDIO_STREAMING;
-    audioTaskActive = true;
+    unmuteAmplifier();
     return true;
-  } else {
-    printf("[Playback] ERROR: Failed to start decoder!\n");
-    transitionToIdle();
-    return false;
-  }
+  } 
+  printf("[AudioState] ERROR: Failed to start decoder!\n");
+  transitionToIdle();
+  return false;
 }
 
 void AudioState::transitionToIdle() {
-  playback_printf("[State] Transitioning to IDLE\n");
-  audioTaskActive = false;
-  playScheduled = false;
-  
-  // Mute amplifier immediately
+  playStartTime = 0;
+  currentPlayingFile = "";
+
   muteAmplifier();
   setWioLedMode(LED_MODE_OFF);
+
+  playback_printf("[AudioState] Transitioning to IDLE\n");
   
   if (mp3 && mp3->isRunning()) {
     mp3->stop();
@@ -389,110 +368,111 @@ void AudioState::transitionToIdle() {
   
   cleanupAudioSources();
   
-  currentPlayingFile = "";
+  TimeSyncLoRa::setSystemState(TimeSyncLoRa::SystemState::STANDBY);
   currentPlaybackState = AUDIO_IDLE;
 }
 
-void playTestTone() {
-  // Stop whatever is currently playing
-  audioState.transitionToIdle();
-  
-  // If not already scheduled (e.g. local playback), schedule it for the near future
-  if (!playScheduled) {
-      scheduledPlayTime = millis() + targetPlaybackDelay_ms;
-      playScheduled = true;
-  }
-  setWioLedMode(LED_MODE_ON);
-  
-  playback_printf("[Playback] Starting continuous sine wave generator...\n");
-  if (!audioState.transitionToReady("TEST_TONE", false)) {
-    playScheduled = false;
+// -------------- Audio Loop Task -------------- //
+void task_audio(void *pvParameters) {
+  for (;;) {
+    if (currentPlaybackState == AUDIO_IDLE) {
+      audio_idle_state();
+    } else if (currentPlaybackState == AUDIO_READY) {
+      audio_ready_state();
+    } else if (currentPlaybackState == AUDIO_STREAMING) {
+      audio_streaming_state();
+    } else {
+      Serial.printf("[Playback] ERROR: Unknown audio state: %d\n", currentPlaybackState);
+      audioState.transitionToIdle();
+    }
+    vTaskDelay(pdMS_TO_TICKS(1)); 
   }
 }
 
-// Audio task: Decoding and state handling (Core 1, Priority 3)
-void task_audio(void *pvParameters) {
-  bool unmuted = false;
-  for (;;) {
-    if (currentPlaybackState == AUDIO_STREAMING) {
-      if (audioTaskActive) {
-        if (mp3 && mp3->isRunning()) {
-          if (!mp3->loop()) {
-            audioState.transitionToIdle();
-            lastPlaybackTime = millis();
-            playback_printf("[Playback] Finished playing. Duration: %lu ms\n", 
-                            millis() - playStartTime);
-          }
-        } else if (wavGen && wavGen->isRunning()) {
-          if (millis() - playStartTime > 5000) {
-            playback_printf("[Playback] Test tone finished (5 second limit reached).\n");
-            audioState.transitionToIdle();
-          } else if (!wavGen->loop()) {
-            playback_printf("[Playback] Test tone finished.\n");
-            audioState.transitionToIdle();
-          }
-        } else {
-          audioState.transitionToIdle();
-        }
-      }
-      unmuted = false; // Reset unmuted flag
-    } else if (currentPlaybackState == AUDIO_READY) {
-      uint32_t now = millis();
-      if (now < scheduledPlayTime && playScheduled) {
-        // Unmute 20ms before the actual scheduled play time to allow amplifier bias stages to stabilize
-        uint32_t unmuteTime = (scheduledPlayTime > 20) ? (scheduledPlayTime - 20) : 0;
-        if (!unmuted && now >= unmuteTime) {
-          unmuteAmplifier();
-          unmuted = true;
-        }
-        // Write silence (zeros) to keep I2S clock active and stabilize the DAC
-        if (out) {
-          out->WriteSilence(10);
-        } else {
-          vTaskDelay(pdMS_TO_TICKS(10));
-        }
+void audio_idle_state() {
+  // Nothing to do
+}
+
+void audio_ready_state() {
+  uint32_t masterTime = TimeSyncLoRa::getMasterTime();
+
+  if (playStartTime != 0) {
+    if (masterTime < playStartTime) {
+      if (audioOut) {
+        const uint32_t silence_duration_ms = 10; 
+        audioOut->WriteSilence_ms(silence_duration_ms);
+        vTaskDelay(pdMS_TO_TICKS(silence_duration_ms-1));
       } else {
-        // Scheduled time reached! Start decoding!
-        if (!unmuted) {
-          unmuteAmplifier();
-          unmuted = true;
-        }
-        playScheduled = false; // Turn off scheduling wait
-        audioState.transitionToStreaming();
+        Serial.printf("[AudioState] ERROR: No audio output found. Cannot write silence. Aborting playback.\n");
+        audioState.transitionToIdle();
       }
     } else {
-      // AUDIO_IDLE: No decoding, I2S disabled, AMP muted
-      vTaskDelay(pdMS_TO_TICKS(1)); // Yield to prevent Watchdog starvation
+      audioState.transitionToStreaming();
+    }
+  } else {
+    Serial.printf("[AudioState] ERROR: No valid time for audio playback available. Aborting playback.\n");
+    audioState.transitionToIdle();
+  }
+}
+
+void audio_streaming_state() {
+  uint32_t now = TimeSyncLoRa::getMasterTime();
+  if (audioState.playEndTime != 0) {
+    if (now >= audioState.playEndTime) {
+      audioState.previousStartTime = playStartTime;
+      audioState.previousEndTime = now;
+      audioState.transitionToIdle();
+      return;
     }
   }
+  
+  if (mp3 && mp3->isRunning()) {
+    if (mp3->loop()) {
+      vTaskDelay(1); 
+      return;
+    } else {
+      audioState.previousStartTime = playStartTime;
+      audioState.previousEndTime = now;
+      audioState.transitionToIdle();
+      playback_printf("[Playback] Finished playing. Duration: %lu ms\n", now - playStartTime);
+      return;
+    }
+  } else if (wavGen && wavGen->isRunning()) {
+    if (!wavGen->loop()) {
+      playback_printf("[Playback] Test tone finished.\n");
+      audioState.previousStartTime = playStartTime;
+      audioState.previousEndTime = now;
+      audioState.transitionToIdle();
+      return; 
+    }
+  } else {
+    Serial.printf("[AudioState] ERROR: No stream/generator available. Aborting playback.\n");
+    audioState.transitionToIdle();
+  }
+}
+
+// -------------- Audio Controls -------------- //
+void stopAudioStreams() {
+  audioState.transitionToIdle();
+}
+
+void playTestTone() {
+  audioState.transitionToIdle();
+  playback_printf("[Playback] Starting continuous sine wave generator...\n");
+  audioState.transitionToReady("TEST_TONE", false);
 }
 
 void printSoundFiles() {
-  // Print all file names in the current mp3 library
   Serial.printf("[Catalog] Total files found: %d\n", mp3Files.size());
   for (int i = 0; i < mp3Files.size(); i++) {
     Serial.printf("  [%d]: %s\n", i+1, mp3Files[i].c_str());
   }
 }
 
-void playSound(const String& targetFile) {
-  audioTaskActive = false;  // Disable audio decoding in task_audio
-  TimeSyncLoRa::setSystemState(TimeSyncLoRa::SystemState::PLAY);
-  
-  // Stop whatever is currently streaming
+void playSound(const String& targetFile, uint32_t delay_ms) {
   audioState.transitionToIdle();
-
   playback_printf("[Playback] Starting: /%s\n", targetFile.c_str());
-  
-  // If not already scheduled (e.g. local playback), schedule it for the near future
-  if (!playScheduled) {
-      scheduledPlayTime = millis() + targetPlaybackDelay_ms;
-      playScheduled = true;
-  }
-  
-  if (!audioState.transitionToReady(targetFile, false)) {
-    playScheduled = false;
-  }
+  audioState.transitionToReady(targetFile, delay_ms);
 }
 
 void playRandomSound() {
@@ -518,26 +498,11 @@ void playRandomAudioFile(const String& prefix) {
 }
 
 void playSoundFromURL(const String& url) {
-  audioTaskActive = false;
-  
-  // Stop whatever streaming is going on
-  audioState.transitionToIdle();
-  
-  printf("[Playback] Starting URL Stream: %s\n", url.c_str());
-  
-  // If not already scheduled (e.g. local playback), schedule it for the near future
-  if (!playScheduled) {
-      scheduledPlayTime = millis() + targetPlaybackDelay_ms;
-      playScheduled = true;
-  }
-  
-  if (!audioState.transitionToReady(url, true)) {
-    playScheduled = false;
-  }
+  printf("[Playback] Starting URL Stream: '%s'\n", url.c_str());
+  audioState.transitionToReady(url);
 }
 
 void cleanupAudioSources() {
-  // Clean up memory from prior streams
   if (audioFileBuffer) {
     delete audioFileBuffer;
     audioFileBuffer = nullptr;
@@ -552,3 +517,31 @@ void cleanupAudioSources() {
   }
 }
 
+uint32_t sampleRateChecker(uint32_t sampleRate) {
+  const uint32_t standardRates[] = {8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000, 88200, 96000};
+  int numRates = sizeof(standardRates) / sizeof(standardRates[0]);
+  uint32_t closestRate = standardRates[0];
+  uint32_t minDifference = abs((long)sampleRate - (long)standardRates[0]);
+  for (int i = 1; i < numRates; i++) {
+      uint32_t diff = abs((long)sampleRate - (long)standardRates[i]);
+      if (diff < minDifference) {
+          minDifference = diff;
+          closestRate = standardRates[i];
+      }
+  }
+  return closestRate;
+}
+
+void AudioState::printAudioState() {
+  Serial.printf("--- Audio State ---\n");
+  Serial.printf("Current Playback State: %d\n", currentPlaybackState);
+  Serial.printf("Current Playing File:   %s\n", currentPlayingFile.c_str());
+  Serial.printf("Previous Playing File:  %s\n", previousPlayingFile.c_str());
+  Serial.printf("Amplifier Muted:        %s\n", ampIsMuted ? "Yes" : "No");
+  Serial.printf("Tone Frequency:         %.1f Hz\n", toneFrequency);
+  Serial.printf("Target Volume:          %.3f\n", targetVolume);
+  Serial.printf("Play Start Time:        %u\n", playStartTime);
+  Serial.printf("Play End Time:          %u\n", playEndTime);
+  Serial.printf("Previous Start Time:    %u\n", previousStartTime);
+  Serial.printf("Previous End Time:      %u\n", previousEndTime);
+}

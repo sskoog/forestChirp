@@ -13,19 +13,24 @@ enum PlaybackState {
 };
 
 struct AudioState {
-    String currentPlayingFile;
-    volatile PlaybackState currentPlaybackState;
-    volatile bool ampIsMuted;
-    volatile float toneFrequency;
-    volatile float targetVolume;
-    FilteredAudioOutputI2S *audioOut;
-    uint32_t playStartTime;
-    unsigned long lastPlaybackTime;
+    String currentPlayingFile;      // File path to the mp3-file to play. Reserved names: "URL", "TONE"
+    String previousPlayingFile;     // File path to the mp3-file that was played previously
+    volatile PlaybackState currentPlaybackState;  // State machine definition
+    volatile bool ampIsMuted;       // Is the audio amplifier muted?
+    volatile float toneFrequency;   // Target frequency for sine/tone generator, if enabled
+    volatile float targetVolume;    // Target audio gain for all streams
+    uint32_t playStartTime;         // Target Master Time to start playing current audio stream
+    uint32_t playEndTime;           // End time of current audio playback
+    uint32_t previousStartTime;     // Last time audio was played (end of stream), Master Time
+    uint32_t previousEndTime;       // End time of last audio playback
 
-    bool transitionToReady(const String& source, bool isURL = false);
+    bool transitionToReady(const String& source, uint32_t startTime = 0, uint32_t duration_ms = 0);
     bool transitionToStreaming();
     void transitionToIdle();
+    void printAudioState();
 };
+
+
 
 extern AudioState audioState;
 
@@ -35,15 +40,16 @@ extern AudioState audioState;
 #define ampIsMuted              (audioState.ampIsMuted)
 #define toneFrequency           (audioState.toneFrequency)
 #define targetVolume            (audioState.targetVolume)
-#define out                     (audioState.audioOut)
+#define out                     audioOut
 #define playStartTime           (audioState.playStartTime)
-#define lastPlaybackTime        (audioState.lastPlaybackTime)
 
-extern AudioGeneratorMP3 *mp3;
-extern AudioGeneratorWAV *wavGen;
+
+extern FilteredAudioOutputI2S *audioOut; // I2S audio output class
+extern AudioGeneratorMP3 *mp3; // mp3 decoder
+extern AudioGeneratorWAV *wavGen; // wav decoder
 extern volatile int targetPlaybackDelay_ms;
 extern bool enablePlaybackDebug;
-extern volatile bool audioTaskActive;
+//extern volatile bool audioTaskActive;
 
 
 // Audio function prototypes
@@ -67,7 +73,7 @@ void handleAudioState();
 // Playback controls
 void scanSoundFiles();
 void printSoundFiles();
-void playSound(const String& targetFile);
+void playSound(const String& targetFile, uint32_t delay_ms = LORA_DEFAULT_PLAYBACK_DELAY_MS);
 void playSoundFromURL(const String& url);
 void playRandomSound();
 void playRandomSoundFromFolder(const String& folderName);
