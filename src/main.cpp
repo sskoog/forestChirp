@@ -98,7 +98,7 @@ void task_lora(void *pvParameters) {
     if (TimeSyncLoRa::radioMode != 0) {
       TimeSyncLoRa::update();
     }
-    vTaskDelay(1); // Yield for 1 tick to prevent CPU starvation on Core 0
+    vTaskDelay(2); // Yield for 5 ticks to prevent CPU starvation on Core 0
   }
 }
 

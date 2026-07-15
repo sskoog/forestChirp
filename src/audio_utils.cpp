@@ -391,6 +391,7 @@ void AudioState::transitionToIdle() {
 
 // -------------- Audio Loop Task -------------- //
 void task_audio(void *pvParameters) {
+  initAudioMutex();
   for (;;) {
     // Handle external stop request
     if (stopRequestPending) {
@@ -403,7 +404,7 @@ void task_audio(void *pvParameters) {
     uint32_t localStartTime = 0;
     uint32_t localDurationMs = 0;
 
-    if (audioMutex && xSemaphoreTake(audioMutex, 1) == pdTRUE) {
+    if (audioMutex && xSemaphoreTake(audioMutex, 0) == pdTRUE) {
       if (playRequest.pending) {
         localPending = true;
         playRequest.pending = false;
@@ -525,11 +526,13 @@ void stopAudioStreams() {
 void initAudioMutex() {
   if (audioMutex == nullptr) {
     audioMutex = xSemaphoreCreateMutex();
+    Serial.printf("[Audio] Mutex initialized: %p\n", audioMutex);
   }
 }
 
 void playTestTone() {
   playback_printf("[Playback] Requesting continuous sine wave generator...\n");
+  initAudioMutex();
   if (audioMutex && xSemaphoreTake(audioMutex, portMAX_DELAY) == pdTRUE) {
     strncpy(playRequest.filename, "TEST_TONE", sizeof(playRequest.filename) - 1);
     playRequest.filename[sizeof(playRequest.filename) - 1] = '\0';
@@ -550,6 +553,7 @@ void printSoundFiles() {
 void playSound(const String& targetFile, uint32_t delay_ms) {
   uint32_t absoluteTime = getMasterTime() + delay_ms;
   playback_printf("[Playback] Requesting: /%s relative delay: %u (absolute start: %u)\n", targetFile.c_str(), delay_ms, absoluteTime);
+  initAudioMutex();
   if (audioMutex && xSemaphoreTake(audioMutex, portMAX_DELAY) == pdTRUE) {
     strncpy(playRequest.filename, targetFile.c_str(), sizeof(playRequest.filename) - 1);
     playRequest.filename[sizeof(playRequest.filename) - 1] = '\0';
@@ -562,6 +566,7 @@ void playSound(const String& targetFile, uint32_t delay_ms) {
 
 void playScheduledSound(const String& targetFile, uint32_t absoluteStartTime) {
   playback_printf("[Playback] Requesting scheduled: /%s at %u\n", targetFile.c_str(), absoluteStartTime);
+  initAudioMutex();
   if (audioMutex && xSemaphoreTake(audioMutex, portMAX_DELAY) == pdTRUE) {
     strncpy(playRequest.filename, targetFile.c_str(), sizeof(playRequest.filename) - 1);
     playRequest.filename[sizeof(playRequest.filename) - 1] = '\0';
@@ -596,6 +601,7 @@ void playRandomAudioFile(const String& prefix) {
 
 void playSoundFromURL(const String& url) {
   printf("[Playback] Requesting URL Stream: '%s'\n", url.c_str());
+  initAudioMutex();
   if (audioMutex && xSemaphoreTake(audioMutex, portMAX_DELAY) == pdTRUE) {
     strncpy(playRequest.filename, url.c_str(), sizeof(playRequest.filename) - 1);
     playRequest.filename[sizeof(playRequest.filename) - 1] = '\0';
