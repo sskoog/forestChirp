@@ -91,7 +91,7 @@
 // Anti-pop configuration
 //#define AUDIO_POST_GRACETIME_MS 30      // (ms) Trailing silence period before muting & stopping playback
 // Auto-playback settings
-#define AUTO_PLAY_INTERVAL           15000   // (ms) Sleep interval between playbacks (15 seconds in ms)
+#define AUTO_PLAY_INTERVAL      15000   // (ms) Sleep interval between playbacks (15 seconds in ms)
 
 // Onboard file to play during system events
 // Define only the prefix of the file name, and it will automagically pick a random file that starts with this prefix

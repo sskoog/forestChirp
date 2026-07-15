@@ -516,7 +516,7 @@ Rather than importing heavy external audio libraries that conflict with our exis
     *   `Play`: Instructs the decoder to start playing the URL.
     *   `Stop` / `Pause`: Suspends audio playback.
     *   `GetTransportInfo`: Replies with the current playback status (`PLAYING` or `STOPPED`).
-*   **Network Jitter Buffering:** Streaming URLs are routed to `playSoundFromUrl(url)` which instantiates `AudioFileSourceHTTPStream` wrapped in an enlarged **8 KB** `AudioFileSourceBuffer`, isolating the real-time I2S DMA channel from Wi-Fi network latency spikes.
+*   **Network Jitter Buffering:** Streaming URLs are routed to `playSoundFromURL(url)` which instantiates `AudioFileSourceHTTPStream` wrapped in an enlarged **8 KB** `AudioFileSourceBuffer`, isolating the real-time I2S DMA channel from Wi-Fi network latency spikes.
 
 ---
 

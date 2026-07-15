@@ -20,9 +20,18 @@ volatile int targetPlaybackDelay_ms = LORA_DEFAULT_PLAYBACK_DELAY_MS;  // (ms) d
 // Keep track of power amplifier mute status, since the MUTE signal is shared with Vbat voltage reading through ADC
 volatile bool ampIsMuted = true;
 
+// Audio decoder & output pointers
+AudioGeneratorMP3 *mp3 = nullptr;
+FilteredAudioOutputI2S *out = nullptr;
+
+// Current playback information
+String currentPlayingFile = "";  // Filename of currently playing (local) file
+volatile PlaybackState currentPlaybackState = PLAYSTATE_IDLE;
+volatile bool audioTaskActive = false;  // Tells task_audio if it should decode audio
+
 // Audio sources
 AudioFileSource *fileSource = nullptr;
-AudioFileSourceBuffer *buff = nullptr;
+AudioFileSourceBuffer *audioFileBuffer = nullptr;
 static uint8_t* audioBufferMem = nullptr;
 
 // Print out optional detailed playback info for debugging
@@ -41,30 +50,23 @@ void playback_printf(const char* format, ...) {
 
 AudioFileSourceBuffer* createAudioBuffer(AudioFileSource* src, int size) {
     if (audioBufferMem) {
-        free(audioBufferMem);
-        audioBufferMem = nullptr;
+      // Free memory of prior buffer if it exists
+      free(audioBufferMem);
+      audioBufferMem = nullptr;
     }
     
     audioBufferMem = (uint8_t*)malloc(size);
     if (audioBufferMem) {
-        playback_printf("[Playback] Allocated %d bytes in SRAM for audio buffer\n", size);
-    }
-    
-    if (audioBufferMem) {
-        return new AudioFileSourceBuffer(src, audioBufferMem, size);
+      // Successful memory allocation
+      playback_printf("[Playback] Allocated %d bytes in SRAM for audio buffer\n", size);
+      return new AudioFileSourceBuffer(src, audioBufferMem, size);
     } else {
-        playback_printf("[Playback] Warning: Failed to allocate memory for custom buffer, using default.\n");
-        return new AudioFileSourceBuffer(src, size);
+      // Memory allocation failed
+      playback_printf("[Playback] WARNING: Failed to allocate memory for custom buffer, using default.\n");
+      return new AudioFileSourceBuffer(src, size);
     }
 }
 
-String currentPlayingFile = "";
-volatile PlaybackState currentPlaybackState = PLAYSTATE_IDLE;
-volatile bool audioTaskActive = false;
-
-// Audio decoder & output pointers
-AudioGeneratorMP3 *mp3 = nullptr;
-FilteredAudioOutputI2S *out = nullptr;
 
 // Test Tone components
 AudioGeneratorWAV *wavGen = nullptr;
@@ -289,11 +291,13 @@ void stopAudioStreams() {
   if (wavGen && wavGen->isRunning()) {
       wavGen->stop();
   }
+  currentPlaybackState = PLAYSTATE_IDLE;
 }
 
 void playTestTone() {
   stopAudioStreams();
-  
+  cleanupAudioSources();
+
   if (!sineSource) {
       sineSource = new SineSource(0.0f);
   }
@@ -335,13 +339,12 @@ void handleAudioState() {
       mp3->stop();
       muteAmplifier();
       setWioLedMode(LED_MODE_OFF);
-      playback_printf("[Playback] Finished playing. Duration: %lu ms\n", 
-                      millis() - playStartTime);
       currentPlayingFile = "";
       currentPlaybackState = PLAYSTATE_IDLE;
       lastPlaybackTime = millis();
+      playback_printf("[Playback] Finished playing. Duration: %lu ms\n", 
+                      millis() - playStartTime);
     }
-    yield(); // Yield to RTOS to prevent USB CDC serial task starvation
   } else {
     audioTaskActive = false;
     if (currentPlaybackState == PLAYSTATE_DECODING) {
@@ -349,6 +352,7 @@ void handleAudioState() {
       currentPlayingFile = "";
     }
   }
+  yield(); // Yield to RTOS to prevent USB CDC serial task starvation
 }
 
 
@@ -360,25 +364,27 @@ void printSoundFiles() {
   }
 }
 
-void playSound(const String& targetFile, uint8_t volume) {
-  audioTaskActive = false;
+void playSound(const String& targetFile) {
+  // Play local file (mp3)
+  // Volume is handled globally by targetVolume
+  // This function will initialize the audio sources and start the playback
+  audioTaskActive = false;  // Disable audio decoding in task_audio
   TimeSyncLoRa::setSystemState(TimeSyncLoRa::SystemState::PLAY);
   
   currentPlayingFile = targetFile;
   
-  if (currentPlaybackState != PLAYSTATE_IDLE) {
-    // If already playing, stop the current playback before starting new one
-    stopAudioStreams();
-    currentPlaybackState = PLAYSTATE_IDLE;
-  }
-  // Print the file to be played
+  // Stop whatever is currently streaming
+  stopAudioStreams();
+
+  // Print the file to be played. Not used in beginning of function due to timing reasons.
   playback_printf("[Playback] Starting: /%s\n", targetFile.c_str());
 
-  // Cleanup and prepare audio sources
+  // Cleanup memory from prior streams
   cleanupAudioSources();
 
   fileSource = openAudioFile(targetFile);
   if (!fileSource || !fileSource->isOpen()) {
+    // Catch both file opening fail and clean up after it
     playback_printf("[Playback] Error: File failed to open!\n");
     if (fileSource) {
       delete fileSource;
@@ -390,7 +396,7 @@ void playSound(const String& targetFile, uint8_t volume) {
   }
   
   // Decouple flash reads from high-frequency I2S interrupts using 4KB buffer
-  buff = createAudioBuffer(fileSource, 4096);
+  audioFileBuffer = createAudioBuffer(fileSource, 4096);
   
   // If not already scheduled (e.g. local playback), schedule it for the near future
   if (!playScheduled) {
@@ -399,7 +405,7 @@ void playSound(const String& targetFile, uint8_t volume) {
   }
 
   // Start the MP3 decoder (clocks start, amplifier is muted)
-  if (mp3->begin(buff, out)) {
+  if (mp3->begin(audioFileBuffer, out)) {
     playback_printf("[Playback] MP3 decoder started.\n");
   } else {
     playback_printf("[Playback] Error: Failed to start MP3 decoder!\n");
@@ -440,21 +446,19 @@ void playRandomAudioFile(const String& prefix) {
 }
 
 
-void playSoundFromUrl(const String& url) {
+void playSoundFromURL(const String& url) {
   audioTaskActive = false;
-  playback_printf("[Playback] Starting URL Stream: %s\n", url.c_str());
   currentPlayingFile = url;
-  
-  if (currentPlaybackState != PLAYSTATE_IDLE) {
-    stopAudioStreams();
-    currentPlaybackState = PLAYSTATE_IDLE;
-  }
-  
+  // Stop whatever streaming is going on
+  stopAudioStreams();
+  // Clean up memory from prior streams
   cleanupAudioSources();
   
+  printf("[Playback] Starting URL Stream: %s\n", url.c_str());
+
   fileSource = new AudioFileSourceHTTPStream(url.c_str());
   if (!fileSource || !fileSource->isOpen()) {
-    playback_printf("[Playback] Error: Failed to open HTTP stream!\n");
+    printf("[Playback] ERROR: Failed to open HTTP stream!\n");
     if (fileSource) {
       delete fileSource;
       fileSource = nullptr;
@@ -463,8 +467,8 @@ void playSoundFromUrl(const String& url) {
     return;
   }
   
-  // Larger 8KB buffer for Wi-Fi latency
-  buff = createAudioBuffer(fileSource, 8192);
+  // Create 8 kB buffer, slightly larger than local mp3 decode, to absorb Wi-Fi latency
+  audioFileBuffer = createAudioBuffer(fileSource, 8192);
   
   // If not already scheduled (e.g. local playback), schedule it for the near future
   if (!playScheduled) {
@@ -472,10 +476,10 @@ void playSoundFromUrl(const String& url) {
       playScheduled = true;
   }
   
-  if (mp3->begin(buff, out)) {
-    playback_printf("[Playback] MP3 network decoder started.\n");
+  if (mp3->begin(audioFileBuffer, out)) {
+    printf("[Playback] MP3 WiFi streaming decoder started.\n");
   } else {
-    playback_printf("[Playback] Error: Failed to start MP3 network decoder!\n");
+    printf("[Playback] ERROR: Failed to start MP3 WiFi decoder!\n");
     cleanupAudioSources();
     currentPlayingFile = "";
     playScheduled = false;
@@ -489,9 +493,10 @@ void playSoundFromUrl(const String& url) {
 
 
 void cleanupAudioSources() {
-  if (buff) {
-    delete buff;
-    buff = nullptr;
+  // Clean up memory from prior streams
+  if (audioFileBuffer) {
+    delete audioFileBuffer;
+    audioFileBuffer = nullptr;
   }
   if (audioBufferMem) {
     free(audioBufferMem);
