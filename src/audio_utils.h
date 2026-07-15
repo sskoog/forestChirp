@@ -74,6 +74,7 @@ uint32_t getMasterTime();
 void scanSoundFiles();
 void printSoundFiles();
 void playSound(const String& targetFile, uint32_t delay_ms = LORA_DEFAULT_PLAYBACK_DELAY_MS);
+void playScheduledSound(const String& targetFile, uint32_t absoluteStartTime);
 void playSoundFromURL(const String& url);
 void playRandomSound();
 void playRandomSoundFromFolder(const String& folderName);

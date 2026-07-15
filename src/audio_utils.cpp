@@ -263,13 +263,7 @@ bool AudioState::transitionToReady(const String& source, uint32_t startTime, uin
   
   currentPlayingFile = source;
   uint32_t now = getMasterTime();
-  if (startTime == 0) {
-    playStartTime = now;
-  } else if (startTime < 100000) {
-    playStartTime = now + startTime;
-  } else {
-    playStartTime = startTime;
-  }
+  playStartTime = (startTime == 0) ? now : startTime;
 
   if (duration_ms > 0) {
     audioState.playEndTime = playStartTime + duration_ms;
@@ -517,10 +511,20 @@ void printSoundFiles() {
 }
 
 void playSound(const String& targetFile, uint32_t delay_ms) {
-  playback_printf("[Playback] Requesting: /%s\n", targetFile.c_str());
+  uint32_t absoluteTime = getMasterTime() + delay_ms;
+  playback_printf("[Playback] Requesting: /%s relative delay: %u (absolute start: %u)\n", targetFile.c_str(), delay_ms, absoluteTime);
   strncpy((char*)playRequest.filename, targetFile.c_str(), sizeof(playRequest.filename) - 1);
   playRequest.filename[sizeof(playRequest.filename) - 1] = '\0';
-  playRequest.startTime = delay_ms;
+  playRequest.startTime = absoluteTime;
+  playRequest.duration_ms = 0;
+  playRequest.pending = true;
+}
+
+void playScheduledSound(const String& targetFile, uint32_t absoluteStartTime) {
+  playback_printf("[Playback] Requesting scheduled: /%s at %u\n", targetFile.c_str(), absoluteStartTime);
+  strncpy((char*)playRequest.filename, targetFile.c_str(), sizeof(playRequest.filename) - 1);
+  playRequest.filename[sizeof(playRequest.filename) - 1] = '\0';
+  playRequest.startTime = absoluteStartTime;
   playRequest.duration_ms = 0;
   playRequest.pending = true;
 }

@@ -299,7 +299,7 @@ void task_main(void *pvParameters) {
         
         // Stop current playback and prepare the state machine for the scheduled playback
         stopAudioStreams();
-        playSound(triggerFile, triggerTime);
+        playScheduledSound(triggerFile, triggerTime);
       }
     }
 
