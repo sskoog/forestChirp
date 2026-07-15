@@ -544,7 +544,14 @@ namespace TimeSyncLoRa {
                                         pendingSyncOkSound = true;
                                     }
                                 } else {
-                                    clockOffset = (int32_t)(0.8f * clockOffset + 0.2f * currentOffset);
+                                    int32_t diff = currentOffset - clockOffset;
+                                    if (diff < 0) diff = -diff;
+                                    if (diff > 100) {
+                                        Serial.printf("[LoRa] WARNING: Clock offset discontinuity detected (%d ms). Snapping clock offset directly.\n", (int)diff);
+                                        clockOffset = currentOffset;
+                                    } else {
+                                        clockOffset = (int32_t)(0.8f * clockOffset + 0.2f * currentOffset);
+                                    }
                                 }
                                 lastSyncTime = t3;
                                 Serial.printf("[LoRa] Received Master sync response | Seq: %u | RTT: %d ms | Clock Offset: %d ms | t0: %u, t1: %u, t2: %u, t3: %u | Next interval: %u ms\n", 
