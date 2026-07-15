@@ -59,7 +59,119 @@ FilteredAudioOutputI2S *out = nullptr;
 
 // Test Tone components
 AudioGeneratorWAV *wavGen = nullptr;
-class EndlessSineSource;
+/**
+ * EndlessSineSource & AudioGeneratorWAV Architecture:
+ * 
+ * 1. EndlessSineSource (Data Generator):
+ *    Inherits from AudioFileSource (which normally reads files). It generates an infinite 
+ *    in-memory WAV file dynamically.
+ *    - Constructor parameter sampleRate supports arbitrary frequencies (e.g. 11025, 22050, 32000, 44100 Hz).
+ *    - HARD-WIRED FOR MONO OUTPUT (1 channel) and 16-bit depth PCM samples.
+ *    - toneFrequency is in Hertz (Hz).
+ *    - phase is in radians [0, 2*PI].
+ *    - The read() function outputs the pre-synthesized WAV header for the first 44 bytes read.
+ *      For all subsequent bytes, it uses sinf() to calculate real-time sine wave samples.
+ */
+class EndlessSineSource : public AudioFileSource {
+public:
+    // Constructor parameter sampleRate supports arbitrary frequencies (e.g. 11025, 22050, 32000, 44100 Hz)
+    EndlessSineSource(uint32_t sampleRate = 44100) {
+        pos = 0;
+        this->sampleRate = sampleRate;
+        uint16_t channels = 1; // HARD-WIRED FOR MONO OUTPUT (1 channel)
+        uint16_t bits_per_sample = 16; // 16-bit PCM samples
+        uint32_t bytes_per_sec = sampleRate * channels * bits_per_sample / 8;
+        uint32_t data_len = 0x7FFF0000; // Infinite length simulation
+        
+        memcpy(wav_header.riff.chunk_id, "RIFF", 4);
+        wav_header.riff.chunk_size = 4 + 8 + 16 + 8 + data_len;
+        memcpy(wav_header.riff.format, "WAVE", 4);
+        
+        memcpy(wav_header.format.chunk_id, "fmt ", 4);
+        wav_header.format.chunk_size = 16;
+        wav_header.format.format_tag = 1; // PCM
+        wav_header.format.channels = channels;
+        wav_header.format.sample_per_sec = sampleRate;
+        wav_header.format.avg_bytes_per_sec = bytes_per_sec;
+        wav_header.format.block_align = channels * bits_per_sample / 8;
+        wav_header.format.bits_per_sample = bits_per_sample;
+        
+        memcpy(wav_header.data.chunk_id, "data", 4);
+        wav_header.data.chunk_size = data_len;
+    }
+    
+    virtual ~EndlessSineSource() override {}
+    
+    virtual uint32_t read(void* data, uint32_t len) override {
+        uint8_t* d = reinterpret_cast<uint8_t*>(data);
+        uint32_t i = 0;
+        
+        while (i < len) {
+            uint32_t p = pos + i;
+            if (p < 44) {
+                d[i] = wav_header.bytes[p];
+                i += 1;
+            } else {
+                if (i + 1 < len) {
+                    int16_t* sampleOut = reinterpret_cast<int16_t*>(d + i);
+                    
+                    // toneFrequency parameter is in Hertz (Hz)
+                    // phase parameter is updated in radians [0, 2*PI]
+                    float phaseStep = (2.0f * PI * toneFrequency) / (float)sampleRate;
+                    phase += phaseStep;
+                    if (phase >= 2.0f * PI) {
+                        phase -= 2.0f * PI;
+                    }
+                    
+                    float raw_sine = sinf(phase) * 32767.0f * 0.2f;
+                    *sampleOut = (int16_t)constrain(roundf(raw_sine), -32768, 32767);
+                    i += 2;
+                } else {
+                    d[i] = 0;
+                    i += 1;
+                }
+            }
+        }
+        pos += i;
+        return i;
+    }
+    
+    virtual bool seek(int32_t pos, int dir) override { return false; }
+    virtual bool close() override { pos = 0; return true; }
+    virtual bool isOpen() override { return true; }
+    virtual uint32_t getSize() override { return 0x7FFFFFFF; }
+    virtual uint32_t getPos() override { return pos; }
+    
+private:
+    float phase = 0.0f; // radians
+    uint32_t pos = 0; // bytes
+    uint32_t sampleRate = 44100; // Hz
+    
+    union WavHeader {
+        struct {
+            struct {
+                char chunk_id[4];
+                uint32_t chunk_size;
+                char format[4];
+            } riff;
+            struct {
+                char chunk_id[4];
+                uint32_t chunk_size;
+                uint16_t format_tag;
+                uint16_t channels;
+                uint32_t sample_per_sec;
+                uint32_t avg_bytes_per_sec;
+                uint16_t block_align;
+                uint16_t bits_per_sample;
+            } format;
+            struct {
+                char chunk_id[4];
+                uint32_t chunk_size;
+            } data;
+        };
+        uint8_t bytes[44];
+    } wav_header;
+};
 EndlessSineSource *sineSource = nullptr;
 uint32_t playStartTime = 0;
 
@@ -124,123 +236,6 @@ void unmuteAmplifier() {
     pinMode(AMP_SD_PIN, INPUT);
     ampIsMuted = false;
 }
-
-/**
- * EndlessSineSource & AudioGeneratorWAV Architecture:
- * 
- * 1. EndlessSineSource (Data Generator):
- *    Inherits from AudioFileSource (which normally reads files). It generates an infinite 
- *    in-memory WAV file dynamically.
- *    - The constructor synthesizes a 44-byte WAV header specifying 44.1kHz, 16-bit mono 
- *      PCM audio and sets the file length to a near-infinite value (0x7FFF0000 bytes).
- *    - The read() function outputs the pre-synthesized WAV header for the first 44 bytes read.
- *      For all subsequent bytes, it uses sinf() to calculate real-time sine wave samples at 
- *      the current toneFrequency.
- * 
- * 2. AudioGeneratorWAV (WAV Decoder):
- *    Pulls raw PCM frames from the EndlessSineSource.
- *    - wavGen->begin() reads and parses the 44-byte header from the source to configure 
- *      the sample rate (44.1kHz) and bit depth on the FilteredAudioOutputI2S driver.
- *    - wavGen->loop() continually requests bytes from the source and writes the raw 
- *      uncompressed 16-bit PCM values directly to I2S DMA buffers.
- */
-// Endless Sine Source for playing 5-second test tones
-class EndlessSineSource : public AudioFileSource {
-public:
-    EndlessSineSource() {
-        pos = 0;
-        uint32_t sample_per_sec = 44100;
-        uint16_t channels = 1;
-        uint16_t bits_per_sample = 16;
-        uint32_t bytes_per_sec = sample_per_sec * channels * bits_per_sample / 8;
-        uint32_t data_len = 0x7FFF0000; // Infinite length
-        
-        memcpy(wav_header.riff.chunk_id, "RIFF", 4);
-        wav_header.riff.chunk_size = 4 + 8 + 16 + 8 + data_len;
-        memcpy(wav_header.riff.format, "WAVE", 4);
-        
-        memcpy(wav_header.format.chunk_id, "fmt ", 4);
-        wav_header.format.chunk_size = 16;
-        wav_header.format.format_tag = 1; // PCM
-        wav_header.format.channels = channels;
-        wav_header.format.sample_per_sec = sample_per_sec;
-        wav_header.format.avg_bytes_per_sec = bytes_per_sec;
-        wav_header.format.block_align = channels * bits_per_sample / 8;
-        wav_header.format.bits_per_sample = bits_per_sample;
-        
-        memcpy(wav_header.data.chunk_id, "data", 4);
-        wav_header.data.chunk_size = data_len;
-    }
-    
-    virtual ~EndlessSineSource() override {}
-    
-    virtual uint32_t read(void* data, uint32_t len) override {
-        uint8_t* d = reinterpret_cast<uint8_t*>(data);
-        uint32_t i = 0;
-        
-        while (i < len) {
-            uint32_t p = pos + i;
-            if (p < 44) {
-                d[i] = wav_header.bytes[p];
-                i += 1;
-            } else {
-                if (i + 1 < len) {
-                    int16_t* sampleOut = reinterpret_cast<int16_t*>(d + i);
-                    
-                    float phaseStep = (2.0f * PI * toneFrequency) / 44100.0f;
-                    phase += phaseStep;
-                    if (phase >= 2.0f * PI) {
-                        phase -= 2.0f * PI;
-                    }
-                    
-                    float raw_sine = sinf(phase) * 32767.0f * 0.2f;
-                    *sampleOut = (int16_t)constrain(roundf(raw_sine), -32768, 32767);
-                    i += 2;
-                } else {
-                    d[i] = 0;
-                    i += 1;
-                }
-            }
-        }
-        pos += i;
-        return i;
-    }
-    
-    virtual bool seek(int32_t pos, int dir) override { return false; }
-    virtual bool close() override { pos = 0; return true; }
-    virtual bool isOpen() override { return true; }
-    virtual uint32_t getSize() override { return 0x7FFFFFFF; }
-    virtual uint32_t getPos() override { return pos; }
-    
-private:
-    float phase = 0.0f;
-    uint32_t pos = 0;
-    
-    union WavHeader {
-        struct {
-            struct {
-                char chunk_id[4];
-                uint32_t chunk_size;
-                char format[4];
-            } riff;
-            struct {
-                char chunk_id[4];
-                uint32_t chunk_size;
-                uint16_t format_tag;
-                uint16_t channels;
-                uint32_t sample_per_sec;
-                uint32_t avg_bytes_per_sec;
-                uint16_t block_align;
-                uint16_t bits_per_sample;
-            } format;
-            struct {
-                char chunk_id[4];
-                uint32_t chunk_size;
-            } data;
-        };
-        uint8_t bytes[44];
-    } wav_header;
-};
 
 void stopAudioStreams() {
   audioTaskActive = false;  // Tell task_audio to stop processing
