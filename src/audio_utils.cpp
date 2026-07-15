@@ -301,11 +301,11 @@ void playTestTone() {
       wavGen = new AudioGeneratorWAV();
   }
   
-  // Clean initialization sequence to prevent DAC/AMP startup clicks/pops
-  out->SetRate(44100);             // 1. Force I2S clocks active (BCLK/LRCK)
-  out->WriteSilence(100);          // 2. Feed silence for 100ms (DAC PLL/charge-pump lock)
-  unmuteAmplifier();               // 3. Unmute amplifier
-  out->WriteSilence(20);           // 4. Feed silence for 20ms (Amplifier bias settling)
+  // If not already scheduled (e.g. local playback), schedule it for the near future
+  if (!playScheduled) {
+      scheduledPlayTime = millis() + targetPlaybackDelay_ms;
+      playScheduled = true;
+  }
   setWioLedMode(LED_MODE_ON);
   
   playback_printf("[Playback] Starting continuous sine wave generator...\n");
@@ -385,25 +385,31 @@ void playSound(const String& targetFile, uint8_t volume) {
       fileSource = nullptr;
     }
     currentPlayingFile = "";
+    playScheduled = false;
     return;
   }
   
   // Decouple flash reads from high-frequency I2S interrupts using 4KB buffer
   buff = createAudioBuffer(fileSource, 4096);
   
-  // 1. Start the MP3 decoder (DAC starts outputting clocks)
+  // If not already scheduled (e.g. local playback), schedule it for the near future
+  if (!playScheduled) {
+      scheduledPlayTime = millis() + targetPlaybackDelay_ms;
+      playScheduled = true;
+  }
+
+  // Start the MP3 decoder (clocks start, amplifier is muted)
   if (mp3->begin(buff, out)) {
     playback_printf("[Playback] MP3 decoder started.\n");
   } else {
     playback_printf("[Playback] Error: Failed to start MP3 decoder!\n");
     cleanupAudioSources();
     currentPlayingFile = "";
+    playScheduled = false;
     return;
   }
   
-  // 2. Delay to allow the PCM5102A DAC clock multipliers to lock and settle (1-2 ms standard for charge pump lock), then unmute
-  vTaskDelay(pdMS_TO_TICKS(2));
-  unmuteAmplifier();
+
 
   playStartTime = millis();
   currentPlaybackState = PLAYSTATE_DECODING;
@@ -460,11 +466,11 @@ void playSoundFromUrl(const String& url) {
   // Larger 8KB buffer for Wi-Fi latency
   buff = createAudioBuffer(fileSource, 8192);
   
-  // Clean initialization sequence to prevent DAC/AMP startup clicks/pops
-  out->SetRate(44100);             // 1. Force I2S clocks active (BCLK/LRCK)
-  out->WriteSilence(100);          // 2. Feed silence for 100ms (DAC PLL/charge-pump lock)
-  unmuteAmplifier();               // 3. Unmute amplifier
-  out->WriteSilence(20);           // 4. Feed silence for 20ms (Amplifier bias settling)
+  // If not already scheduled (e.g. local playback), schedule it for the near future
+  if (!playScheduled) {
+      scheduledPlayTime = millis() + targetPlaybackDelay_ms;
+      playScheduled = true;
+  }
   
   if (mp3->begin(buff, out)) {
     playback_printf("[Playback] MP3 network decoder started.\n");
@@ -472,6 +478,7 @@ void playSoundFromUrl(const String& url) {
     playback_printf("[Playback] Error: Failed to start MP3 network decoder!\n");
     cleanupAudioSources();
     currentPlayingFile = "";
+    playScheduled = false;
     return;
   }
   
