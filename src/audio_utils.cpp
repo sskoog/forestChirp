@@ -348,6 +348,9 @@ bool AudioState::transitionToStreaming() {
   } else if (currentPlayingFile == "URL") {
     // NOT IMPLEMENTED YET
   } else {
+    // Clear the I2S buffer, should there be too much silence stored.
+    audioOut->ClearDmaBuffer();
+    // Decode the first chunk of data from the audio file, until the I2S buffer is full.
     success = mp3->loop();
   }
   
@@ -436,11 +439,16 @@ void audio_ready_state() {
     if (masterTime < playStartTime) {
       if (audioOut) {
         const uint32_t silence_duration_ms = 10; 
-        audioOut->WriteSilence_ms(silence_duration_ms);
+        if(!audioOut->WriteSilence_ms(silence_duration_ms)){
+          Serial.printf("[AudioState] ERROR: Failed to write silence. Aborting playback.\n");
+          audioState.transitionToIdle();
+          return;
+        }
         vTaskDelay(pdMS_TO_TICKS(silence_duration_ms-1));
       } else {
         Serial.printf("[AudioState] ERROR: No audio output found. Cannot write silence. Aborting playback.\n");
         audioState.transitionToIdle();
+        return;
       }
     } else {
       audioState.transitionToStreaming();

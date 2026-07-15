@@ -407,8 +407,8 @@ void setup() {
 
 
   // Start the unified 50 Hz background hardware processing task on Core 1
-  // Priority 1 = Lowest
-  xTaskCreatePinnedToCore(task_buttons_leds, "button_LED_task", 4096, NULL, 1, NULL, 1);
+  // Priority 4 = Higher than audio task (Priority 3) to ensure low latency user input detection
+  xTaskCreatePinnedToCore(task_buttons_leds, "button_LED_task", 4096, NULL, 4, NULL, 1);
 
   // Start the background LoRa updates task on Core 0
   // Priority 5 = Medium
