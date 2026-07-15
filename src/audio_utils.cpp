@@ -36,18 +36,9 @@ AudioFileSourceBuffer* createAudioBuffer(AudioFileSource* src, int size) {
         audioBufferMem = nullptr;
     }
     
-    if (psramOk) {
-        audioBufferMem = (uint8_t*)heap_caps_malloc(size, MALLOC_CAP_SPIRAM);
-        if (audioBufferMem) {
-            playback_printf("[Playback] Allocated %d bytes in PSRAM for audio buffer\n", size);
-        }
-    }
-    
-    if (!audioBufferMem) {
-        audioBufferMem = (uint8_t*)malloc(size);
-        if (audioBufferMem) {
-            playback_printf("[Playback] Allocated %d bytes in SRAM for audio buffer\n", size);
-        }
+    audioBufferMem = (uint8_t*)malloc(size);
+    if (audioBufferMem) {
+        playback_printf("[Playback] Allocated %d bytes in SRAM for audio buffer\n", size);
     }
     
     if (audioBufferMem) {
