@@ -32,14 +32,18 @@ static uint8_t* audioBufferMem = nullptr;
 AudioGeneratorWAV *wavGen = nullptr;
 bool enablePlaybackDebug = false;
 
-// Lock-free queues for thread-safe request dispatch from other tasks to task_audio
+#include "freertos/semphr.h"
+
+// Mutex for thread-safe request dispatch from other tasks to task_audio
+SemaphoreHandle_t audioMutex = nullptr;
+
 struct PlayRequest {
-  volatile bool pending = false;
+  bool pending = false;
   char filename[64] = {0};
   uint32_t startTime = 0;
   uint32_t duration_ms = 0;
 };
-volatile PlayRequest playRequest;
+PlayRequest playRequest;
 volatile bool stopRequestPending = false;
 
 // -------------- Helper Functions -------------- //
@@ -394,9 +398,25 @@ void task_audio(void *pvParameters) {
       audioState.transitionToIdle();
     }
     // Handle external play request
-    if (playRequest.pending) {
-      playRequest.pending = false;
-      audioState.transitionToReady((const char*)playRequest.filename, playRequest.startTime, playRequest.duration_ms);
+    bool localPending = false;
+    char localFilename[64] = {0};
+    uint32_t localStartTime = 0;
+    uint32_t localDurationMs = 0;
+
+    if (audioMutex && xSemaphoreTake(audioMutex, pdMS_TO_TICKS(1)) == pdTRUE) {
+      if (playRequest.pending) {
+        localPending = true;
+        playRequest.pending = false;
+        strncpy(localFilename, (const char*)playRequest.filename, sizeof(localFilename) - 1);
+        localFilename[sizeof(localFilename) - 1] = '\0';
+        localStartTime = playRequest.startTime;
+        localDurationMs = playRequest.duration_ms;
+      }
+      xSemaphoreGive(audioMutex);
+    }
+
+    if (localPending) {
+      audioState.transitionToReady(localFilename, localStartTime, localDurationMs);
     }
 
     if (currentPlaybackState == AUDIO_IDLE) {
@@ -502,13 +522,22 @@ void stopAudioStreams() {
   stopRequestPending = true;
 }
 
+void initAudioMutex() {
+  if (audioMutex == nullptr) {
+    audioMutex = xSemaphoreCreateMutex();
+  }
+}
+
 void playTestTone() {
   playback_printf("[Playback] Requesting continuous sine wave generator...\n");
-  strncpy((char*)playRequest.filename, "TEST_TONE", sizeof(playRequest.filename) - 1);
-  playRequest.filename[sizeof(playRequest.filename) - 1] = '\0';
-  playRequest.startTime = 0;
-  playRequest.duration_ms = 0;
-  playRequest.pending = true;
+  if (audioMutex && xSemaphoreTake(audioMutex, portMAX_DELAY) == pdTRUE) {
+    strncpy(playRequest.filename, "TEST_TONE", sizeof(playRequest.filename) - 1);
+    playRequest.filename[sizeof(playRequest.filename) - 1] = '\0';
+    playRequest.startTime = 0;
+    playRequest.duration_ms = 0;
+    playRequest.pending = true;
+    xSemaphoreGive(audioMutex);
+  }
 }
 
 void printSoundFiles() {
@@ -521,20 +550,26 @@ void printSoundFiles() {
 void playSound(const String& targetFile, uint32_t delay_ms) {
   uint32_t absoluteTime = getMasterTime() + delay_ms;
   playback_printf("[Playback] Requesting: /%s relative delay: %u (absolute start: %u)\n", targetFile.c_str(), delay_ms, absoluteTime);
-  strncpy((char*)playRequest.filename, targetFile.c_str(), sizeof(playRequest.filename) - 1);
-  playRequest.filename[sizeof(playRequest.filename) - 1] = '\0';
-  playRequest.startTime = absoluteTime;
-  playRequest.duration_ms = 0;
-  playRequest.pending = true;
+  if (audioMutex && xSemaphoreTake(audioMutex, portMAX_DELAY) == pdTRUE) {
+    strncpy(playRequest.filename, targetFile.c_str(), sizeof(playRequest.filename) - 1);
+    playRequest.filename[sizeof(playRequest.filename) - 1] = '\0';
+    playRequest.startTime = absoluteTime;
+    playRequest.duration_ms = 0;
+    playRequest.pending = true;
+    xSemaphoreGive(audioMutex);
+  }
 }
 
 void playScheduledSound(const String& targetFile, uint32_t absoluteStartTime) {
   playback_printf("[Playback] Requesting scheduled: /%s at %u\n", targetFile.c_str(), absoluteStartTime);
-  strncpy((char*)playRequest.filename, targetFile.c_str(), sizeof(playRequest.filename) - 1);
-  playRequest.filename[sizeof(playRequest.filename) - 1] = '\0';
-  playRequest.startTime = absoluteStartTime;
-  playRequest.duration_ms = 0;
-  playRequest.pending = true;
+  if (audioMutex && xSemaphoreTake(audioMutex, portMAX_DELAY) == pdTRUE) {
+    strncpy(playRequest.filename, targetFile.c_str(), sizeof(playRequest.filename) - 1);
+    playRequest.filename[sizeof(playRequest.filename) - 1] = '\0';
+    playRequest.startTime = absoluteStartTime;
+    playRequest.duration_ms = 0;
+    playRequest.pending = true;
+    xSemaphoreGive(audioMutex);
+  }
 }
 
 void playRandomSound() {
@@ -561,11 +596,14 @@ void playRandomAudioFile(const String& prefix) {
 
 void playSoundFromURL(const String& url) {
   printf("[Playback] Requesting URL Stream: '%s'\n", url.c_str());
-  strncpy((char*)playRequest.filename, url.c_str(), sizeof(playRequest.filename) - 1);
-  playRequest.filename[sizeof(playRequest.filename) - 1] = '\0';
-  playRequest.startTime = 0;
-  playRequest.duration_ms = 0;
-  playRequest.pending = true;
+  if (audioMutex && xSemaphoreTake(audioMutex, portMAX_DELAY) == pdTRUE) {
+    strncpy(playRequest.filename, url.c_str(), sizeof(playRequest.filename) - 1);
+    playRequest.filename[sizeof(playRequest.filename) - 1] = '\0';
+    playRequest.startTime = 0;
+    playRequest.duration_ms = 0;
+    playRequest.pending = true;
+    xSemaphoreGive(audioMutex);
+  }
 }
 
 void cleanupAudioSources() {

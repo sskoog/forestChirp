@@ -206,14 +206,6 @@ void task_main(void *pvParameters) {
     if (dlnaModeActive) {
       server.handleClient();
       dlnaRenderer.loop();
-      
-      checkSerialConnectionState();
-      handleSerialCommands();
-      if (out) {
-        out->SetVolumeGain( getTargetVolume_log() );
-      }
-      vTaskDelay(pdMS_TO_TICKS(1));
-      continue;
     }
 
     // 2: Serial Port Detection: Detect dynamic USB CDC connect events to re-print diagnostics
@@ -262,28 +254,7 @@ void task_main(void *pvParameters) {
       }
     }
     
-    // 8: LoRa Power State Sync: Switch system state to PLAY during playback to inhibit SPI conflicts
-    if (TimeSyncLoRa::radioMode > 0) {
-      bool isAudioActive = (mp3 && mp3->isRunning()) || (wavGen && wavGen->isRunning());
-      static bool lastIsAudioActive = false;
-      if (isAudioActive != lastIsAudioActive) {
-        lastIsAudioActive = isAudioActive;
-        Serial.printf("[Debug] isAudioActive changed to %s. systemState=%s, radioMode=%d\n",
-                      isAudioActive ? "TRUE" : "FALSE",
-                      TimeSyncLoRa::systemStateToString(TimeSyncLoRa::systemState),
-                      TimeSyncLoRa::radioMode);
-      }
-      if (isAudioActive) {
-        if (TimeSyncLoRa::systemState != TimeSyncLoRa::SystemState::PLAY) {
-          TimeSyncLoRa::setSystemState(TimeSyncLoRa::SystemState::PLAY);
-        }
-      } else {
-        if (TimeSyncLoRa::systemState == TimeSyncLoRa::SystemState::PLAY) {
-          TimeSyncLoRa::setSystemState(TimeSyncLoRa::SystemState::STANDBY);
-        }
-      }
-    }
-
+   
     // 9: LoRa Scheduled Playback: Check for synchronized playback time markers sent over LoRa
     if (TimeSyncLoRa::radioMode != 0) {
       char triggerFile[32] = {0};
@@ -405,7 +376,7 @@ void setup() {
     playInitSound = true;
   }
 
-  // ---------------- CORE 0 ------------------ //
+  // ---------------- CPU 0 ------------------ //
   // Start the background LoRa updates task on Core 0
   // Priority 5 = Medium
   xTaskCreatePinnedToCore(task_lora, "lora_task", 4096, NULL, 5, NULL, 0);
@@ -414,7 +385,7 @@ void setup() {
   // Priority 2 = Low
   xTaskCreatePinnedToCore(task_main, "main_loop_task", 8192, NULL, 2, NULL, 0);
 
-  // ---------------- CORE 1 ------------------ //
+  // ---------------- CPU 1 ------------------ //
   // Start the unified 50 Hz background hardware processing task on Core 1
   // Priority 4 = Higher than audio task (Priority 3) to ensure low latency user input detection
   xTaskCreatePinnedToCore(task_buttons_leds, "button_LED_task", 4096, NULL, 4, NULL, 1);
@@ -1007,3 +978,4 @@ void printResetStatus() {
   printPinStatus();
   Serial.flush(); // Block execution until Serial transmit buffer is emptied 
 }
+
