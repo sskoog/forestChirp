@@ -22,7 +22,7 @@ extern volatile bool audioTaskActive;
 // Audio function prototypes
 void stopAudioStreams();
 void playTestTone();
-void updateTestTone();
+
 
 // Amplifier control functions 
 void muteAmplifier();

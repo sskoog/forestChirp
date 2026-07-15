@@ -169,11 +169,38 @@ void task_lora(void *pvParameters) {
 
 // Audio decoding task (Core 1, Priority 3)
 void task_audio(void *pvParameters) {
+  bool unmuted = false;
   for (;;) {
     if (audioTaskActive) {
       handleAudioState();
+      unmuted = false; // Reset for next playback
+    } else if (playScheduled) {
+      uint32_t now = millis();
+      if (now < scheduledPlayTime) {
+        // Unmute 20ms before the actual scheduled play time to allow amplifier bias stages to stabilize
+        uint32_t unmuteTime = (scheduledPlayTime > 20) ? (scheduledPlayTime - 20) : 0;
+        if (!unmuted && now >= unmuteTime) {
+          unmuteAmplifier();
+          unmuted = true;
+        }
+        // Write silence (zeros) to keep I2S clock active and stabilize the DAC
+        if (out) {
+          out->WriteSilence(10);
+        } else {
+          vTaskDelay(pdMS_TO_TICKS(10));
+        }
+      } else {
+        // Scheduled time reached! Start decoding!
+        if (!unmuted) {
+          unmuteAmplifier();
+          unmuted = true;
+        }
+        playScheduled = false; // Turn off scheduling wait
+        audioTaskActive = true; // Activate MP3/WAV decoding loop
+      }
+    } else {
+      vTaskDelay(pdMS_TO_TICKS(1)); // Yield to prevent Watchdog starvation
     }
-    vTaskDelay(pdMS_TO_TICKS(1)); // Yield to prevent Watchdog starvation
   }
 }
 
@@ -467,10 +494,7 @@ void task_main(void *pvParameters) {
       out->SetVolumeGain( getTargetVolume_log() );
     }
 
-    // 7: Test Tone Oscillator: Drive/update the non-blocking sine-wave generator if tone test is running
-    if (wavGen && wavGen->isRunning()) {
-      updateTestTone();
-    }
+
 
     // 8: Startup Sequence Tracking: Play init sounds in the right order, and only once.
     if (currentPlaybackState == PLAYSTATE_IDLE) {

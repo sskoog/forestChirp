@@ -31,8 +31,11 @@ volatile bool audioTaskActive = false;  // Tells task_audio if it should decode 
 
 // Audio sources
 AudioFileSource *fileSource = nullptr;
+// Audio streaming object (without internal memory space)
 AudioFileSourceBuffer *audioFileBuffer = nullptr;
-static uint8_t* audioBufferMem = nullptr;
+// Manually allocated memory buffer for the ESPAudio library and feed into audioFileBuffer
+static uint8_t* audioBufferMem = nullptr;  
+
 
 // Print out optional detailed playback info for debugging
 bool enablePlaybackDebug = false;
@@ -317,20 +320,6 @@ void playTestTone() {
   wavGen->begin(sineSource, (AudioOutput*)out);
 }
 
-void updateTestTone() {
-  if (millis() - playStartTime > 5000) {
-      playback_printf("[Playback] Test tone finished (5 second limit reached).\n");
-      wavGen->stop();
-      muteAmplifier();
-      setWioLedMode(LED_MODE_OFF);
-  } else if (!wavGen->loop()) {
-      playback_printf("[Playback] Test tone finished.\n");
-      wavGen->stop();
-      muteAmplifier();
-      setWioLedMode(LED_MODE_OFF);
-  }
-}
-
 
 void handleAudioState() {
   if (mp3 && mp3->isRunning()) {
@@ -344,6 +333,22 @@ void handleAudioState() {
       lastPlaybackTime = millis();
       playback_printf("[Playback] Finished playing. Duration: %lu ms\n", 
                       millis() - playStartTime);
+    }
+  } else if (wavGen && wavGen->isRunning()) {
+    if (millis() - playStartTime > 5000) {
+      playback_printf("[Playback] Test tone finished (5 second limit reached).\n");
+      wavGen->stop();
+      muteAmplifier();
+      setWioLedMode(LED_MODE_OFF);
+      currentPlaybackState = PLAYSTATE_IDLE;
+      audioTaskActive = false;
+    } else if (!wavGen->loop()) {
+      playback_printf("[Playback] Test tone finished.\n");
+      wavGen->stop();
+      muteAmplifier();
+      setWioLedMode(LED_MODE_OFF);
+      currentPlaybackState = PLAYSTATE_IDLE;
+      audioTaskActive = false;
     }
   } else {
     audioTaskActive = false;
@@ -395,7 +400,8 @@ void playSound(const String& targetFile) {
     return;
   }
   
-  // Decouple flash reads from high-frequency I2S interrupts using 4KB buffer
+  // Explicitly create a memory buffer for ESPAudio Library, to explicitly assign it to SRAM
+  // ESPaudio will create its own buffer if none is provided.
   audioFileBuffer = createAudioBuffer(fileSource, 4096);
   
   // If not already scheduled (e.g. local playback), schedule it for the near future
@@ -404,22 +410,21 @@ void playSound(const String& targetFile) {
       playScheduled = true;
   }
 
-  // Start the MP3 decoder (clocks start, amplifier is muted)
-  if (mp3->begin(audioFileBuffer, out)) {
+  // Start the MP3 decoder. This will start I2S clocks
+  if ( mp3->begin(audioFileBuffer, out) ) {
+    playStartTime = millis();
+    currentPlaybackState = PLAYSTATE_DECODING;
+    audioTaskActive = true;
     playback_printf("[Playback] MP3 decoder started.\n");
   } else {
-    playback_printf("[Playback] Error: Failed to start MP3 decoder!\n");
+    printf("[Playback] ERROR: Failed to start MP3 decoder for file '%s'!\n", currentPlayingFile);
+    // Cancel all streaming and playback
+    stopAudioStreams();
+    // Clean up memory
     cleanupAudioSources();
     currentPlayingFile = "";
     playScheduled = false;
-    return;
   }
-  
-
-
-  playStartTime = millis();
-  currentPlaybackState = PLAYSTATE_DECODING;
-  audioTaskActive = true;
 }
 
 
@@ -476,6 +481,7 @@ void playSoundFromURL(const String& url) {
       playScheduled = true;
   }
   
+  // Start decoder. This will start I2S clocks, amplifier still muted
   if (mp3->begin(audioFileBuffer, out)) {
     printf("[Playback] MP3 WiFi streaming decoder started.\n");
   } else {
