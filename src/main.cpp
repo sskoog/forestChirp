@@ -53,8 +53,7 @@ public:
 };
 static NullPrint nullPrint;
 
-// Keep track of aboslute path to currently played mp3 file
-extern String currentPlayingFile;
+
 
 // Node spatial configurations array for LoRa broadcasts
 TimeSyncLoRa::NodeConfig targetNodeConfigs[5] = {
@@ -462,7 +461,7 @@ void task_main(void *pvParameters) {
 
 
     // 8: Startup Sequence Tracking: Play init sounds in the right order, and only once.
-    if (currentPlaybackState == PLAYSTATE_IDLE) {
+    if (currentPlaybackState == AUDIO_IDLE) {
       // If no sound is playing...
       if ( playInitSound ) {
         // This flag is set in setup()

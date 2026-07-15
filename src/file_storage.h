@@ -7,17 +7,7 @@
 
 // Catalog of sound files
 extern std::vector<String> mp3Files;
-extern String currentPlayingFile;
 extern bool psramOk;
-
-// Playback State Machine states
-enum PlaybackState {
-    PLAYSTATE_IDLE,
-    PLAYSTATE_DECODING,     // MP3 stream actively decoding
-    PLAYSTATE_AMP_MUTE      // Trailing silence (40 ms) before muting & stopping
-};
-
-extern volatile PlaybackState currentPlaybackState;
 
 // Storage volume types
 enum StorageVolume {

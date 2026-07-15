@@ -9,12 +9,7 @@
 
 extern volatile int loraSpiActiveCount;
 
-// External variables defined in main.cpp
-extern volatile bool ampIsMuted;
-extern FilteredAudioOutputI2S *out;
-extern float getTargetVolume_log();
-extern void setTargetVolume_log(float vol);
-extern volatile float toneFrequency;
+#include "audio_utils.h"
 extern volatile int currentDspMode;
 extern volatile int16_t activeDqsDegrees;
 extern volatile int16_t activeDfsFreqMh;

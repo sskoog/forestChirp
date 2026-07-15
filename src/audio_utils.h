@@ -6,17 +6,42 @@
 #include <AudioGeneratorWAV.h>
 #include "audio_output.h"
 
-// External global variables
+enum PlaybackState {
+    AUDIO_IDLE,
+    AUDIO_READY,
+    AUDIO_STREAMING
+};
+
+struct AudioState {
+    String currentPlayingFile;
+    volatile PlaybackState currentPlaybackState;
+    volatile bool ampIsMuted;
+    volatile float toneFrequency;
+    volatile float targetVolume;
+    FilteredAudioOutputI2S *audioOut;
+};
+
+extern AudioState audioState;
+
+// Macros for backward-compatibility with other modules
+#define currentPlayingFile      (audioState.currentPlayingFile)
+#define currentPlaybackState    (audioState.currentPlaybackState)
+#define ampIsMuted              (audioState.ampIsMuted)
+#define toneFrequency           (audioState.toneFrequency)
+#define targetVolume            (audioState.targetVolume)
+#define out                     (audioState.audioOut)
+
 extern AudioGeneratorMP3 *mp3;
-extern FilteredAudioOutputI2S *out;
 extern AudioGeneratorWAV *wavGen;
 extern uint32_t playStartTime;
-extern volatile float toneFrequency;
-extern volatile float targetVolume;
-extern volatile bool ampIsMuted;
 extern volatile int targetPlaybackDelay_ms;
 extern bool enablePlaybackDebug;
 extern volatile bool audioTaskActive;
+
+// State transition functions
+bool transitionToReady(const String& source, bool isURL = false);
+bool transitionToStreaming();
+void transitionToIdle();
 
 
 // Audio function prototypes

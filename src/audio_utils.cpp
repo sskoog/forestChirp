@@ -12,21 +12,21 @@
 // External variables
 extern unsigned long lastPlaybackTime;
 
-// Sine wave generator parameters
-volatile float toneFrequency = 444.0f;
-volatile float targetVolume = VOLUME_DEFAULT;
+AudioState audioState = {
+    "",              // currentPlayingFile
+    AUDIO_IDLE,      // currentPlaybackState
+    true,            // ampIsMuted
+    444.0f,          // toneFrequency
+    VOLUME_DEFAULT,  // targetVolume
+    nullptr          // audioOut
+};
+
 volatile int targetPlaybackDelay_ms = LORA_DEFAULT_PLAYBACK_DELAY_MS;  // (ms) delay from LORA-trigger received to audio playback 
 
-// Keep track of power amplifier mute status, since the MUTE signal is shared with Vbat voltage reading through ADC
-volatile bool ampIsMuted = true;
-
-// Audio decoder & output pointers
+// Audio decoder pointers
 AudioGeneratorMP3 *mp3 = nullptr;
-FilteredAudioOutputI2S *out = nullptr;
 
 // Current playback information
-String currentPlayingFile = "";  // Filename of currently playing (local) file
-volatile PlaybackState currentPlaybackState = PLAYSTATE_IDLE;
 volatile bool audioTaskActive = false;  // Tells task_audio if it should decode audio
 
 // Audio sources
@@ -283,32 +283,121 @@ void unmuteAmplifier() {
 }
 
 void stopAudioStreams() {
-  audioTaskActive = false;  // Tell task_audio to stop processing
-  playScheduled = false; // Cancel any active scheduled play wait
-  currentPlayingFile = "";
-  currentPlaybackState = PLAYSTATE_IDLE;
-  lastPlaybackTime = millis();
-  muteAmplifier(); // Pull AMP mute-signal low, electrically muting the power amplifier
-  setWioLedMode(LED_MODE_OFF);  // Turn off the on-board amber status LED
+  transitionToIdle();
+}
 
-  if (mp3 && mp3->isRunning()) {
-      mp3->stop();
+bool transitionToReady(const String& source, bool isURL) {
+  // If not currently idle, make sure we return to IDLE first
+  if (currentPlaybackState != AUDIO_IDLE) {
+    transitionToIdle();
   }
-  if (wavGen && wavGen->isRunning()) {
-      wavGen->stop();
+  
+  playback_printf("[State] Transitioning from IDLE to READY for: %s\n", source.c_str());
+  currentPlayingFile = source;
+  
+  // Clean up any lingering sources
+  cleanupAudioSources();
+  
+  if (source == "TEST_TONE") {
+    if (!sineSource) {
+      sineSource = new SineSource(0.0f);
+    }
+    if (!wavGen) {
+      wavGen = new AudioGeneratorWAV();
+    }
+    // Set rate to start clocks
+    out->SetRate(44100);
+  } else if (isURL) {
+    fileSource = new AudioFileSourceHTTPStream(source.c_str());
+    if (!fileSource || !fileSource->isOpen()) {
+      printf("[Playback] ERROR: Failed to open HTTP stream!\n");
+      if (fileSource) {
+        delete fileSource;
+        fileSource = nullptr;
+      }
+      currentPlayingFile = "";
+      return false;
+    }
+    audioFileBuffer = createAudioBuffer(fileSource, 8192);
+    out->SetRate(44100);
+  } else {
+    fileSource = openAudioFile(source);
+    if (!fileSource || !fileSource->isOpen()) {
+      playback_printf("[Playback] Error: File failed to open!\n");
+      if (fileSource) {
+        delete fileSource;
+        fileSource = nullptr;
+      }
+      currentPlayingFile = "";
+      return false;
+    }
+    audioFileBuffer = createAudioBuffer(fileSource, 4096);
+    out->SetRate(44100);
+  }
+  
+  // 1. Force I2S clocks active and stream silence for 100ms (DAC PLL/charge-pump lock)
+  // The amplifier remains muted.
+  out->WriteSilence(100);
+  
+  currentPlaybackState = AUDIO_READY;
+  return true;
+}
+
+bool transitionToStreaming() {
+  if (currentPlaybackState != AUDIO_READY) {
+    return false;
+  }
+  
+  playback_printf("[State] Transitioning from READY to STREAMING\n");
+  
+  // Unmute amplifier
+  unmuteAmplifier();
+  
+  bool success = false;
+  if (currentPlayingFile == "TEST_TONE") {
+    playStartTime = millis();
+    success = wavGen->begin(sineSource, (AudioOutput*)out);
+  } else {
+    playStartTime = millis();
+    success = mp3->begin(audioFileBuffer, out);
+  }
+  
+  if (success) {
+    currentPlaybackState = AUDIO_STREAMING;
+    audioTaskActive = true;
+    return true;
+  } else {
+    printf("[Playback] ERROR: Failed to start decoder!\n");
+    transitionToIdle();
+    return false;
   }
 }
 
-void playTestTone() {
-  stopAudioStreams();
+void transitionToIdle() {
+  playback_printf("[State] Transitioning to IDLE\n");
+  audioTaskActive = false;
+  playScheduled = false;
+  
+  // Mute amplifier immediately
+  muteAmplifier();
+  setWioLedMode(LED_MODE_OFF);
+  
+  if (mp3 && mp3->isRunning()) {
+    mp3->stop();
+  }
+  if (wavGen && wavGen->isRunning()) {
+    wavGen->stop();
+  }
+  
   cleanupAudioSources();
+  
+  currentPlayingFile = "";
+  currentPlaybackState = AUDIO_IDLE;
+}
 
-  if (!sineSource) {
-      sineSource = new SineSource(0.0f);
-  }
-  if (!wavGen) {
-      wavGen = new AudioGeneratorWAV();
-  }
+void playTestTone() {
+  // Stop whatever is currently playing
+  transitionToIdle();
   
   // If not already scheduled (e.g. local playback), schedule it for the near future
   if (!playScheduled) {
@@ -318,44 +407,40 @@ void playTestTone() {
   setWioLedMode(LED_MODE_ON);
   
   playback_printf("[Playback] Starting continuous sine wave generator...\n");
-  playStartTime = millis();
-  wavGen->begin(sineSource, (AudioOutput*)out);
+  if (!transitionToReady("TEST_TONE", false)) {
+    playScheduled = false;
+  }
 }
-
 
 // Audio task: Decoding and state handling (Core 1, Priority 3)
 void task_audio(void *pvParameters) {
   bool unmuted = false;
   for (;;) {
-    if (audioTaskActive) {
-      unmuted = false; // Reset for next playback
-      if (mp3 && mp3->isRunning()) {
-        // The mp3 decoder is running (enabled through mp3->begin)
-        // Run one loop of decoding
-        bool mp3decode = mp3->loop();
-        if (!mp3decode) {
-          // Decoding returned false, meaning it's the end of the mp3-file
-          stopAudioStreams();
-          Serial.printf("[Playback] Finished playing. Duration: %lu ms\n", 
-                        millis() - playStartTime);
+    if (currentPlaybackState == AUDIO_STREAMING) {
+      if (audioTaskActive) {
+        if (mp3 && mp3->isRunning()) {
+          if (!mp3->loop()) {
+            transitionToIdle();
+            lastPlaybackTime = millis();
+            playback_printf("[Playback] Finished playing. Duration: %lu ms\n", 
+                            millis() - playStartTime);
+          }
+        } else if (wavGen && wavGen->isRunning()) {
+          if (millis() - playStartTime > 5000) {
+            playback_printf("[Playback] Test tone finished (5 second limit reached).\n");
+            transitionToIdle();
+          } else if (!wavGen->loop()) {
+            playback_printf("[Playback] Test tone finished.\n");
+            transitionToIdle();
+          }
+        } else {
+          transitionToIdle();
         }
-      } else if (wavGen && wavGen->isRunning()) {
-        // The wavGen decoder is running (enabled through wavGen->begin)
-        // Run one loop of decoding
-        bool wavGendecode = wavGen->loop();
-        if (!wavGendecode) {
-          // Decoding returned false, meaning it's the end of the wav-file
-          stopAudioStreams();
-          Serial.printf("[Playback] Finished playing. Duration: %lu ms\n", 
-                        millis() - playStartTime);
-        }
-      } else {
-        // Neither generator is running but task was marked active; stop safely
-        stopAudioStreams();
       }
-    } else if (playScheduled) {
+      unmuted = false; // Reset unmuted flag
+    } else if (currentPlaybackState == AUDIO_READY) {
       uint32_t now = millis();
-      if (now < scheduledPlayTime) {
+      if (now < scheduledPlayTime && playScheduled) {
         // Unmute 20ms before the actual scheduled play time to allow amplifier bias stages to stabilize
         uint32_t unmuteTime = (scheduledPlayTime > 20) ? (scheduledPlayTime - 20) : 0;
         if (!unmuted && now >= unmuteTime) {
@@ -375,13 +460,14 @@ void task_audio(void *pvParameters) {
           unmuted = true;
         }
         playScheduled = false; // Turn off scheduling wait
-        audioTaskActive = true; // Activate MP3/WAV decoding loop
+        transitionToStreaming();
       }
-    } 
-    yield();  // Let FreeRTOS do other things, prevent task starvation for e.g. USB CDC serial task.
+    } else {
+      // AUDIO_IDLE: No decoding, I2S disabled, AMP muted
+      vTaskDelay(pdMS_TO_TICKS(1)); // Yield to prevent Watchdog starvation
+    }
   }
 }
-
 
 void printSoundFiles() {
   // Print all file names in the current mp3 library
@@ -392,63 +478,24 @@ void printSoundFiles() {
 }
 
 void playSound(const String& targetFile) {
-  // Play local file (mp3)
-  // Volume is handled globally by targetVolume
-  // This function will initialize the audio sources and start the playback
   audioTaskActive = false;  // Disable audio decoding in task_audio
   TimeSyncLoRa::setSystemState(TimeSyncLoRa::SystemState::PLAY);
   
-  currentPlayingFile = targetFile;
-  
   // Stop whatever is currently streaming
-  stopAudioStreams();
+  transitionToIdle();
 
-  // Print the file to be played. Not used in beginning of function due to timing reasons.
   playback_printf("[Playback] Starting: /%s\n", targetFile.c_str());
-
-  // Cleanup memory from prior streams
-  cleanupAudioSources();
-
-  fileSource = openAudioFile(targetFile);
-  if (!fileSource || !fileSource->isOpen()) {
-    // Catch both file opening fail and clean up after it
-    playback_printf("[Playback] Error: File failed to open!\n");
-    if (fileSource) {
-      delete fileSource;
-      fileSource = nullptr;
-    }
-    currentPlayingFile = "";
-    playScheduled = false;
-    return;
-  }
-  
-  // Explicitly create a memory buffer for ESPAudio Library, to explicitly assign it to SRAM
-  // ESPaudio will create its own buffer if none is provided.
-  audioFileBuffer = createAudioBuffer(fileSource, 4096);
   
   // If not already scheduled (e.g. local playback), schedule it for the near future
   if (!playScheduled) {
       scheduledPlayTime = millis() + targetPlaybackDelay_ms;
       playScheduled = true;
   }
-
-  // Start the MP3 decoder. This will start I2S clocks
-  if ( mp3->begin(audioFileBuffer, out) ) {
-    playStartTime = millis();
-    currentPlaybackState = PLAYSTATE_DECODING;
-    audioTaskActive = true;
-    playback_printf("[Playback] MP3 decoder started.\n");
-  } else {
-    printf("[Playback] ERROR: Failed to start MP3 decoder for file '%s'!\n", currentPlayingFile);
-    // Cancel all streaming and playback
-    stopAudioStreams();
-    // Clean up memory
-    cleanupAudioSources();
-    currentPlayingFile = "";
+  
+  if (!transitionToReady(targetFile, false)) {
     playScheduled = false;
   }
 }
-
 
 void playRandomSound() {
   String target = getRandomNonSystemFile();
@@ -472,30 +519,13 @@ void playRandomAudioFile(const String& prefix) {
   playSound(prefix);
 }
 
-
 void playSoundFromURL(const String& url) {
   audioTaskActive = false;
-  currentPlayingFile = url;
+  
   // Stop whatever streaming is going on
-  stopAudioStreams();
-  // Clean up memory from prior streams
-  cleanupAudioSources();
+  transitionToIdle();
   
   printf("[Playback] Starting URL Stream: %s\n", url.c_str());
-
-  fileSource = new AudioFileSourceHTTPStream(url.c_str());
-  if (!fileSource || !fileSource->isOpen()) {
-    printf("[Playback] ERROR: Failed to open HTTP stream!\n");
-    if (fileSource) {
-      delete fileSource;
-      fileSource = nullptr;
-    }
-    currentPlayingFile = "";
-    return;
-  }
-  
-  // Create 8 kB buffer, slightly larger than local mp3 decode, to absorb Wi-Fi latency
-  audioFileBuffer = createAudioBuffer(fileSource, 8192);
   
   // If not already scheduled (e.g. local playback), schedule it for the near future
   if (!playScheduled) {
@@ -503,22 +533,10 @@ void playSoundFromURL(const String& url) {
       playScheduled = true;
   }
   
-  // Start decoder. This will start I2S clocks, amplifier still muted
-  if (mp3->begin(audioFileBuffer, out)) {
-    printf("[Playback] MP3 WiFi streaming decoder started.\n");
-  } else {
-    printf("[Playback] ERROR: Failed to start MP3 WiFi decoder!\n");
-    cleanupAudioSources();
-    currentPlayingFile = "";
+  if (!transitionToReady(url, true)) {
     playScheduled = false;
-    return;
   }
-  
-  playStartTime = millis();
-  currentPlaybackState = PLAYSTATE_DECODING;
-  audioTaskActive = true;
 }
-
 
 void cleanupAudioSources() {
   // Clean up memory from prior streams
