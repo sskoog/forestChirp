@@ -218,8 +218,11 @@ private:
 };
 
 void stopAudioStreams() {
-  audioTaskActive = false;
+  audioTaskActive = false;  // Tell task_audio to stop processing
   playScheduled = false; // Cancel any active scheduled play wait
+  muteAmplifier(); // Pull AMP mute-signal low, electrically muting the power amplifier
+  setWioLedMode(LED_MODE_OFF);  // Turn off the on-board amber status LED
+  
   if (mp3 && mp3->isRunning()) {
       mp3->stop();
   }
@@ -296,17 +299,20 @@ void printSoundFiles() {
 void playSound(const String& targetFile, uint8_t volume) {
   audioTaskActive = false;
   TimeSyncLoRa::setSystemState(TimeSyncLoRa::SystemState::PLAY);
-  playback_printf("[Playback] Starting: /%s\n", targetFile.c_str());
+  
   currentPlayingFile = targetFile;
   
   if (currentPlaybackState != PLAYSTATE_IDLE) {
-    muteAmplifier();
+    // If already playing, stop the current playback before starting new one
     stopAudioStreams();
     currentPlaybackState = PLAYSTATE_IDLE;
   }
-  
+  // Print the file to be played
+  playback_printf("[Playback] Starting: /%s\n", targetFile.c_str());
+
+  // Cleanup and prepare audio sources
   cleanupAudioSources();
-  
+
   fileSource = openAudioFile(targetFile);
   if (!fileSource || !fileSource->isOpen()) {
     playback_printf("[Playback] Error: File failed to open!\n");
@@ -370,7 +376,6 @@ void playSoundFromUrl(const String& url) {
   currentPlayingFile = url;
   
   if (currentPlaybackState != PLAYSTATE_IDLE) {
-    muteAmplifier();
     stopAudioStreams();
     currentPlaybackState = PLAYSTATE_IDLE;
   }
