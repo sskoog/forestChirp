@@ -201,6 +201,12 @@ String getFileCategory(const String& filename) {
     return "general";
 }
 
+static int getRandomIndex(int max) {
+    if (max <= 0) return 0;
+    uint32_t entropy = esp_random() ^ micros();
+    return entropy % max;
+}
+
 String getRandomNonSystemFile() {
     std::vector<String> candidates;
     for (const auto& file : mp3Files) {
@@ -211,7 +217,7 @@ String getRandomNonSystemFile() {
     if (candidates.empty()) {
         return "";
     }
-    int idx = random(0, candidates.size());
+    int idx = getRandomIndex(candidates.size());
     return candidates[idx];
 }
 
@@ -225,7 +231,7 @@ String getRandomFileFromFolder(const String& folderName) {
     if (candidates.empty()) {
         return "";
     }
-    int idx = random(0, candidates.size());
+    int idx = getRandomIndex(candidates.size());
     return candidates[idx];
 }
 
@@ -412,7 +418,7 @@ AudioFileSource* openRandomAudioFile(const String& startString) {
         return nullptr;
     }
     
-    int index = random(0, matches.size());
+    int index = getRandomIndex(matches.size());
     String selected = matches[index];
     Serial.printf("[FileStorage] Variety pick for prefix '%s': '/%s' (%d match%s)\n", 
                   startString.c_str(), selected.c_str(), (int)matches.size(), matches.size() > 1 ? "es" : "");
