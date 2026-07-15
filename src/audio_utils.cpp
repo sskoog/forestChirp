@@ -348,8 +348,7 @@ bool AudioState::transitionToStreaming() {
   } else {
     // Clear the I2S buffer, should there be too much silence stored.
     audioOut->ClearDmaBuffer();
-    // Decode the first chunk of data from the audio file, until the I2S buffer is full.
-    success = mp3->loop();
+    success = mp3->isRunning();
   }
   
   if (success) {
@@ -401,10 +400,12 @@ void task_audio(void *pvParameters) {
 
     if (audioMutex && xSemaphoreTake(audioMutex, 0) == pdTRUE) {
       if (stopRequestPending) {
+        Serial.println("[Playback] task_audio detected stopRequestPending = true");
         localStop = true;
         stopRequestPending = false;
       }
       if (playRequest.pending) {
+        Serial.printf("[Playback] task_audio detected playRequest.pending = true for %s\n", playRequest.filename);
         localPending = true;
         playRequest.pending = false;
         strncpy(localFilename, (const char*)playRequest.filename, sizeof(localFilename) - 1);
@@ -492,10 +493,11 @@ void audio_streaming_state() {
       vTaskDelay(1); 
       return;
     } else {
+      uint32_t start_time = playStartTime;
       audioState.previousStartTime = playStartTime;
       audioState.previousEndTime = now;
       audioState.transitionToIdle();
-      playback_printf("[Playback] Finished playing. Duration: %lu ms\n", now - playStartTime);
+      playback_printf("[Playback] Finished playing. Duration: %lu ms\n", now - start_time);
       return;
     }
   } else if (wavGen && wavGen->isRunning()) {

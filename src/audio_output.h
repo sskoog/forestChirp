@@ -245,6 +245,11 @@ public:
     }
 
     virtual bool ConsumeSample(int16_t sample[2]) override {
+        extern volatile bool stopRequestPending;
+        if (stopRequestPending) {
+            return false;
+        }
+        
         // Apply 1st-order high-pass filter (processFirstOrderHP)
         float hp_val = processFirstOrderHP( (float)sample[0] );
         
