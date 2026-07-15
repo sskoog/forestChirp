@@ -379,6 +379,9 @@ void AudioState::transitionToIdle() {
   if (wavGen && wavGen->isRunning()) {
     wavGen->stop();
   }
+  if (audioOut) {
+    audioOut->ClearDmaBuffer();
+  }
   
   cleanupAudioSources();
   

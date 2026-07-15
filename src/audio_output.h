@@ -148,6 +148,12 @@ public:
         return WriteSilence_samples(frames);
     }
     
+    void ClearDmaBuffer() {
+        if (i2sOn) {
+            i2s_zero_dma_buffer((i2s_port_t)portNo);
+        }
+    }
+    
     virtual bool SetRate(int hz) override {
         if (currentSampleRate == hz) {
             return true;
