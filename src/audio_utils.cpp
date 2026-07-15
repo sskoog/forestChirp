@@ -108,17 +108,42 @@ void setTargetVolume_pct(int pct) {
 }
 
 void muteAmplifier() {
+    // Set AMP_SD_PIN to low to mute the power amplifier
+    // This will electrically put the TPA-amplifier in shutdown mode (as per datasheet)
+    // This sinal is low-pass filtered in hardware on the TPA-board, it needs some milliseconds to propagate.
+    // Note: Vbat sampling is NOT possible when MUTE is enabled due to HW design (pin sharing).
     pinMode(AMP_SD_PIN, OUTPUT);
     digitalWrite(AMP_SD_PIN, LOW);
     ampIsMuted = true;
 }
 
 void unmuteAmplifier() {
-    pinMode(AMP_SD_PIN, OUTPUT);
-    digitalWrite(AMP_SD_PIN, HIGH);
+    // Release AMP_SD_PIN: Set as input, and external pull-up will bring it to HIGH.
+    // This signal needs some milliseconds to propagate due to LP-filter on the AMP's PCB.
+    // Sampling of Vbat can now be done, handled in task_adc
+    pinMode(AMP_SD_PIN, INPUT);
     ampIsMuted = false;
 }
 
+/**
+ * EndlessSineSource & AudioGeneratorWAV Architecture:
+ * 
+ * 1. EndlessSineSource (Data Generator):
+ *    Inherits from AudioFileSource (which normally reads files). It generates an infinite 
+ *    in-memory WAV file dynamically.
+ *    - The constructor synthesizes a 44-byte WAV header specifying 44.1kHz, 16-bit mono 
+ *      PCM audio and sets the file length to a near-infinite value (0x7FFF0000 bytes).
+ *    - The read() function outputs the pre-synthesized WAV header for the first 44 bytes read.
+ *      For all subsequent bytes, it uses sinf() to calculate real-time sine wave samples at 
+ *      the current toneFrequency.
+ * 
+ * 2. AudioGeneratorWAV (WAV Decoder):
+ *    Pulls raw PCM frames from the EndlessSineSource.
+ *    - wavGen->begin() reads and parses the 44-byte header from the source to configure 
+ *      the sample rate (44.1kHz) and bit depth on the FilteredAudioOutputI2S driver.
+ *    - wavGen->loop() continually requests bytes from the source and writes the raw 
+ *      uncompressed 16-bit PCM values directly to I2S DMA buffers.
+ */
 // Endless Sine Source for playing 5-second test tones
 class EndlessSineSource : public AudioFileSource {
 public:
