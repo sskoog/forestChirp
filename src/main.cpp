@@ -98,7 +98,7 @@ void task_lora(void *pvParameters) {
     if (TimeSyncLoRa::radioMode != 0) {
       TimeSyncLoRa::update();
     }
-    vTaskDelay(pdMS_TO_TICKS(1)); // Yield to prevent Watchdog starvation on Core 0
+    vTaskDelay(1); // Yield for 1 tick to prevent CPU starvation on Core 0
   }
 }
 
@@ -305,7 +305,7 @@ void task_main(void *pvParameters) {
     }
 
     // 14: Rate-limit the main loop to prevent 100% CPU spinning (yields to RTOS scheduler)
-    vTaskDelay(pdMS_TO_TICKS(1));
+    vTaskDelay(1);
   }
 }
 

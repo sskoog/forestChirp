@@ -188,7 +188,7 @@ namespace TimeSyncLoRa {
                 loraTxActive = false;
                 break;
             }
-            vTaskDelay(pdMS_TO_TICKS(1));
+            vTaskDelay(1);
         }
         // Force clear if we hit the limit
         if (loraTxActive) {

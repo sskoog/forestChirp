@@ -403,7 +403,7 @@ void task_audio(void *pvParameters) {
     uint32_t localStartTime = 0;
     uint32_t localDurationMs = 0;
 
-    if (audioMutex && xSemaphoreTake(audioMutex, pdMS_TO_TICKS(1)) == pdTRUE) {
+    if (audioMutex && xSemaphoreTake(audioMutex, 1) == pdTRUE) {
       if (playRequest.pending) {
         localPending = true;
         playRequest.pending = false;
@@ -429,7 +429,7 @@ void task_audio(void *pvParameters) {
       Serial.printf("[Playback] ERROR: Unknown audio state: %d\n", currentPlaybackState);
       audioState.transitionToIdle();
     }
-    vTaskDelay(pdMS_TO_TICKS(1)); 
+    vTaskDelay(1); 
   }
 }
 
@@ -442,8 +442,8 @@ void audio_idle_state() {
       setCPUfreq(CPU_FCK_MED);
     }
   }
-  // Yield to RTOS a lot more in idle state.
-  vTaskDelay(pdMS_TO_TICKS(9)); 
+  // Yield to RTOS in idle state (at least 1 tick).
+  vTaskDelay(1); 
 }
 
 void audio_ready_state() {
@@ -458,7 +458,7 @@ void audio_ready_state() {
           audioState.transitionToIdle();
           return;
         }
-        vTaskDelay(pdMS_TO_TICKS(silence_duration_ms-1));
+        vTaskDelay(1);
       } else {
         Serial.printf("[AudioState] ERROR: No audio output found. Cannot write silence. Aborting playback.\n");
         audioState.transitionToIdle();
