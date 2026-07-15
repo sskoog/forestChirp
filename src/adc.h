@@ -56,10 +56,10 @@ struct AdcRingBuffer {
   }
 };
 
-extern int pot1_r1;
-extern int pot1_r2;
-extern int pot2_r1;
-extern int pot2_r2;
+extern int pot1_v1;
+extern int pot1_v2;
+extern int pot2_v1;
+extern int pot2_v2;
 
 extern AdcRingBuffer pot1Buffer;
 extern AdcRingBuffer pot2Buffer;

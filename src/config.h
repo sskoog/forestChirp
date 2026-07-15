@@ -37,10 +37,8 @@
 // CPU clock frequency scaling configurations
 // CPU_FCK_HIGH: Used during active playback (PLAY)
 #define CPU_FCK_HIGH 160
-
 // CPU_FCK_MED: Used during active standby (STANDBY) to keep USB CDC alive
 #define CPU_FCK_MED  80
-
 // CPU_FCK_LOW: Used during low-power sleep (IDLE)
 // CAUTION! This clock rate will make the USB to fail!
 #define CPU_FCK_LOW  20
@@ -88,7 +86,7 @@
 #define DEFAULT_SAMPLE_RATE     44100   // Hz
 #define I2S_BIT_DEPTH           16      // Default I2S bit depth (16, 24, or 32 bits)
 // Digital filter settings
-#define HIGH_PASS_FREQ          150.0f  // Configurable digital high-pass filter cutoff in Hz
+#define HIGH_PASS_FREQ          200.0f  // Configurable digital high-pass filter cutoff in Hz
 // Anti-pop configuration
 //#define AUDIO_POST_GRACETIME_MS 30      // (ms) Trailing silence period before muting & stopping playback
 // Auto-playback settings

@@ -258,7 +258,7 @@ void audio_streaming_state();
 // -------------- Audio State Machine Functions -------------- //
 bool AudioState::transitionToReady(const String& source, uint32_t startTime, uint32_t duration_ms) {
   // Set CPU frequency to high
-  setCpuFrequencyMhz(CPU_FCK_HIGH);
+  setCPUfreq(CPU_FCK_HIGH);
 
   // Always go through IDLE before READY
   if (currentPlaybackState != AUDIO_IDLE) {

@@ -18,10 +18,10 @@ extern TimeSyncLoRa::NodeConfig targetNodeConfigs[5];
 extern bool pot1Connected;
 extern bool pot2Connected;
 
-int pot1_r1 = 0;
-int pot1_r2 = 0;
-int pot2_r1 = 0;
-int pot2_r2 = 0;
+int pot1_v1 = 0;
+int pot1_v2 = 0;
+int pot2_v1 = 0;
+int pot2_v2 = 0;
 
 // Define ring buffers (digital filter backbones) for all three ADC measurements.
 AdcRingBuffer pot1Buffer;
@@ -158,82 +158,45 @@ void updateAdcReadings() {
 
 
 void detect_potentiometers() {
-  // 1. Configure D6 (EXT_LED_PIN) and D7 (EXT_BUTTON_PIN) as outputs and drive them LOW
-  // to act as grounds for button/LED if D0/D1 are used as virtual grounds.
-  pinMode(EXT_LED_PIN, OUTPUT);
-  digitalWrite(EXT_LED_PIN, LOW);
-  pinMode(EXT_BUTTON_PIN, OUTPUT);
-  digitalWrite(EXT_BUTTON_PIN, LOW);
-  
-  // 2. Configure POT1_PIN (D0) and POT2_PIN (D1) as inputs with no pull-up
+  // 1. Configure POT1_PIN (D0) and POT2_PIN (D1) as inputs with no pull-up
   pinMode(POT1_PIN, INPUT);
   pinMode(POT2_PIN, INPUT);
   delay(10); // Settle voltages
   
-  // Read first pass (no pull-up)
-  pot1_r1 = analogRead(POT1_PIN);
-  pot2_r1 = analogRead(POT2_PIN);
+  // 2: Read first pass (no pull-up)
+  pot1_v1 = analogRead(POT1_PIN);
+  pot2_v1 = analogRead(POT2_PIN);
   
-  // 3. Enable internal pull-ups
+  // 3: Enable internal pull-ups
   pinMode(POT1_PIN, INPUT_PULLUP);
   pinMode(POT2_PIN, INPUT_PULLUP);
-  delay(2); // Wait for value to stabilize
+  delay(10); // Wait for value to stabilize
   
-  // Read second pass (with pull-up)
-  pot1_r2 = analogRead(POT1_PIN);
-  pot2_r2 = analogRead(POT2_PIN);
+  // 4: Read second pass (with pull-up)
+  pot1_v2 = analogRead(POT1_PIN);
+  pot2_v2 = analogRead(POT2_PIN);
   
-  // 4. Determine connection status for POT1 (D0)
+  // 5: Determine connection status for POT1 (D0)
   // Pot is connected if it is not grounded (both readings < 500) and not floating (r1 < 300 && r2 > 3800)
-  if (pot1_r1 < 500 && pot1_r2 < 500) {
+  if (pot1_v1 < 500 && pot1_v2 < 500) {
     pot1Connected = false;
-  } else if (pot1_r1 < 300 && pot1_r2 > 3800) {
+  } else if (pot1_v1 < 300 && pot1_v2 > 3800) {
     pot1Connected = false;
   } else {
     pot1Connected = true;
   }
   
-  // 5. Determine connection status for POT2 (D1)
-  if (pot2_r1 < 500 && pot2_r2 < 500) {
+  // 6: Determine connection status for POT2 (D1)
+  if (pot2_v1 < 500 && pot2_v2 < 500) {
     pot2Connected = false;
-  } else if (pot2_r1 < 300 && pot2_r2 > 3800) {
+  } else if (pot2_v1 < 300 && pot2_v2 > 3800) {
     pot2Connected = false;
   } else {
     pot2Connected = true;
   }
-  
-  // 6. Finalize pin modes and hold state for low-power sleep
-  if (TimeSyncLoRa::radioMode != 0) {
-    // In LoRa sync mode, D0 and D1 are reserved for LoRa DIO1 and BUSY.
-    // We must configure them as inputs to let the SX1262 drive them.
-    pinMode(POT1_PIN, INPUT);
-    gpio_hold_dis((gpio_num_t)POT1_PIN);
-    pinMode(POT2_PIN, INPUT);
-    gpio_hold_dis((gpio_num_t)POT2_PIN);
-  } else {
-    if (pot1Connected) {
-      pinMode(POT1_PIN, INPUT);
-      gpio_hold_dis((gpio_num_t)POT1_PIN);
-    } else {
-      pinMode(POT1_PIN, OUTPUT);
-      digitalWrite(POT1_PIN, LOW);
-      gpio_hold_en((gpio_num_t)POT1_PIN);
-    }
-    
-    if (pot2Connected) {
-      pinMode(POT2_PIN, INPUT);
-      gpio_hold_dis((gpio_num_t)POT2_PIN);
-    } else {
-      pinMode(POT2_PIN, OUTPUT);
-      digitalWrite(POT2_PIN, LOW);
-      gpio_hold_en((gpio_num_t)POT2_PIN);
-    }
-  }
-  
-  // 7. Restore D6 and D7 to default states
-  pinMode(EXT_BUTTON_PIN, INPUT_PULLUP);
-  pinMode(EXT_LED_PIN, OUTPUT);
-  digitalWrite(EXT_LED_PIN, LOW);
+  // 7: Restore pin mode to input without internal pull-up:
+  pinMode(POT1_PIN, INPUT);
+  pinMode(POT2_PIN, INPUT);
 }
 
 void initAdcReadings() {

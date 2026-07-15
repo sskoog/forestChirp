@@ -246,18 +246,30 @@ public:
 
     virtual bool ConsumeSample(int16_t sample[2]) override {
         extern volatile bool stopRequestPending;
+        extern volatile int currentDspMode;
         if (stopRequestPending) {
             return false;
         }
-        
-        // Apply 1st-order high-pass filter (processFirstOrderHP)
-        float hp_val = processFirstOrderHP( (float)sample[0] );
-        
-        // Apply IIR Hilbert phase rotation and frequency shifting
-        float processed = spatialSplitter.process(hp_val, currentSampleRate);
-        
-        int16_t val = applyGain_float(processed);
-        return writeI2SSample(val, val, I2S_BIT_DEPTH);
+        int16_t output_mono = 0;
+        float processed_mono = (float)sample[0];
+        if (currentDspMode >= 2) {
+            // Apply 1st-order high-pass filter (processFirstOrderHP)
+            processed_mono = processFirstOrderHP( processed_mono );   
+        }
+        if (currentDspMode == 3) {
+            // Apply mono IIR Hilbert phase rotation and frequency shifting
+            processed_mono = spatialSplitter.process(processed_mono, currentSampleRate);
+        }
+        if (currentDspMode == 4) {
+            // Apply stereo IIR Hilbert phase rotation and frequency shifting
+            // To be implemented!
+            //processed_mono = spatialSplitter.process(sample[0], sample[1], currentSampleRate);
+        }
+        if (currentDspMode >= 1) {
+            // Apply gain
+            output_mono = applyGain_float( processed_mono );
+        }
+        return writeI2SSample(output_mono, output_mono, I2S_BIT_DEPTH);
     }
     
 private:

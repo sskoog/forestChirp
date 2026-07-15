@@ -46,7 +46,12 @@ esp_sleep_wakeup_cause_t bootWakeupCause;
 esp_reset_reason_t bootResetReason;
 bool bootTriggeredByButton = false;
 
-// DSP Mode state
+// DSP Mode state: Controls behavior of 'ConsumeSample'
+// 0 = Disable all audio in ConsumeSamples
+// 1 = Audio on, complete bypass all filters, apply gain only
+// 2 = Audio on, 1st order highpass filter at set freq (ca 200 Hz)
+// 3 = Audio on, HP-filter + mono spatial Hilbert transform (DQS + DFS)
+// 4 = Audio on, HP-filter + stereo Hilbert transform (center + side)
 volatile int currentDspMode = 3; // Default to Mode 3 (1st-order HP filter) in sync mode
 // Class for dummy output (when no audio sink is connected)
 class NullPrint : public Print {
@@ -98,7 +103,7 @@ void task_lora(void *pvParameters) {
     if (TimeSyncLoRa::radioMode != 0) {
       TimeSyncLoRa::update();
     }
-    vTaskDelay(2); // Yield for 2 tick to prevent CPU starvation on Core 0
+    vTaskDelay(5); // Yield for 2 tick to prevent CPU starvation on Core 0
   }
 }
 
@@ -319,9 +324,6 @@ void setup() {
 
   // Init serial port (virtual over native USB)
   Serial.begin(SERIAL_BAUD_RATE);
-  
-  // Smart-detect if potentiometers are connected to D0, D1
-  detect_potentiometers();
 
   // Init internal CPU temperature sensor
   temp_sensor_config_t temp_sensor_config = TSENS_CONFIG_DEFAULT();
@@ -342,6 +344,9 @@ void setup() {
 
   // Set amplifier to default muted state
   muteAmplifier();
+
+  // Smart-detect if potentiometers are connected to D0, D1
+  detect_potentiometers();
 
   initLedsAndButtons();
   updateLedsAndButtons(); // Perform initial sample
@@ -369,12 +374,6 @@ void setup() {
 
   // Populate initial readings to fill the ring buffers immediately
   initAdcReadings();
-  
-  // Trigger initialized sound on hardware boot/reset or button-triggered wakeup
-  if (bootResetReason == ESP_RST_POWERON || bootResetReason == ESP_RST_EXT || bootTriggeredByButton) {
-    setWioLedMode(LED_MODE_ON); // Turn green LED ON
-    playInitSound = true;
-  }
 
   // ---------------- CPU 0 ------------------ //
   // Start the background LoRa updates task on Core 0
@@ -394,6 +393,11 @@ void setup() {
   // Priority 3 = Higher than main_loop_task (Priority 2) to ensure smooth playback
   xTaskCreatePinnedToCore(task_audio, "audio_task", 4096, NULL, 3, NULL, 1);
 
+  // Trigger initialized sound on hardware boot/reset or button-triggered wakeup
+  if (bootResetReason == ESP_RST_POWERON || bootResetReason == ESP_RST_EXT || bootTriggeredByButton) {
+    setWioLedMode(LED_MODE_ON); // Turn green LED ON
+    playInitSound = true;
+  }
 
 }
 
@@ -478,10 +482,19 @@ bool setCPUfreq(uint32_t freq) {
     Serial.printf("[Power] Invalid CPU frequency: %d MHz.\n", freq);
     return false;
   }
+
+
+
   // Check if CPU freq needs to be changed
   if (getCpuFrequencyMhz() != freq) {
     setCpuFrequencyMhz(freq);
     Serial.printf("[Power] Setting CPU clock to %d MHz.\n", freq);
+    // Update WIO-LED according to CPU speed
+    if (freq == CPU_FCK_HIGH) {
+      setWioLedMode(LED_MODE_ON);
+    } else {
+      setWioLedMode(LED_MODE_BLINK_SUPERSLOW);
+    }
     return true;
   }
   return false;
@@ -831,24 +844,41 @@ void printStatusSerial() {
   bool loraStatus = (TimeSyncLoRa::radioMode != 0) && TimeSyncLoRa::checkHardwareConnection();
 
   uint32_t tsyncMs = TimeSyncLoRa::getTimeSinceLastSyncMs();
-  char syncStr[16];
-  if (tsyncMs == 999999) {
-      strcpy(syncStr, "  never");
-  } else {
-      sprintf(syncStr, "%7.2f", (float)tsyncMs / 1000.0f);
-  }
 
   // 1. Header with Node letter
   Serial.printf("[Node %c] | ", 
                 'A' + NODE_ID
                 );
   
-  // 2. Up-time, Master-time, and Sync-time in seconds (2 decimals, total 7 characters)
-  Serial.printf("Time: %7.2f %7.2f %7s | ",
+  // 2. Up-time & status
+  char syncStr[16] = {0};
+  if (NODE_ID == NODE_A) {
+    // Master Node: Print master time and letters of all online nodes
+    int idx = 0;
+    for (int i = 0; i < 3; i++) {
+      if (TimeSyncLoRa::slaveTrackers[i].online) {
+        syncStr[idx++] = 'B' + i;
+      }
+    }
+    syncStr[idx] = '\0';
+    
+    Serial.printf("%7.0f Online: %5s | ",
+                (float)millis() / 1000.0f,
+                syncStr
+                );
+  } else {
+    // Slave nodes: Print slave time, master time, and sync time in seconds
+    if (tsyncMs == 999999) {
+      strcpy(syncStr, "  never");
+    } else {
+      sprintf(syncStr, "%7.0f", (float)tsyncMs / 1000.0f);
+    }
+    Serial.printf("%7.0f %7.0f %7s | ",
                 (float)millis() / 1000.0f,
                 (float)getMasterTime() / 1000.0f,
                 syncStr
                 );
+  }
 
   Serial.printf("LoRa: %s %d %s | ", 
                 TimeSyncLoRa::radioMode == 0 ? "OFF" : " ON",
@@ -928,8 +958,8 @@ void printWelcomeMessage() {
   Serial.printf("Battery Voltage:      %.2f V\n", getVbat());
   Serial.printf("CPU Temperature:      %.1f C\n", readCPUTemperature());
   Serial.printf("Pots Connected:       Pot1: %s (R1=%d, R2=%d), Pot2: %s (R1=%d, R2=%d)\n",
-                pot1Connected ? "YES" : "NO", pot1_r1, pot1_r2,
-                pot2Connected ? "YES" : "NO", pot2_r1, pot2_r2);
+                pot1Connected ? "YES" : "NO", pot1_v1, pot1_v2,
+                pot2Connected ? "YES" : "NO", pot2_v1, pot2_v2);
   Serial.printf("Temp Sensor Status:   %s\n", tempSensorOk ? "ENABLED" : "FAILED");
   Serial.printf("Filesystem Mount:     %s\n", fileSystemOk ? "MOUNTED" : "FAILED");
   Serial.printf("LoRa TimeSync Init:   %s\n", loraInitOk ? "SUCCESS" : "FAILED");

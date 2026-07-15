@@ -434,7 +434,11 @@ namespace TimeSyncLoRa {
                             response.t2 = millis();
 
                              if (startNonBlockingTransmit((uint8_t*)&response, sizeof(SyncResponsePacket))) {
-                                 Serial.printf("[LoRa] Received Slave %d sync request | Seq: %u | t0: %u. Sent response.\n", req->node_id, req->seq, req->t0);
+                                 Serial.printf("[LoRa] Received Slave %c sync request | Seq: %u | t0: %u. Sent response.\n", 
+                                    'A' + req->node_id, 
+                                    req->seq, 
+                                    req->t0
+                                );
                              }
                         } else {
                             if (!loraTxActive) {
@@ -658,6 +662,16 @@ namespace TimeSyncLoRa {
         return activeInterval - (now - lastRequestTime);
     }
 
+    static bool isTargetOnline(uint8_t target_node_id) {
+        if (target_node_id == 0xFF) {
+            // Check actual expected followers (Node B, C, D -> indices 0, 1, 2)
+            return slaveTrackers[0].online && slaveTrackers[1].online && slaveTrackers[2].online;
+        } else if (target_node_id >= 1 && target_node_id <= 3) {
+            return slaveTrackers[target_node_id - 1].online;
+        }
+        return true;
+    }
+
     static void sendWarmUpIfNeeded(uint8_t target_node_id) {
         uint32_t now = millis();
         if (now - lastMasterInteractionTime > LORA_STANDBY_TIMEOUT_MS) {
@@ -688,7 +702,47 @@ namespace TimeSyncLoRa {
     void broadcastPlayTrigger(const char* filename, uint32_t delayMs, const NodeConfig* nodeConfigs, uint8_t target_node_id) {
         if (!isMasterNode) return;
 
-        sendWarmUpIfNeeded(target_node_id);
+        bool targetOnline = isTargetOnline(target_node_id);
+        if (!targetOnline) {
+            Serial.printf("[LoRa] Target node(s) offline. Sending long-preamble Warm-Up for Node %d first...\n", target_node_id);
+            
+            // Send the long-preamble Warm-Up packet
+            {
+                SpiLock lock;
+                radioModule.setPreambleLength(LORA_IDLE_PREAMBLE_SYMS);
+                
+                WarmUpPacket warmUp;
+                warmUp.type = PacketType::WARM_UP;
+                warmUp.target_node_id = target_node_id;
+                
+                int state = radioModule.transmit((uint8_t*)&warmUp, sizeof(WarmUpPacket));
+                if (state == RADIOLIB_ERR_NONE) {
+                    Serial.println("[LoRa] Warm-Up packet transmission complete.");
+                } else {
+                    Serial.printf("[LoRa] Warm-Up transmission failed, code: %d\n", state);
+                }
+                
+                radioModule.setPreambleLength(LORA_STANDBY_PREAMBLE_SYMS);
+                setSystemState(systemState, true);
+            }
+            
+            // Wait up to 3 seconds for offline targets to wake up and sync
+            uint32_t startWait = millis();
+            const uint32_t maxWaitMs = 3000;
+            Serial.println("[LoRa] Waiting up to 3 seconds for offline targets to sync...");
+            while (millis() - startWait < maxWaitMs) {
+                vTaskDelay(pdMS_TO_TICKS(50)); // Yield to task_lora to process incoming sync requests
+                if (isTargetOnline(target_node_id)) {
+                    Serial.printf("[LoRa] Offline targets synchronized after %lu ms. Proceeding to play.\n", millis() - startWait);
+                    break;
+                }
+            }
+            if (!isTargetOnline(target_node_id)) {
+                Serial.println("[LoRa] Timeout waiting for targets to sync (some may be permanently offline). Proceeding anyway.");
+            }
+        } else {
+            sendWarmUpIfNeeded(target_node_id);
+        }
 
         waitForTxComplete();
 
