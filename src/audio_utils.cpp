@@ -32,6 +32,16 @@ static uint8_t* audioBufferMem = nullptr;
 AudioGeneratorWAV *wavGen = nullptr;
 bool enablePlaybackDebug = false;
 
+// Lock-free queues for thread-safe request dispatch from other tasks to task_audio
+struct PlayRequest {
+  volatile bool pending = false;
+  char filename[64] = {0};
+  uint32_t startTime = 0;
+  uint32_t duration_ms = 0;
+};
+volatile PlayRequest playRequest;
+volatile bool stopRequestPending = false;
+
 // -------------- Helper Functions -------------- //
 void playback_printf(const char* format, ...) {
     if (enablePlaybackDebug) {
@@ -246,7 +256,7 @@ bool AudioState::transitionToReady(const String& source, uint32_t startTime, uin
   // Set CPU frequency to high
   setCpuFrequencyMhz(CPU_FCK_HIGH);
 
-
+  // Always go through IDLE before READY
   if (currentPlaybackState != AUDIO_IDLE) {
     transitionToIdle();
   }
@@ -378,6 +388,17 @@ void AudioState::transitionToIdle() {
 // -------------- Audio Loop Task -------------- //
 void task_audio(void *pvParameters) {
   for (;;) {
+    // Handle external stop request
+    if (stopRequestPending) {
+      stopRequestPending = false;
+      audioState.transitionToIdle();
+    }
+    // Handle external play request
+    if (playRequest.pending) {
+      playRequest.pending = false;
+      audioState.transitionToReady((const char*)playRequest.filename, playRequest.startTime, playRequest.duration_ms);
+    }
+
     if (currentPlaybackState == AUDIO_IDLE) {
       audio_idle_state();
     } else if (currentPlaybackState == AUDIO_READY) {
@@ -398,8 +419,7 @@ void audio_idle_state() {
   uint32_t idle_timeout_ms = 5000;
   if ( audioState.playEndTime == 0 && (now - audioState.previousEndTime > idle_timeout_ms) ) {
     if (playStartTime == 0) {
-      Serial.printf("[Power] Setting CPU to %d MHz.\n", CPU_FCK_MED);
-      setCpuFrequencyMhz(CPU_FCK_MED);
+      setCPUfreq(CPU_FCK_MED);
     }
   }
   // Yield to RTOS a lot more in idle state.
@@ -466,13 +486,16 @@ void audio_streaming_state() {
 
 // -------------- Audio Controls -------------- //
 void stopAudioStreams() {
-  audioState.transitionToIdle();
+  stopRequestPending = true;
 }
 
 void playTestTone() {
-  audioState.transitionToIdle();
-  playback_printf("[Playback] Starting continuous sine wave generator...\n");
-  audioState.transitionToReady("TEST_TONE", false);
+  playback_printf("[Playback] Requesting continuous sine wave generator...\n");
+  strncpy((char*)playRequest.filename, "TEST_TONE", sizeof(playRequest.filename) - 1);
+  playRequest.filename[sizeof(playRequest.filename) - 1] = '\0';
+  playRequest.startTime = 0;
+  playRequest.duration_ms = 0;
+  playRequest.pending = true;
 }
 
 void printSoundFiles() {
@@ -483,9 +506,12 @@ void printSoundFiles() {
 }
 
 void playSound(const String& targetFile, uint32_t delay_ms) {
-  audioState.transitionToIdle();
-  playback_printf("[Playback] Starting: /%s\n", targetFile.c_str());
-  audioState.transitionToReady(targetFile, delay_ms);
+  playback_printf("[Playback] Requesting: /%s\n", targetFile.c_str());
+  strncpy((char*)playRequest.filename, targetFile.c_str(), sizeof(playRequest.filename) - 1);
+  playRequest.filename[sizeof(playRequest.filename) - 1] = '\0';
+  playRequest.startTime = delay_ms;
+  playRequest.duration_ms = 0;
+  playRequest.pending = true;
 }
 
 void playRandomSound() {
@@ -511,8 +537,12 @@ void playRandomAudioFile(const String& prefix) {
 }
 
 void playSoundFromURL(const String& url) {
-  printf("[Playback] Starting URL Stream: '%s'\n", url.c_str());
-  audioState.transitionToReady(url);
+  printf("[Playback] Requesting URL Stream: '%s'\n", url.c_str());
+  strncpy((char*)playRequest.filename, url.c_str(), sizeof(playRequest.filename) - 1);
+  playRequest.filename[sizeof(playRequest.filename) - 1] = '\0';
+  playRequest.startTime = 0;
+  playRequest.duration_ms = 0;
+  playRequest.pending = true;
 }
 
 void cleanupAudioSources() {

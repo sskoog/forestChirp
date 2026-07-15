@@ -229,10 +229,7 @@ namespace TimeSyncLoRa {
         } else if (state == SystemState::STANDBY) {
             targetFreq = CPU_FCK_MED;
         }
-        if (getCpuFrequencyMhz() != targetFreq) {
-            setCpuFrequencyMhz(targetFreq);
-            Serial.printf("[Power] Set CPU clock to %d MHz (%s)\n", targetFreq, systemStateToString(state));
-        }
+        setCPUfreq(targetFreq);
 
         if (!loraInitialized) return;
 

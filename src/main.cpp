@@ -498,6 +498,20 @@ void enterLightSleepIfNeeded() {
   }
 }
 
+bool setCPUfreq(uint32_t freq) {
+  // Sanity check on valid frequencies
+  if (freq != CPU_FCK_HIGH && freq != CPU_FCK_MED && freq != CPU_FCK_LOW) {
+    Serial.printf("[Power] Invalid CPU frequency: %d MHz.\n", freq);
+    return false;
+  }
+  // Check if CPU freq needs to be changed
+  if (getCpuFrequencyMhz() != freq) {
+    setCpuFrequencyMhz(freq);
+    Serial.printf("[Power] Setting CPU clock to %d MHz.\n", freq);
+    return true;
+  }
+  return false;
+}
 
 // ------------------- Helper functions ------------------- //
 
@@ -858,7 +872,7 @@ void printStatusSerial() {
   // 2. Up-time, Master-time, and Sync-time in seconds (2 decimals, total 7 characters)
   Serial.printf("Time: %7.2f %7.2f %7s | ",
                 (float)millis() / 1000.0f,
-                (float)TimeSyncLoRa::getMasterTime() / 1000.0f,
+                (float)getMasterTime() / 1000.0f,
                 syncStr
                 );
 

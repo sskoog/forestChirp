@@ -144,4 +144,6 @@
 
 
 
+bool setCPUfreq(uint32_t freq);
+
 #endif // CONFIG_H

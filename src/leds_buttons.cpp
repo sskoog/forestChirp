@@ -163,15 +163,11 @@ void onButtonSingleClick() {
       }
     } else {
       Serial.println("[Button] Slave single-press: Playing random bird sound...");
-      stopAudioStreams();
       playRandomSound();
-      playStartTime = millis();
     }
   } else {
     Serial.println("[Button] Single-press detected! Playing random bird sound...");
-    stopAudioStreams();
     playRandomSound();
-    playStartTime = millis();
   }
 }
 
