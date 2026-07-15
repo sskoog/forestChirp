@@ -405,22 +405,25 @@ void setup() {
     playInitSound = true;
   }
 
-
-  // Start the unified 50 Hz background hardware processing task on Core 1
-  // Priority 4 = Higher than audio task (Priority 3) to ensure low latency user input detection
-  xTaskCreatePinnedToCore(task_buttons_leds, "button_LED_task", 4096, NULL, 4, NULL, 1);
-
+  // ---------------- CORE 0 ------------------ //
   // Start the background LoRa updates task on Core 0
   // Priority 5 = Medium
   xTaskCreatePinnedToCore(task_lora, "lora_task", 4096, NULL, 5, NULL, 0);
+
+  // Start the custom main loop task on Core 0
+  // Priority 2 = Low
+  xTaskCreatePinnedToCore(task_main, "main_loop_task", 8192, NULL, 2, NULL, 0);
+
+  // ---------------- CORE 1 ------------------ //
+  // Start the unified 50 Hz background hardware processing task on Core 1
+  // Priority 4 = Higher than audio task (Priority 3) to ensure low latency user input detection
+  xTaskCreatePinnedToCore(task_buttons_leds, "button_LED_task", 4096, NULL, 4, NULL, 1);
 
   // Start the background audio decoding task on Core 1
   // Priority 3 = Higher than main_loop_task (Priority 2) to ensure smooth playback
   xTaskCreatePinnedToCore(task_audio, "audio_task", 4096, NULL, 3, NULL, 1);
 
-  // Start the custom main loop task on Core 1
-  // Priority 2 = Higher than buttons/leds (Priority 1) to prevent task starvation
-  xTaskCreatePinnedToCore(task_main, "main_loop_task", 8192, NULL, 2, NULL, 1);
+
 }
 
 

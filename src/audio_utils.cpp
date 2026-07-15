@@ -454,6 +454,14 @@ void audio_ready_state() {
 }
 
 void audio_streaming_state() {
+  if (stopRequestPending) {
+    stopRequestPending = false;
+    uint32_t now = getMasterTime();
+    audioState.previousStartTime = playStartTime;
+    audioState.previousEndTime = now;
+    audioState.transitionToIdle();
+    return;
+  }
   uint32_t now = getMasterTime();
   if (audioState.playEndTime != 0) {
     if (now >= audioState.playEndTime) {
