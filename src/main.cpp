@@ -900,7 +900,7 @@ void printStatusSerial() {
                 );
 
   // 5. Battery voltage and CPU temperature
-  Serial.printf("Bat: %.1f V | CPU: %.0f°C @ %d MHz) | ",
+  Serial.printf("Bat: %.1f V | CPU: %.0f°C @ %d MHz | ",
                 batVoltage,
                 cpuTemperature,
                 (int)getCpuFrequencyMhz()
