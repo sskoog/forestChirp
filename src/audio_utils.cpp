@@ -60,6 +60,7 @@ AudioFileSourceBuffer* createAudioBuffer(AudioFileSource* src, int size) {
 
 String currentPlayingFile = "";
 volatile PlaybackState currentPlaybackState = PLAYSTATE_IDLE;
+volatile bool audioTaskActive = false;
 
 // Audio decoder & output pointers
 AudioGeneratorMP3 *mp3 = nullptr;
@@ -226,6 +227,7 @@ private:
 };
 
 void stopAudioStreams() {
+  audioTaskActive = false;
   playScheduled = false; // Cancel any active scheduled play wait
   if (mp3 && mp3->isRunning()) {
       mp3->stop();
@@ -271,6 +273,7 @@ void updateTestTone() {
 void handleAudioState() {
   if (mp3 && mp3->isRunning()) {
     if (!mp3->loop()) {
+      audioTaskActive = false;
       mp3->stop();
       muteAmplifier();
       setWioLedMode(LED_MODE_OFF);
@@ -282,6 +285,7 @@ void handleAudioState() {
     }
     yield(); // Yield to RTOS to prevent USB CDC serial task starvation
   } else {
+    audioTaskActive = false;
     if (currentPlaybackState == PLAYSTATE_DECODING) {
       currentPlaybackState = PLAYSTATE_IDLE;
       currentPlayingFile = "";
@@ -299,6 +303,7 @@ void printSoundFiles() {
 }
 
 void playSound(const String& targetFile, uint8_t volume) {
+  audioTaskActive = false;
   TimeSyncLoRa::setSystemState(TimeSyncLoRa::SystemState::PLAY);
   playback_printf("[Playback] Starting: /%s\n", targetFile.c_str());
   currentPlayingFile = targetFile;
@@ -341,6 +346,7 @@ void playSound(const String& targetFile, uint8_t volume) {
 
   playStartTime = millis();
   currentPlaybackState = PLAYSTATE_DECODING;
+  audioTaskActive = true;
 }
 
 
@@ -368,6 +374,7 @@ void playRandomAudioFile(const String& prefix) {
 
 
 void playSoundFromUrl(const String& url) {
+  audioTaskActive = false;
   playback_printf("[Playback] Starting URL Stream: %s\n", url.c_str());
   currentPlayingFile = url;
   
@@ -409,6 +416,7 @@ void playSoundFromUrl(const String& url) {
 
   playStartTime = millis();
   currentPlaybackState = PLAYSTATE_DECODING;
+  audioTaskActive = true;
 }
 
 

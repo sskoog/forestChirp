@@ -170,7 +170,9 @@ void task_lora(void *pvParameters) {
 // Audio decoding task (Core 1, Priority 3)
 void task_audio(void *pvParameters) {
   for (;;) {
-    handleAudioState();
+    if (audioTaskActive) {
+      handleAudioState();
+    }
     vTaskDelay(pdMS_TO_TICKS(1)); // Yield to prevent Watchdog starvation
   }
 }
