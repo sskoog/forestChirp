@@ -323,7 +323,7 @@ void setup() {
   bootTriggeredByButton = (bootWakeupCause == ESP_SLEEP_WAKEUP_EXT0 || bootWakeupCause == ESP_SLEEP_WAKEUP_EXT1 || (getWioButtonRawState() == LOW));
 
   // Init serial port (virtual over native USB)
-  Serial.setTxBufferSize(512);
+  Serial.setTxBufferSize(1024);
   Serial.setRxBufferSize(128);
   Serial.begin(SERIAL_BAUD_RATE);
 
@@ -860,11 +860,13 @@ void printStatusSerial() {
     for (int i = 0; i < 3; i++) {
       if (TimeSyncLoRa::slaveTrackers[i].online) {
         syncStr[idx++] = 'B' + i;
+      } else {
+        syncStr[idx++] = ' ';
       }
     }
     syncStr[idx] = '\0';
     
-    Serial.printf("%7.0f | [%5s] | ",
+    Serial.printf("%7.0f | [%4s] | ",
                 (float)millis() / 1000.0f,
                 syncStr
                 );
