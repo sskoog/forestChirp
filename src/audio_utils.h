@@ -47,5 +47,6 @@ void playRandomSoundFromFolder(const String& folderName);
 void playRandomAudioFile(const String& prefix);
 void cleanupAudioSources();
 void stopAudioStreams();
+uint32_t sampleRateChecker(uint32_t sampleRate);
 
 #endif // AUDIO_UTILS_H

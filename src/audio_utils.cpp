@@ -72,37 +72,43 @@ AudioGeneratorWAV *wavGen = nullptr;
  *    - The read() function outputs the pre-synthesized WAV header for the first 44 bytes read.
  *      For all subsequent bytes, it uses sinf() to calculate real-time sine wave samples.
  */
-uint32_t roundToNearestStandardSampleRate(uint32_t sampleRate) {
-    const uint32_t standardRates[] = {8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000, 88200, 96000};
-    int numRates = sizeof(standardRates) / sizeof(standardRates[0]);
-    
-    uint32_t closestRate = standardRates[0];
-    uint32_t minDifference = abs((long)sampleRate - (long)standardRates[0]);
-    
-    for (int i = 1; i < numRates; i++) {
-        uint32_t diff = abs((long)sampleRate - (long)standardRates[i]);
-        if (diff < minDifference) {
-            minDifference = diff;
-            closestRate = standardRates[i];
-        }
-    }
-    return closestRate;
+uint32_t sampleRateChecker(uint32_t sampleRate) {
+  // Round an audio sample rate to the nearest standard sample rate.
+  const uint32_t standardRates[] = {8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000, 88200, 96000};
+  int numRates = sizeof(standardRates) / sizeof(standardRates[0]);
+  uint32_t closestRate = standardRates[0];
+  uint32_t minDifference = abs((long)sampleRate - (long)standardRates[0]);
+  for (int i = 1; i < numRates; i++) {
+      uint32_t diff = abs((long)sampleRate - (long)standardRates[i]);
+      if (diff < minDifference) {
+          minDifference = diff;
+          closestRate = standardRates[i];
+      }
+  }
+  return closestRate;
 }
 
-class EndlessSineSource : public AudioFileSource {
+class SineSource : public AudioFileSource {
 public:
-    // Constructor parameter sampleRate supports arbitrary frequencies (e.g. 11025, 22050, 32000, 44100 Hz)
-    EndlessSineSource(uint32_t sampleRate = 44100) {
+    // Constructor parameter durationSeconds determines length. If <=0.0, runs infinitely (hybrid mode)
+    // Constructor parameter sampleRate supports arbitrary standard frequencies (e.g. 11025, 22050, 32000, 44100 Hz)
+    SineSource(float durationSeconds = 0.0f, uint32_t sampleRate = 44100) {
         pos = 0;
-        uint32_t roundedRate = roundToNearestStandardSampleRate(sampleRate);
+        this->durationSeconds = durationSeconds;
+        uint32_t roundedRate = sampleRateChecker(sampleRate);
         if (roundedRate != sampleRate) {
             playback_printf("[Playback] Warning: Sample rate %u Hz rounded to nearest standard rate: %u Hz\n", sampleRate, roundedRate);
         }
         this->sampleRate = roundedRate;
         uint16_t channels = 1; // HARD-WIRED FOR MONO OUTPUT (1 channel)
         uint16_t bits_per_sample = 16; // 16-bit PCM samples
-        uint32_t bytes_per_sec = sampleRate * channels * bits_per_sample / 8;
-        uint32_t data_len = 0x7FFF0000; // Infinite length simulation
+        uint32_t bytes_per_sec = roundedRate * channels * bits_per_sample / 8;
+        
+        if (durationSeconds <= 0.0f) {
+            data_len = 0x7FFF0000; // Infinite length simulation
+        } else {
+            data_len = (uint32_t)(durationSeconds * (float)roundedRate) * 2; // Mono 16-bit = 2 bytes/sample
+        }
         
         memcpy(wav_header.riff.chunk_id, "RIFF", 4);
         wav_header.riff.chunk_size = 4 + 8 + 16 + 8 + data_len;
@@ -112,7 +118,7 @@ public:
         wav_header.format.chunk_size = 16;
         wav_header.format.format_tag = 1; // PCM
         wav_header.format.channels = channels;
-        wav_header.format.sample_per_sec = sampleRate;
+        wav_header.format.sample_per_sec = roundedRate;
         wav_header.format.avg_bytes_per_sec = bytes_per_sec;
         wav_header.format.block_align = channels * bits_per_sample / 8;
         wav_header.format.bits_per_sample = bits_per_sample;
@@ -121,11 +127,19 @@ public:
         wav_header.data.chunk_size = data_len;
     }
     
-    virtual ~EndlessSineSource() override {}
+    virtual ~SineSource() override {}
     
     virtual uint32_t read(void* data, uint32_t len) override {
         uint8_t* d = reinterpret_cast<uint8_t*>(data);
         uint32_t i = 0;
+        uint32_t totalFileSize = 44 + data_len;
+        
+        if (pos >= totalFileSize) {
+            return 0; // End Of File (EOF) reached
+        }
+        if (pos + len > totalFileSize) {
+            len = totalFileSize - pos;
+        }
         
         while (i < len) {
             uint32_t p = pos + i;
@@ -160,13 +174,15 @@ public:
     virtual bool seek(int32_t pos, int dir) override { return false; }
     virtual bool close() override { pos = 0; return true; }
     virtual bool isOpen() override { return true; }
-    virtual uint32_t getSize() override { return 0x7FFFFFFF; }
+    virtual uint32_t getSize() override { return 44 + data_len; }
     virtual uint32_t getPos() override { return pos; }
     
 private:
     float phase = 0.0f; // radians
     uint32_t pos = 0; // bytes
     uint32_t sampleRate = 44100; // Hz
+    float durationSeconds = 0.0f; // seconds
+    uint32_t data_len = 0x7FFF0000; // bytes
     
     union WavHeader {
         struct {
@@ -193,7 +209,7 @@ private:
         uint8_t bytes[44];
     } wav_header;
 };
-EndlessSineSource *sineSource = nullptr;
+SineSource *sineSource = nullptr;
 uint32_t playStartTime = 0;
 
 // Sine wave generator parameters
@@ -276,7 +292,7 @@ void playTestTone() {
   stopAudioStreams();
   
   if (!sineSource) {
-      sineSource = new EndlessSineSource();
+      sineSource = new SineSource(0.0f);
   }
   if (!wavGen) {
       wavGen = new AudioGeneratorWAV();
