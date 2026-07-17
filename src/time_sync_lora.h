@@ -102,6 +102,7 @@ namespace TimeSyncLoRa {
     //  4 = SLEEP (Maps to SX1262 SLEEP low-power mode)
     extern volatile int radioMode;
     extern volatile bool pendingSyncOkSound;
+    extern volatile bool pendingLoraFailedSleep;
 
     struct SlaveTracker {
         uint8_t nodeId;             // Node ID (1 to 4 for Slaves B to E)

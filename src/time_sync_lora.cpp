@@ -48,6 +48,8 @@ namespace TimeSyncLoRa {
 
     volatile int radioMode = 0;
     volatile bool pendingSyncOkSound = false;
+    volatile bool pendingLoraFailedSleep = false;
+    static volatile uint32_t bootTimeMs = 0;
 
     SlaveTracker slaveTrackers[4] = {
         {1, false, 0, 0, {255, 0, 0}, 0}, // Node B (Slave 1)
@@ -320,6 +322,8 @@ namespace TimeSyncLoRa {
         beaconSequence = 0;
         dio1Fired = false;
         lastDio1Micros = 0;
+        bootTimeMs = millis();
+        pendingLoraFailedSleep = false;
 
         // Initialize state machine tracker states
         systemState = SystemState::STANDBY;
@@ -439,6 +443,15 @@ namespace TimeSyncLoRa {
         }
         // Slave Node Logic
         else {
+            // Handle boot timeout if not yet synchronized (keep awake for 60 seconds)
+            if (!synchronized && !pendingLoraFailedSleep) {
+                if (now - bootTimeMs > 60000) {
+                    Serial.println("[LoRa] Slave failed to sync within 60 seconds of boot/wake. Playing 'lora_failed.mp3' and entering low-power mode...");
+                    playSound("lora_failed.mp3");
+                    pendingLoraFailedSleep = true;
+                }
+            }
+
             // Handle standby inactivity timeout
             if (systemState == SystemState::STANDBY) {
                 if (now - lastStandbyActivityTime > LORA_STANDBY_TIMEOUT_MS) {
