@@ -290,16 +290,16 @@ void task_main(void *pvParameters) {
 
     // 10.5: Handle sync failure deep sleep transition after audio finishes playing
     static uint32_t failedSleepTime = 0;
-    if (TimeSyncLoRa::pendingLoraFailedSleep) {
+    if (TimeSyncLoRa::pendingRadioFailedSleep) {
       if (failedSleepTime == 0) {
         failedSleepTime = millis();
       }
       bool isAudioActive = (mp3 && mp3->isRunning()) || (wavGen && wavGen->isRunning());
       if (millis() - failedSleepTime > 500) {
         if (!isAudioActive) {
-          TimeSyncLoRa::pendingLoraFailedSleep = false;
+          TimeSyncLoRa::pendingRadioFailedSleep = false;
           failedSleepTime = 0;
-          Serial.println("[LoRa] 'lora_failed.mp3' playback completed. Entering permanent low-power deep sleep...");
+          Serial.println("[LoRa] 'radio_failed.mp3' playback completed. Entering permanent low-power deep sleep...");
           Serial.flush();
           // Wake up on button press (ext1 wakeup)
           esp_sleep_enable_ext1_wakeup(1ULL << 21, ESP_EXT1_WAKEUP_ANY_LOW);

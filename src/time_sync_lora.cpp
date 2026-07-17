@@ -48,8 +48,10 @@ namespace TimeSyncLoRa {
 
     volatile int radioMode = 0;
     volatile bool pendingSyncOkSound = false;
-    volatile bool pendingLoraFailedSleep = false;
+    volatile bool pendingRadioFailedSleep = false;
     static volatile uint32_t bootTimeMs = 0;
+    static volatile bool pendingHeartbeat = false;
+    static volatile uint64_t heartbeatTxTimeUs = 0;
 
     SlaveTracker slaveTrackers[4] = {
         {1, false, 0, 0, {255, 0, 0}, 0}, // Node B (Slave 1)
@@ -323,7 +325,8 @@ namespace TimeSyncLoRa {
         dio1Fired = false;
         lastDio1Micros = 0;
         bootTimeMs = millis();
-        pendingLoraFailedSleep = false;
+        pendingRadioFailedSleep = false;
+        pendingHeartbeat = false;
 
         // Initialize state machine tracker states
         systemState = SystemState::STANDBY;
@@ -405,6 +408,16 @@ namespace TimeSyncLoRa {
         if (isMasterNode) {
             // Broadcast beacon every 10 seconds
             if (now - lastBeaconMs >= 10000) {
+                // Before sending the new beacon, check which slaves responded to the previous beacon
+                for (int i = 0; i < 4; i++) {
+                    if (slaveTrackers[i].online) {
+                        if (slaveTrackers[i].lastSeenTimestamp < lastBeaconMs) {
+                            slaveTrackers[i].online = false;
+                            Serial.printf("[LoRa] Slave %c missed heartbeat. Marked OFFLINE.\n", 'B' + i);
+                        }
+                    }
+                }
+
                 lastBeaconMs = now;
 
                 SyncBeaconPacket beacon;
@@ -429,14 +442,29 @@ namespace TimeSyncLoRa {
                 radioModule.startReceive();
             }
 
-            // Master still polls for incoming packets
+            // Master still polls for incoming packets (TDMA heartbeats)
             if (dio1Fired) {
                 dio1Fired = false;
                 SpiLock lock;
                 size_t len = radioModule.getPacketLength();
                 if (len > 0 && len <= 64) {
                     uint8_t rxBuf[64] = {0};
-                    radioModule.readData(rxBuf, len);
+                    int state = radioModule.readData(rxBuf, len);
+                    if (state == RADIOLIB_ERR_NONE) {
+                        PacketType type = (PacketType)rxBuf[0];
+                        if (type == PacketType::SYNC_REQUEST && len >= sizeof(SyncRequestPacket)) {
+                            SyncRequestPacket* req = (SyncRequestPacket*)rxBuf;
+                            if (req->node_id >= 1 && req->node_id <= 4) {
+                                int trackerIdx = req->node_id - 1;
+                                slaveTrackers[trackerIdx].online = true;
+                                slaveTrackers[trackerIdx].lastSeenTimestamp = millis();
+                                slaveTrackers[trackerIdx].vBat = req->vBat;
+                                triggerWioLoRaBlink();
+                                Serial.printf("[LoRa] Master tracked Slave %c ONLINE | vBat: %.1fV\n", 
+                                              'A' + req->node_id, (float)req->vBat / 10.0f);
+                            }
+                        }
+                    }
                 }
                 radioModule.startReceive();
             }
@@ -444,12 +472,36 @@ namespace TimeSyncLoRa {
         // Slave Node Logic
         else {
             // Handle boot timeout if not yet synchronized (keep awake for 60 seconds)
-            if (!synchronized && !pendingLoraFailedSleep) {
+            if (!synchronized && !pendingRadioFailedSleep) {
                 if (now - bootTimeMs > 60000) {
-                    Serial.println("[LoRa] Slave failed to sync within 60 seconds of boot/wake. Playing 'lora_failed.mp3' and entering low-power mode...");
-                    playSound("lora_failed.mp3");
-                    pendingLoraFailedSleep = true;
+                    Serial.println("[LoRa] Slave failed to sync within 60 seconds of boot/wake. Playing 'radio_failed.mp3' and entering low-power mode...");
+                    playSound("radio_failed.mp3");
+                    pendingRadioFailedSleep = true;
                 }
+            }
+
+            // Check and send scheduled TDMA Heartbeat response
+            if (pendingHeartbeat && (esp_timer_get_time() >= heartbeatTxTimeUs)) {
+                pendingHeartbeat = false;
+
+                SyncRequestPacket response;
+                response.type = PacketType::SYNC_REQUEST;
+                response.node_id = NODE_ID;
+                response.vBat = (uint8_t)constrain(roundf(getVbat() * 10.0f), 0, 255);
+                response.seq = ++beaconSequence;
+                response.t0 = millis();
+
+                SpiLock lock;
+                radioModule.setPreambleLength(LORA_STANDBY_PREAMBLE_SYMS);
+                int state = radioModule.transmit((uint8_t*)&response, sizeof(SyncRequestPacket));
+                if (state == RADIOLIB_ERR_NONE) {
+                    Serial.printf("[LoRa] Sent TDMA Heartbeat slot %d | vBat: %.1fV\n", NODE_ID, getVbat());
+                } else {
+                    Serial.printf("[LoRa] Failed to send TDMA Heartbeat, code: %d\n", state);
+                }
+
+                // Return to continuous RX
+                radioModule.startReceive();
             }
 
             // Handle standby inactivity timeout
@@ -517,6 +569,10 @@ namespace TimeSyncLoRa {
                                 }
                                 clockOffset = (int32_t)(clockOffsetUs / 1000);
                             }
+
+                            // Schedule TDMA Heartbeat response
+                            heartbeatTxTimeUs = rxTimeUs + NODE_ID * 100000ULL;
+                            pendingHeartbeat = true;
                         }
                         else if (type == PacketType::WARM_UP && len >= sizeof(WarmUpPacket)) {
                             WarmUpPacket* warm = (WarmUpPacket*)rxBuf;
@@ -620,6 +676,10 @@ namespace TimeSyncLoRa {
         
         if (!synchronized) {
             return 0; // Do not sleep, stay awake to acquire beacon
+        }
+        
+        if (pendingHeartbeat) {
+            return 0; // Remain awake to transmit TDMA heartbeat
         }
         
         // Slave sleep calculation in microsecond domain
