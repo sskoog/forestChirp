@@ -288,7 +288,7 @@ void task_main(void *pvParameters) {
       }
     }
 
-    // 10.5: Handle sync failure deep sleep transition after audio finishes playing
+    // 10.5: Handle sync failure transition to low-power IDLE after audio finishes playing
     static uint32_t failedSleepTime = 0;
     if (TimeSyncLoRa::pendingRadioFailedSleep) {
       if (failedSleepTime == 0) {
@@ -299,11 +299,9 @@ void task_main(void *pvParameters) {
         if (!isAudioActive) {
           TimeSyncLoRa::pendingRadioFailedSleep = false;
           failedSleepTime = 0;
-          Serial.println("[LoRa] 'radio_failed.mp3' playback completed. Entering permanent low-power deep sleep...");
+          Serial.println("[LoRa] 'radio_failed.mp3' playback completed. Transitioning to low-power IDLE mode...");
           Serial.flush();
-          // Wake up on button press (ext1 wakeup)
-          esp_sleep_enable_ext1_wakeup(1ULL << 21, ESP_EXT1_WAKEUP_ANY_LOW);
-          esp_deep_sleep_start();
+          TimeSyncLoRa::setSystemState(TimeSyncLoRa::SystemState::IDLE, true);
         }
       }
     } else {
@@ -429,38 +427,13 @@ void setup() {
 
 // ------------------- Sleep transition helpers ------------------- //
 void goToSleep() {
-#if (DEBUG_NO_SLEEP == 1)
-  Serial.println("[Power] DEBUG_NO_SLEEP is active. Skipping deep sleep...");
-  return;
-#endif
-
-  Serial.println("[Power] Transitioning to Deep Sleep...");
+  Serial.println("[Power] Transitioning to low-power IDLE (Light Sleep)...");
   
   muteAmplifier();
   setXiaoLedMode(LED_MODE_OFF);
   setWioLedMode(LED_MODE_OFF);
   
-  gpio_hold_en(GPIO_NUM_3); // D2 / GPIO 3
-  gpio_deep_sleep_hold_en();
-  
-  TimeSyncLoRa::sleep();
-
-  esp_sleep_enable_timer_wakeup(AUTO_PLAY_INTERVAL * 1000ULL);
-  
-  rtc_gpio_init(GPIO_NUM_4);
-  rtc_gpio_set_direction(GPIO_NUM_4, RTC_GPIO_MODE_INPUT_ONLY);
-  rtc_gpio_pullup_en(GPIO_NUM_4);
-  rtc_gpio_pulldown_dis(GPIO_NUM_4);
-  
-  esp_sleep_enable_ext1_wakeup(1ULL << GPIO_NUM_4, ESP_EXT1_WAKEUP_ANY_LOW);
-
-  printPinStatus();
-
-  Serial.println("[Power] Deep Sleep active. Goodnight. Waiting 5s before shutting down USB...");
-  Serial.flush();
-  vTaskDelay(pdMS_TO_TICKS(5000));
-  
-  esp_deep_sleep_start();
+  TimeSyncLoRa::setSystemState(TimeSyncLoRa::SystemState::IDLE, true);
 }
 
 

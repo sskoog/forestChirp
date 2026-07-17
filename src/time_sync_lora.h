@@ -13,7 +13,7 @@ namespace TimeSyncLoRa {
         SYNC_RESPONSE = 0x02,
         PLAY_TRIGGER = 0x03,
         NODE_A_DATA = 0x04,
-        WARM_UP = 0x05,
+        WAKE_UP = 0x05,
         SYNC_BEACON = 0x06
     };
 
@@ -68,8 +68,8 @@ namespace TimeSyncLoRa {
         NodeConfig nodeConfigs[4]; // Spatial configurations for nodes B to E
     };
 
-    struct __attribute__((packed)) WarmUpPacket {
-        PacketType type;      // WARM_UP
+    struct __attribute__((packed)) WakeUpPacket {
+        PacketType type;      // WAKE_UP
         uint8_t target_node_id; // 0xFF = Broadcast, 0-4 = specific Node ID index
     };
 

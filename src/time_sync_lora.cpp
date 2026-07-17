@@ -377,17 +377,17 @@ namespace TimeSyncLoRa {
         loraInitialized = true;
 
         if (isMasterNode) {
-            Serial.println("[LoRa] Master Node booted/reset. Broadcasting startup WARM_UP to all nodes...");
+            Serial.println("[LoRa] Master Node booted/reset. Broadcasting startup WAKE_UP to all nodes...");
             SpiLock lock;
             radioModule.setPreambleLength(LORA_IDLE_PREAMBLE_SYMS);
-            WarmUpPacket warmUp;
-            warmUp.type = PacketType::WARM_UP;
-            warmUp.target_node_id = 0xFF; // Broadcast to all
-            int warm_state = radioModule.transmit((uint8_t*)&warmUp, sizeof(WarmUpPacket));
+            WakeUpPacket wakeUp;
+            wakeUp.type = PacketType::WAKE_UP;
+            wakeUp.target_node_id = 0xFF; // Broadcast to all
+            int warm_state = radioModule.transmit((uint8_t*)&wakeUp, sizeof(WakeUpPacket));
             if (warm_state == RADIOLIB_ERR_NONE) {
-                Serial.println("[LoRa] Startup WARM_UP packet broadcast complete.");
+                Serial.println("[LoRa] Startup WAKE_UP packet broadcast complete.");
             } else {
-                Serial.printf("[LoRa] Startup WARM_UP broadcast failed, code: %d\n", warm_state);
+                Serial.printf("[LoRa] Startup WAKE_UP broadcast failed, code: %d\n", warm_state);
             }
             radioModule.setPreambleLength(LORA_STANDBY_PREAMBLE_SYMS);
             radioModule.startReceive();
@@ -525,7 +525,7 @@ namespace TimeSyncLoRa {
                         triggerWioLoRaBlink();
                         PacketType type = (PacketType)rxBuf[0];
                         
-                        if (type == PacketType::PLAY_TRIGGER || type == PacketType::WARM_UP) {
+                        if (type == PacketType::PLAY_TRIGGER || type == PacketType::WAKE_UP) {
                             lastStandbyActivityTime = now;
                         }
 
@@ -574,13 +574,13 @@ namespace TimeSyncLoRa {
                             heartbeatTxTimeUs = rxTimeUs + NODE_ID * 100000ULL;
                             pendingHeartbeat = true;
                         }
-                        else if (type == PacketType::WARM_UP && len >= sizeof(WarmUpPacket)) {
-                            WarmUpPacket* warm = (WarmUpPacket*)rxBuf;
-                            if (warm->target_node_id == 0xFF || warm->target_node_id == NODE_ID) {
-                                Serial.printf("[LoRa] Received Warm-Up packet targeted at Node: %d. Transitioning to STANDBY.\n", warm->target_node_id);
+                        else if (type == PacketType::WAKE_UP && len >= sizeof(WakeUpPacket)) {
+                            WakeUpPacket* wake = (WakeUpPacket*)rxBuf;
+                            if (wake->target_node_id == 0xFF || wake->target_node_id == NODE_ID) {
+                                Serial.printf("[LoRa] Received Wake-Up packet targeted at Node: %d. Transitioning to STANDBY.\n", wake->target_node_id);
                                 setSystemState(SystemState::STANDBY);
                             } else {
-                                Serial.printf("[LoRa] Ignored Warm-Up packet targeted at Node: %d (this is Node: %d)\n", warm->target_node_id, NODE_ID);
+                                Serial.printf("[LoRa] Ignored Wake-Up packet targeted at Node: %d (this is Node: %d)\n", wake->target_node_id, NODE_ID);
                             }
                         }
                         else if (type == PacketType::PLAY_TRIGGER && len >= sizeof(PlayTriggerPacket)) {
@@ -710,24 +710,24 @@ namespace TimeSyncLoRa {
         return true;
     }
 
-    static void sendWarmUpIfNeeded(uint8_t target_node_id) {
+    static void sendWakeUpIfNeeded(uint8_t target_node_id) {
         uint32_t now = millis();
         if (now - lastMasterInteractionTime > LORA_STANDBY_TIMEOUT_MS) {
-            Serial.printf("[LoRa] Slaves assumed in IDLE. Sending Warm-Up packet for Node %d (long preamble)...\n", target_node_id);
+            Serial.printf("[LoRa] Slaves assumed in IDLE. Sending Wake-Up packet for Node %d (long preamble)...\n", target_node_id);
             
             SpiLock lock;
             
             radioModule.setPreambleLength(LORA_IDLE_PREAMBLE_SYMS);
             
-            WarmUpPacket warmUp;
-            warmUp.type = PacketType::WARM_UP;
-            warmUp.target_node_id = target_node_id;
+            WakeUpPacket wakeUp;
+            wakeUp.type = PacketType::WAKE_UP;
+            wakeUp.target_node_id = target_node_id;
             
-            int state = radioModule.transmit((uint8_t*)&warmUp, sizeof(WarmUpPacket));
+            int state = radioModule.transmit((uint8_t*)&wakeUp, sizeof(WakeUpPacket));
             if (state == RADIOLIB_ERR_NONE) {
-                Serial.println("[LoRa] Warm-Up packet transmission complete.");
+                Serial.println("[LoRa] Wake-Up packet transmission complete.");
             } else {
-                Serial.printf("[LoRa] Warm-Up transmission failed, code: %d\n", state);
+                Serial.printf("[LoRa] Wake-Up transmission failed, code: %d\n", state);
             }
             
             radioModule.setPreambleLength(LORA_STANDBY_PREAMBLE_SYMS);
@@ -742,22 +742,22 @@ namespace TimeSyncLoRa {
 
         bool targetOnline = isTargetOnline(target_node_id);
         if (!targetOnline) {
-            Serial.printf("[LoRa] Target node(s) offline. Sending long-preamble Warm-Up for Node %d first...\n", target_node_id);
+            Serial.printf("[LoRa] Target node(s) offline. Sending long-preamble Wake-Up for Node %d first...\n", target_node_id);
             
-            // Send the long-preamble Warm-Up packet
+            // Send the long-preamble Wake-Up packet
             {
                 SpiLock lock;
                 radioModule.setPreambleLength(LORA_IDLE_PREAMBLE_SYMS);
                 
-                WarmUpPacket warmUp;
-                warmUp.type = PacketType::WARM_UP;
-                warmUp.target_node_id = target_node_id;
+                WakeUpPacket wakeUp;
+                wakeUp.type = PacketType::WAKE_UP;
+                wakeUp.target_node_id = target_node_id;
                 
-                int state = radioModule.transmit((uint8_t*)&warmUp, sizeof(WarmUpPacket));
+                int state = radioModule.transmit((uint8_t*)&wakeUp, sizeof(WakeUpPacket));
                 if (state == RADIOLIB_ERR_NONE) {
-                    Serial.println("[LoRa] Warm-Up packet transmission complete.");
+                    Serial.println("[LoRa] Wake-Up packet transmission complete.");
                 } else {
-                    Serial.printf("[LoRa] Warm-Up transmission failed, code: %d\n", state);
+                    Serial.printf("[LoRa] Wake-Up transmission failed, code: %d\n", state);
                 }
                 
                 radioModule.setPreambleLength(LORA_STANDBY_PREAMBLE_SYMS);
@@ -779,7 +779,7 @@ namespace TimeSyncLoRa {
                 Serial.println("[LoRa] Timeout waiting for targets to sync (some may be permanently offline). Proceeding anyway.");
             }
         } else {
-            sendWarmUpIfNeeded(target_node_id);
+            sendWakeUpIfNeeded(target_node_id);
         }
 
         waitForTxComplete();
