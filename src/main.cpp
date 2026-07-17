@@ -489,16 +489,19 @@ bool setCPUfreq(uint32_t freq) {
 
 
 
+  // Update WIO-LED according to CPU speed and state
+  if (TimeSyncLoRa::systemState == TimeSyncLoRa::SystemState::IDLE) {
+    setWioLedMode(LED_MODE_OFF);
+  } else if (freq == CPU_FCK_HIGH) {
+    setWioLedMode(LED_MODE_ON);
+  } else {
+    setWioLedMode(LED_MODE_BLINK_SUPERSLOW);
+  }
+
   // Check if CPU freq needs to be changed
   if (getCpuFrequencyMhz() != freq) {
     setCpuFrequencyMhz(freq);
     Serial.printf("[Power] Setting CPU clock to %d MHz.\n", freq);
-    // Update WIO-LED according to CPU speed
-    if (freq == CPU_FCK_HIGH) {
-      setWioLedMode(LED_MODE_ON);
-    } else {
-      setWioLedMode(LED_MODE_BLINK_SUPERSLOW);
-    }
     return true;
   }
   return false;

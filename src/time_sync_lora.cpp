@@ -52,6 +52,7 @@ namespace TimeSyncLoRa {
     static volatile uint32_t bootTimeMs = 0;
     static volatile bool pendingHeartbeat = false;
     static volatile uint64_t heartbeatTxTimeUs = 0;
+    static volatile bool hasAchievedInitialSync = false;
 
     SlaveTracker slaveTrackers[4] = {
         {1, false, 0, 0, {255, 0, 0}, 0}, // Node B (Slave 1)
@@ -327,6 +328,7 @@ namespace TimeSyncLoRa {
         bootTimeMs = millis();
         pendingRadioFailedSleep = false;
         pendingHeartbeat = false;
+        hasAchievedInitialSync = false;
 
         // Initialize state machine tracker states
         systemState = SystemState::STANDBY;
@@ -471,8 +473,8 @@ namespace TimeSyncLoRa {
         }
         // Slave Node Logic
         else {
-            // Handle boot timeout if not yet synchronized (keep awake for 60 seconds)
-            if (!synchronized && !pendingRadioFailedSleep) {
+            // Handle boot timeout if not yet synchronized (keep awake for 60 seconds, only on initial boot/wake)
+            if (!hasAchievedInitialSync && !pendingRadioFailedSleep) {
                 if (now - bootTimeMs > 60000) {
                     Serial.println("[LoRa] Slave failed to sync within 60 seconds of boot/wake. Playing 'radio_failed.mp3' and entering low-power mode...");
                     playSound("radio_failed.mp3");
@@ -558,9 +560,8 @@ namespace TimeSyncLoRa {
                                 clockOffsetUs = currentOffsetUs;
                                 clockOffset = (int32_t)(clockOffsetUs / 1000);
                                 synchronized = true;
-                                static bool hasReceivedInitialSync = false;
-                                if (!hasReceivedInitialSync) {
-                                    hasReceivedInitialSync = true;
+                                if (!hasAchievedInitialSync) {
+                                    hasAchievedInitialSync = true;
                                     pendingSyncOkSound = true;
                                 }
                                 Serial.printf("[LoRa] Initial sync achieved | Offset: %lld us (%d ms) | ToA: %u us\n", 
