@@ -452,10 +452,10 @@ void enterLightSleepIfNeeded() {
   if (!otaModeActive && !isAudioActive ) {
     uint32_t msToNextSync = TimeSyncLoRa::getMsUntilNextSync();
     
-    // Master Node wakes up 5 ms early to prepare radio/TCXO before the interval
+    // Master Node wakes up 10 ms early to prepare radio/TCXO before the interval
     uint32_t sleepMs = msToNextSync;
     if (NODE_ID == NODE_A) {
-      sleepMs = (sleepMs > 5) ? (sleepMs - 5) : 0;
+      sleepMs = (sleepMs > 10) ? (sleepMs - 10) : 0;
     }
     
     if (sleepMs == 0) {

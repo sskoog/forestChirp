@@ -316,7 +316,7 @@ namespace TimeSyncLoRa {
         clockOffsetUs = 0;
         lastSyncTime = millis();
         hasPendingPlay = false;
-        lastBeaconMs = millis() - 30000; // Trigger beacon shortly after startup
+        lastBeaconMs = millis() - 10000; // Trigger beacon shortly after startup
         beaconSequence = 0;
         dio1Fired = false;
         lastDio1Micros = 0;
@@ -399,8 +399,8 @@ namespace TimeSyncLoRa {
 
         // Master Node Logic
         if (isMasterNode) {
-            // Broadcast beacon every 30 seconds
-            if (now - lastBeaconMs >= 30000) {
+            // Broadcast beacon every 10 seconds
+            if (now - lastBeaconMs >= 10000) {
                 lastBeaconMs = now;
 
                 SyncBeaconPacket beacon;
@@ -580,8 +580,8 @@ namespace TimeSyncLoRa {
 
     bool isSynced() {
         if (isMasterNode) return true;
-        // If we lost sync for > 90 seconds (3 missed beacons), mark as unsynced
-        if (synchronized && (millis() - lastSyncTime > 90000)) {
+        // If we lost sync for > 30 seconds (3 missed beacons), mark as unsynced
+        if (synchronized && (millis() - lastSyncTime > 30000)) {
             synchronized = false;
             Serial.println("[LoRa] Clock synchronization lost! Re-entering continuous RX search mode.");
         }
@@ -602,7 +602,7 @@ namespace TimeSyncLoRa {
         if (isMasterNode) {
             uint32_t now = millis();
             uint32_t elapsed = now - lastBeaconMs;
-            return (elapsed >= 30000) ? 0 : (30000 - elapsed);
+            return (elapsed >= 10000) ? 0 : (10000 - elapsed);
         }
         
         if (!synchronized) {
@@ -613,8 +613,8 @@ namespace TimeSyncLoRa {
         uint64_t localUs = esp_timer_get_time();
         uint64_t masterUs = localUs + clockOffsetUs;
         
-        // Find next 30-second boundary in master clock
-        uint64_t nextBeaconMasterUs = ((masterUs / 30000000ULL) + 1) * 30000000ULL;
+        // Find next 10-second boundary in master clock
+        uint64_t nextBeaconMasterUs = ((masterUs / 10000000ULL) + 1) * 10000000ULL;
         uint64_t nextBeaconLocalUs = nextBeaconMasterUs - clockOffsetUs;
         
         if (nextBeaconLocalUs <= localUs) {
