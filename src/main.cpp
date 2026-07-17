@@ -47,12 +47,12 @@ esp_reset_reason_t bootResetReason;
 bool bootTriggeredByButton = false;
 
 // DSP Mode state: Controls behavior of 'ConsumeSample'
-// 0 = Disable all audio in ConsumeSamples
-// 1 = Audio on, complete bypass all filters, apply gain only
-// 2 = Audio on, 1st order highpass filter at set freq (ca 200 Hz)
-// 3 = Audio on, HP-filter + mono spatial Hilbert transform (DQS + DFS)
-// 4 = Audio on, HP-filter + stereo Hilbert transform (center + side)
-volatile int currentDspMode = 3; // Default to Mode 3 (1st-order HP filter) in sync mode
+// 0 = Only existing HP-filter and gain (Bypass/Baseline)
+// 1 = Mono Hilbert dry/wet mix: DQS + DFS (Distributed Chorus)
+// 2 = Mono Hilbert DQS + LFO primes (Spatial Rotary)
+// 3 = Mono Hilbert DFS stepped (Fractional Heterodyning)
+// 4 = Stereo Hilbert Mid + Side + Hyper-Envelope + Chorusing
+volatile int currentDspMode = 0; // Default to Mode 0 (only existing HP-filter and gain)
 // Class for dummy output (when no audio sink is connected)
 class NullPrint : public Print {
 public:
@@ -732,11 +732,11 @@ void handleSerialCommands() {
     } 
     else if (cmd.startsWith("m")) {
       int mode = cmd.substring(1).toInt();
-      if (mode >= 1 && mode <= 5) {
+      if (mode >= 0 && mode <= 4) {
         currentDspMode = mode;
         Serial.printf("\n[Serial] DSP Mode updated to: %d\n\n", currentDspMode);
       } else {
-        Serial.println("[Serial] Error: DSP Mode must be 1 to 5");
+        Serial.println("[Serial] Error: DSP Mode must be 0 to 4");
       }
     }
     else if (cmd.startsWith("c ")) {

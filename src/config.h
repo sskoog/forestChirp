@@ -85,8 +85,9 @@
 // I2S audio and DAC configuration
 #define DEFAULT_SAMPLE_RATE     44100   // Hz
 #define I2S_BIT_DEPTH           16      // Default I2S bit depth (16, 24, or 32 bits)
-// Digital filter settings
 #define HIGH_PASS_FREQ          200.0f  // Configurable digital high-pass filter cutoff in Hz
+#define HPF_CUTOFF_CENTER       200.0f  // Standard high-pass filter cutoff in Hz (Mono/Mid/Center)
+#define HPF_CUTOFF_SIDE         500.0f  // Side channel high-pass filter cutoff in Hz
 // Anti-pop configuration
 //#define AUDIO_POST_GRACETIME_MS 30      // (ms) Trailing silence period before muting & stopping playback
 // Auto-playback settings
