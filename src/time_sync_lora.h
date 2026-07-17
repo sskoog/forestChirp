@@ -13,7 +13,8 @@ namespace TimeSyncLoRa {
         SYNC_RESPONSE = 0x02,
         PLAY_TRIGGER = 0x03,
         NODE_A_DATA = 0x04,
-        WARM_UP = 0x05
+        WARM_UP = 0x05,
+        SYNC_BEACON = 0x06
     };
 
     // Power-saving state machine states
@@ -80,6 +81,13 @@ namespace TimeSyncLoRa {
         uint16_t pot1;        // Potentiometer 1 value (scaled 0 - 65535)
         uint16_t pot2;        // Potentiometer 2 value (scaled 0 - 65535)
         uint8_t buttonState;  // Button state (0 = pressed, 1 = released)
+    };
+
+    struct __attribute__((packed)) SyncBeaconPacket {
+        PacketType type;      // SYNC_BEACON = 0x06
+        uint8_t unused;       // 1 byte padding
+        uint16_t seq;         // Sequence number
+        uint64_t t_master;    // Master's microsecond clock (esp_timer_get_time) at Tx trigger
     };
 
     // radioMode state representations:

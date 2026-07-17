@@ -451,7 +451,14 @@ void enterLightSleepIfNeeded() {
   bool isAudioActive = (mp3 && mp3->isRunning()) || (wavGen && wavGen->isRunning());
   if (!otaModeActive && !isAudioActive ) {
     uint32_t msToNextSync = TimeSyncLoRa::getMsUntilNextSync();
-    if (msToNextSync == 0) {
+    
+    // Master Node wakes up 5 ms early to prepare radio/TCXO before the interval
+    uint32_t sleepMs = msToNextSync;
+    if (NODE_ID == NODE_A) {
+      sleepMs = (sleepMs > 5) ? (sleepMs - 5) : 0;
+    }
+    
+    if (sleepMs == 0) {
       return; // Sync is due now, do not sleep
     }
     
@@ -470,8 +477,8 @@ void enterLightSleepIfNeeded() {
     // Enable wakeup on Wio Button (GPIO 21) going LOW
     esp_sleep_enable_ext1_wakeup(1ULL << 21, ESP_EXT1_WAKEUP_ANY_LOW);
     
-    // Sleep for at most msToNextSync, capped at 10 seconds for general loop housekeeping
-    uint32_t sleepMs = min(msToNextSync, (uint32_t)10000);
+    // Sleep capped at 10 seconds for general loop housekeeping
+    sleepMs = min(sleepMs, (uint32_t)10000);
     esp_sleep_enable_timer_wakeup(sleepMs * 1000ULL);
     
     esp_light_sleep_start();

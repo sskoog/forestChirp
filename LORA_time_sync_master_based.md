@@ -1,3 +1,20 @@
+# Deterministic LoRa Time Synchronization Protocol
+**Hardware:** ESP32-S3 & Semtech SX1262 (Seeed Studio XIAO ESP32S3)
+**Objective:** Master-initiated, sub-10 ms time synchronization across a distributed outdoor node network while minimizing slave battery consumption.
+
+---
+
+## 1. Architectural Paradigm Shift: Synchronous Wake-up
+Standard LoRa does not natively support synchronous connections. Shifting from a slave-polled architecture (asynchronous ALOHA) to a master-initiated broadcast requires implementing a deterministic **Time-Slotted MAC (Medium Access Control)**. 
+
+Since slaves must know *when* the beacon arrives to avoid keeping their receivers constantly active and draining the battery, all nodes must agree to enter low-power sleep modes and wake up concurrently at mathematically predictable intervals.
+
+---
+
+## 2. Sleep State Management (Light Sleep vs. Deep Sleep)
+To maintain sub-10 ms precision over 30-second sleep intervals, the system must utilize **ESP32 Light Sleep** (`esp_light_sleep_start()`), not Deep Sleep.
+
+*   **Deep Sleep Deficit:** Deep sleep shuts down the main 40 MHz XTAL and defaults to the internal 150 kHz RC oscillator, which has thermal drift exceeding 5%. Over a 30-second interval, a 5% drift yields $1.5\text{ s}$ of error, completely destroying the sub-10 ms sync window.
 *   **Light Sleep Advantage:** Light sleep keeps the main APB clock and high-resolution timers (`esp_timer`) running off the 40 MHz XTAL ($\approx 20\text{ ppm}$ tolerance), while successfully dropping the ESP32-S3 current consumption to $\approx 1.5 - 2\text{ mA}$.
 
 ---

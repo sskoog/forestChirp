@@ -60,9 +60,16 @@ namespace TimeSyncLoRa {
     static uint32_t lastStandbyActivityTime = 0;
     static uint32_t lastMasterInteractionTime = 0;
 
-    static void triggerImmediateSyncRequest();
-    static void sendSyncRequest();
+    static volatile uint64_t lastDio1Micros = 0;
+    static volatile bool dio1Fired = false;
+    static volatile int64_t clockOffsetUs = 0;
+    static volatile uint32_t lastBeaconMs = 0;
+    static volatile uint16_t beaconSequence = 0;
 
+    void IRAM_ATTR loraInterruptHandler() {
+        lastDio1Micros = esp_timer_get_time();
+        dio1Fired = true;
+    }
 
     // Radio instance using custom pins mapped in config.h
     // NSS: LORA_NSS (D3 / GPIO4)
@@ -243,9 +250,6 @@ namespace TimeSyncLoRa {
             radioModule.startReceive(); // Continuous receive for both Master and Slaves in STANDBY
             radioMode = 3;
             lastStandbyActivityTime = millis();
-            if (!isMasterNode && oldState == SystemState::IDLE) {
-                triggerImmediateSyncRequest();
-            }
         } 
         else if (state == SystemState::PLAY) {
             lastStandbyActivityTime = millis();
@@ -254,8 +258,8 @@ namespace TimeSyncLoRa {
     }
 
     bool init(bool isMaster) {
-        Serial.printf("[LoRa] Packet sizes | Request: %d, Response: %d\n", 
-                      (int)sizeof(SyncRequestPacket), (int)sizeof(SyncResponsePacket));
+        Serial.printf("[LoRa] Packet sizes | Beacon: %d, PlayTrigger: %d\n", 
+                      (int)sizeof(SyncBeaconPacket), (int)sizeof(PlayTriggerPacket));
 
         uint32_t bootFreq = CPU_FCK_MED; // Boot into Standby clock (80 MHz)
         if (getCpuFrequencyMhz() != bootFreq) {
@@ -309,8 +313,13 @@ namespace TimeSyncLoRa {
         isMasterNode = isMaster;
         synchronized = isMaster; // Master is always "synchronized" with itself
         clockOffset = 0;
+        clockOffsetUs = 0;
         lastSyncTime = millis();
         hasPendingPlay = false;
+        lastBeaconMs = millis() - 30000; // Trigger beacon shortly after startup
+        beaconSequence = 0;
+        dio1Fired = false;
+        lastDio1Micros = 0;
 
         // Initialize state machine tracker states
         systemState = SystemState::STANDBY;
@@ -328,10 +337,13 @@ namespace TimeSyncLoRa {
         radioModule.setTCXO(1.6, 128);
         int state = radioModule.begin(LORA_FREQUENCY, LORA_BANDWIDTH, LORA_SF, LORA_CR, LORA_SYNC_WORD, LORA_POWER, 8);
         if (state != RADIOLIB_ERR_NONE) {
-            Serial.printf("[LoRa] Init failed, code: %d\n", state);
+            Serial.printf("[LoRa] Radio initialization failed, code: %d\n", state);
             radioMode = -1; // SX1262 SPI error
             return false;
         }
+
+        // Attach DIO1 interrupt to capture packet timestamps in microsecond domain
+        attachInterrupt(digitalPinToInterrupt(LORA_DIO1), loraInterruptHandler, RISING);
 
         // Configure short standby preamble
         state = radioModule.setPreambleLength(LORA_STANDBY_PREAMBLE_SYMS);
@@ -373,107 +385,60 @@ namespace TimeSyncLoRa {
             radioModule.setPreambleLength(LORA_STANDBY_PREAMBLE_SYMS);
             radioModule.startReceive();
         } else {
-            triggerImmediateSyncRequest();
+            // Slaves enter receive mode continuously to lock on the first beacon
+            radioModule.startReceive();
         }
 
         return true;
     }
 
-    static void sendSyncRequest() {
-        SpiLock lock;
-
-        // Force preamble to standby (short) symbols so the exchange uses 16/20 symbols
-        radioModule.setPreambleLength(LORA_STANDBY_PREAMBLE_SYMS);
-
-        SyncRequestPacket request;
-        request.type = PacketType::SYNC_REQUEST;
-        request.node_id = NODE_ID;
-        request.vBat = (uint8_t)constrain(roundf(getVbat() * 10.0f), 0, 255);
-        request.seq = ++requestSequence;
-        request.t0 = millis();
-
-        if (startNonBlockingTransmit((uint8_t*)&request, sizeof(SyncRequestPacket))) {
-            lastRequestTime = millis();
-            slaveWaitingForResponse = true;
-            Serial.printf("[LoRa] Slave sync request sent | Seq: %u | t0: %u\n", request.seq, request.t0);
-        }
-    }
-
-    static void triggerImmediateSyncRequest() {
-        lastRequestTime = millis() - currentSyncInterval - 1;
-    }
-
     void update() {
         if (radioMode == 0) return;
-        checkTxTimeout();
+
+        uint32_t now = millis();
 
         // Master Node Logic
         if (isMasterNode) {
-            uint32_t now = millis();
-            static uint32_t lastOnlineCheck = 0;
-            if (now - lastOnlineCheck > 1000) {
-                lastOnlineCheck = now;
-                for (int i = 0; i < 4; i++) {
-                    if (slaveTrackers[i].lastSeenTimestamp != 0 && (now - slaveTrackers[i].lastSeenTimestamp > 60000)) {
-                        slaveTrackers[i].online = false;
-                    }
-                }
-            }
-            if (digitalRead(LORA_DIO1) == HIGH) {
-                uint32_t t1 = millis();
-                
-                SpiLock lock;
+            // Broadcast beacon every 30 seconds
+            if (now - lastBeaconMs >= 30000) {
+                lastBeaconMs = now;
 
+                SyncBeaconPacket beacon;
+                beacon.type = PacketType::SYNC_BEACON;
+                beacon.unused = 0;
+                beacon.seq = ++beaconSequence;
+                
+                // Record local microsecond time just before transmit
+                beacon.t_master = esp_timer_get_time();
+
+                SpiLock lock;
+                radioModule.setPreambleLength(LORA_STANDBY_PREAMBLE_SYMS);
+                int state = radioModule.transmit((uint8_t*)&beacon, sizeof(SyncBeaconPacket));
+                if (state == RADIOLIB_ERR_NONE) {
+                    Serial.printf("[LoRa] Broadcasted Sync Beacon | Seq: %u | t_master: %llu us\n", 
+                                  beacon.seq, beacon.t_master);
+                } else {
+                    Serial.printf("[LoRa] Failed to transmit Sync Beacon, code: %d\n", state);
+                }
+                
+                // Return to continuous RX
+                radioModule.startReceive();
+            }
+
+            // Master still polls for incoming packets
+            if (dio1Fired) {
+                dio1Fired = false;
+                SpiLock lock;
                 size_t len = radioModule.getPacketLength();
                 if (len > 0 && len <= 64) {
                     uint8_t rxBuf[64] = {0};
-                    int state = radioModule.readData(rxBuf, len);
-                    if (state == RADIOLIB_ERR_NONE) {
-                        triggerWioLoRaBlink();
-
-                        PacketType type = (PacketType)rxBuf[0];
-                        if (type == PacketType::SYNC_REQUEST && len >= sizeof(SyncRequestPacket)) {
-                            SyncRequestPacket* req = (SyncRequestPacket*)rxBuf;
-
-                            if (req->node_id >= 1 && req->node_id <= 4) {
-                                int trackerIdx = req->node_id - 1;
-                                slaveTrackers[trackerIdx].online = true;
-                                slaveTrackers[trackerIdx].lastSeenTimestamp = millis();
-                                slaveTrackers[trackerIdx].lastSentTimestamp = millis();
-                                slaveTrackers[trackerIdx].vBat = req->vBat;
-                            }
-
-                            SyncResponsePacket response;
-                            response.type = PacketType::SYNC_RESPONSE;
-                            response.seq = req->seq;
-                            response.t0 = req->t0;
-                            response.t1 = t1;
-                            response.t2 = millis();
-
-                             if (startNonBlockingTransmit((uint8_t*)&response, sizeof(SyncResponsePacket))) {
-                                 Serial.printf("[LoRa] Received Slave %c sync request | Seq: %u | t0: %u. Sent response.\n", 
-                                    'A' + req->node_id, 
-                                    req->seq, 
-                                    req->t0
-                                );
-                             }
-                        } else {
-                            if (!loraTxActive) {
-                                radioModule.startReceive();
-                            }
-                        }
-                    } else {
-                        if (!loraTxActive) {
-                            radioModule.startReceive();
-                        }
-                    }
+                    radioModule.readData(rxBuf, len);
                 }
+                radioModule.startReceive();
             }
         }
         // Slave Node Logic
         else {
-            uint32_t now = millis();
-
             // Handle standby inactivity timeout
             if (systemState == SystemState::STANDBY) {
                 if (now - lastStandbyActivityTime > LORA_STANDBY_TIMEOUT_MS) {
@@ -481,35 +446,12 @@ namespace TimeSyncLoRa {
                 }
             }
 
-            // Sync interval depends on current state (disabled in IDLE or PLAY)
-            uint32_t activeSyncInterval = currentSyncInterval;
-            if (systemState == SystemState::IDLE || systemState == SystemState::PLAY) {
-                activeSyncInterval = 99999999;
-            }
-
-            // 1. Periodically send a synchronization request
-            if (now - lastRequestTime > activeSyncInterval) {
-                sendSyncRequest();
-            }
-
-            // 2. Timeout for waiting for sync response (500 ms)
-            if (slaveWaitingForResponse && (now - lastRequestTime > 500)) {
-                slaveWaitingForResponse = false;
-                setSystemState(systemState, true);
-                
-                consecutiveFailedRequests++;
-                currentSyncInterval = (consecutiveFailedRequests < 5) ? 3000 : 30000;
-                
-                Serial.printf("[LoRa] Slave sync response timeout. Consecutive failed: %u. Next try in %u ms.\n", 
-                              consecutiveFailedRequests, currentSyncInterval);
-            }
-
-            // 3. Poll for the incoming response or playback triggers
-            if (digitalRead(LORA_DIO1) == HIGH) {
-                uint32_t t3 = millis();
+            // Check if dio1 interrupt fired (packet received)
+            if (dio1Fired) {
+                dio1Fired = false;
+                uint64_t rxTimeUs = lastDio1Micros;
 
                 SpiLock lock;
-
                 size_t len = radioModule.getPacketLength();
                 if (len > 0 && len <= 64) {
                     uint8_t rxBuf[64] = {0};
@@ -517,6 +459,7 @@ namespace TimeSyncLoRa {
                     if (state == RADIOLIB_ERR_NONE) {
                         triggerWioLoRaBlink();
                         PacketType type = (PacketType)rxBuf[0];
+                        
                         if (type == PacketType::PLAY_TRIGGER || type == PacketType::WARM_UP) {
                             lastStandbyActivityTime = now;
                         }
@@ -525,52 +468,48 @@ namespace TimeSyncLoRa {
                             setSystemState(SystemState::STANDBY);
                         }
 
-                        if (type == PacketType::SYNC_RESPONSE && len >= sizeof(SyncResponsePacket)) {
-                            SyncResponsePacket* resp = (SyncResponsePacket*)rxBuf;
-                            if (resp->seq == requestSequence) {
-                                int32_t rtt = (int32_t)(t3 - resp->t0) - (int32_t)(resp->t2 - resp->t1);
-                                int32_t latency = rtt / 2;
-                                int32_t currentOffset = (int32_t)(resp->t2 + latency) - (int32_t)t3;
+                        if (type == PacketType::SYNC_BEACON && len >= sizeof(SyncBeaconPacket)) {
+                            SyncBeaconPacket* beacon = (SyncBeaconPacket*)rxBuf;
+                            uint32_t toaUs = radioModule.getTimeOnAir(sizeof(SyncBeaconPacket));
+                            
+                            // True master time when packet finished receiving
+                            uint64_t masterRxTimeUs = beacon->t_master + toaUs;
+                            
+                            // offset = masterTime - localTime
+                            int64_t currentOffsetUs = (int64_t)masterRxTimeUs - (int64_t)rxTimeUs;
+                            
+                            consecutiveFailedRequests = 0;
+                            lastSyncTime = now;
 
-                                consecutiveFailedRequests = 0;
-                                currentSyncInterval = 30000 + random(-500, 500);
-
-                                if (!synchronized) {
-                                    clockOffset = currentOffset;
-                                    synchronized = true;
-                                    static bool hasReceivedInitialSync = false;
-                                    if (!hasReceivedInitialSync) {
-                                        hasReceivedInitialSync = true;
-                                        pendingSyncOkSound = true;
-                                    }
-                                } else {
-                                    int32_t diff = currentOffset - clockOffset;
-                                    if (diff < 0) diff = -diff;
-                                    if (diff > 100) {
-                                        Serial.printf("[LoRa] WARNING: Clock offset discontinuity detected (%d ms). Snapping clock offset directly.\n", (int)diff);
-                                        clockOffset = currentOffset;
-                                    } else {
-                                        clockOffset = (int32_t)(0.8f * clockOffset + 0.2f * currentOffset);
-                                    }
+                            if (!synchronized) {
+                                clockOffsetUs = currentOffsetUs;
+                                clockOffset = (int32_t)(clockOffsetUs / 1000);
+                                synchronized = true;
+                                static bool hasReceivedInitialSync = false;
+                                if (!hasReceivedInitialSync) {
+                                    hasReceivedInitialSync = true;
+                                    pendingSyncOkSound = true;
                                 }
-                                lastSyncTime = t3;
-                                Serial.printf("[LoRa] Received Master sync response | Seq: %u | RTT: %d ms | Clock Offset: %d ms | t0: %u, t1: %u, t2: %u, t3: %u | Next interval: %u ms\n", 
-                                              resp->seq, rtt, clockOffset, resp->t0, resp->t1, resp->t2, t3, currentSyncInterval);
+                                Serial.printf("[LoRa] Initial sync achieved | Offset: %lld us (%d ms) | ToA: %u us\n", 
+                                              clockOffsetUs, clockOffset, toaUs);
                             } else {
-                                Serial.printf("[LoRa] Warning: Received Master sync response with stale Seq: %u (expected: %u)\n", resp->seq, requestSequence);
+                                int64_t diff = currentOffsetUs - clockOffsetUs;
+                                if (diff < 0) diff = -diff;
+                                if (diff > 100000) { // 100 ms discontinuity
+                                    Serial.printf("[LoRa] WARNING: Clock offset discontinuity detected (%lld us). Snapping clock offset.\n", diff);
+                                    clockOffsetUs = currentOffsetUs;
+                                } else {
+                                    // Smooth filtering: 80% old + 20% new
+                                    clockOffsetUs = (int64_t)(0.8f * clockOffsetUs + 0.2f * currentOffsetUs);
+                                }
+                                clockOffset = (int32_t)(clockOffsetUs / 1000);
                             }
-
-                            if (slaveWaitingForResponse) {
-                                slaveWaitingForResponse = false;
-                                setSystemState(systemState, true);
-                            }
-                        } 
+                        }
                         else if (type == PacketType::WARM_UP && len >= sizeof(WarmUpPacket)) {
                             WarmUpPacket* warm = (WarmUpPacket*)rxBuf;
                             if (warm->target_node_id == 0xFF || warm->target_node_id == NODE_ID) {
                                 Serial.printf("[LoRa] Received Warm-Up packet targeted at Node: %d. Transitioning to STANDBY.\n", warm->target_node_id);
                                 setSystemState(SystemState::STANDBY);
-                                triggerImmediateSyncRequest();
                             } else {
                                 Serial.printf("[LoRa] Ignored Warm-Up packet targeted at Node: %d (this is Node: %d)\n", warm->target_node_id, NODE_ID);
                             }
@@ -621,44 +560,30 @@ namespace TimeSyncLoRa {
                                 Serial.printf("[LoRa] Ignored play trigger targeted at Node: %d (this is Node: %d)\n", trigger->target_node_id, NODE_ID);
                             }
                         }
-                        else if (type == PacketType::NODE_A_DATA && len >= sizeof(NodeADataPacket)) {
-                            Serial.printf("[LoRa] Received Master Pot1 update (DQS/DFS routing active): %d\n", ((NodeADataPacket*)rxBuf)->pot1);
-                        }
                     } else {
                         Serial.printf("[LoRa] Slave readData failed, code: %d\n", state);
                     }
                 }
                 
-                if (!loraTxActive) {
-                    if (systemState == SystemState::IDLE) {
-                        radioModule.startReceiveDutyCycle(LORA_IDLE_RX_MS * 1000, LORA_IDLE_SLEEP_MS * 1000);
-                    } else {
-                        radioModule.startReceive();
-                    }
-                }
+                // Return to continuous RX
+                radioModule.startReceive();
             }
         }
     }
 
     uint32_t getMasterTime() {
-        // Return Master Time
-        // If not cynced, clockOffset should be 0, and the local time is returned instead.
         if (isMasterNode) {
             return millis();
         }
-        return millis() + clockOffset;
+        return (uint32_t)((esp_timer_get_time() + clockOffsetUs) / 1000);
     }
 
     bool isSynced() {
         if (isMasterNode) return true;
-        // If in STANDBY and we lost connection for > 60 seconds, mark as unsynced
-        if (systemState == SystemState::STANDBY && (millis() - lastSyncTime > 60000)) {
-            if (synchronized) {
-                synchronized = false;
-                consecutiveFailedRequests = 0;
-                currentSyncInterval = 3000;
-                Serial.println("[LoRa] Clock synchronization lost! Re-entering fast search mode.");
-            }
+        // If we lost sync for > 90 seconds (3 missed beacons), mark as unsynced
+        if (synchronized && (millis() - lastSyncTime > 90000)) {
+            synchronized = false;
+            Serial.println("[LoRa] Clock synchronization lost! Re-entering continuous RX search mode.");
         }
         return synchronized;
     }
@@ -674,16 +599,32 @@ namespace TimeSyncLoRa {
     }
 
     uint32_t getMsUntilNextSync() {
-        if (isMasterNode) return 10000;
-        if (systemState == SystemState::IDLE || systemState == SystemState::PLAY) {
-            return 10000;
+        if (isMasterNode) {
+            uint32_t now = millis();
+            uint32_t elapsed = now - lastBeaconMs;
+            return (elapsed >= 30000) ? 0 : (30000 - elapsed);
         }
-        uint32_t now = millis();
-        uint32_t activeInterval = currentSyncInterval;
-        if (now - lastRequestTime >= activeInterval) {
+        
+        if (!synchronized) {
+            return 0; // Do not sleep, stay awake to acquire beacon
+        }
+        
+        // Slave sleep calculation in microsecond domain
+        uint64_t localUs = esp_timer_get_time();
+        uint64_t masterUs = localUs + clockOffsetUs;
+        
+        // Find next 30-second boundary in master clock
+        uint64_t nextBeaconMasterUs = ((masterUs / 30000000ULL) + 1) * 30000000ULL;
+        uint64_t nextBeaconLocalUs = nextBeaconMasterUs - clockOffsetUs;
+        
+        if (nextBeaconLocalUs <= localUs) {
             return 0;
         }
-        return activeInterval - (now - lastRequestTime);
+        
+        uint32_t msToNext = (uint32_t)((nextBeaconLocalUs - localUs) / 1000);
+        
+        // Guard Window: wake up 2 ms early (which comfortably covers the 1.5 ms guard window)
+        return (msToNext > 2) ? (msToNext - 2) : 0;
     }
 
     static bool isTargetOnline(uint8_t target_node_id) {
