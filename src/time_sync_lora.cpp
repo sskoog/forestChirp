@@ -500,8 +500,14 @@ namespace TimeSyncLoRa {
                     Serial.printf("[LoRa] Failed to send TDMA Heartbeat, code: %d\n", state);
                 }
 
-                // Return to continuous RX
-                radioModule.startReceive();
+                // Return to appropriate RX mode based on systemState
+                if (systemState == SystemState::IDLE) {
+                    radioModule.setPreambleLength(LORA_IDLE_PREAMBLE_SYMS);
+                    radioModule.startReceiveDutyCycle(LORA_IDLE_RX_MS * 1000, LORA_IDLE_SLEEP_MS * 1000);
+                } else {
+                    radioModule.setPreambleLength(LORA_STANDBY_PREAMBLE_SYMS);
+                    radioModule.startReceive();
+                }
             }
 
             // Handle standby inactivity timeout
@@ -530,7 +536,9 @@ namespace TimeSyncLoRa {
                         }
 
                         if (systemState == SystemState::IDLE) {
-                            setSystemState(SystemState::STANDBY);
+                            if (type == PacketType::PLAY_TRIGGER || type == PacketType::WAKE_UP) {
+                                setSystemState(SystemState::STANDBY);
+                            }
                         }
 
                         if (type == PacketType::SYNC_BEACON && len >= sizeof(SyncBeaconPacket)) {
@@ -634,8 +642,14 @@ namespace TimeSyncLoRa {
                     }
                 }
                 
-                // Return to continuous RX
-                radioModule.startReceive();
+                // Return to appropriate RX mode based on systemState
+                if (systemState == SystemState::IDLE) {
+                    radioModule.setPreambleLength(LORA_IDLE_PREAMBLE_SYMS);
+                    radioModule.startReceiveDutyCycle(LORA_IDLE_RX_MS * 1000, LORA_IDLE_SLEEP_MS * 1000);
+                } else {
+                    radioModule.setPreambleLength(LORA_STANDBY_PREAMBLE_SYMS);
+                    radioModule.startReceive();
+                }
             }
         }
     }

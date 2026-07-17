@@ -444,7 +444,9 @@ void audio_idle_state() {
   uint32_t idle_timeout_ms = 5000;
   if ( audioState.playEndTime == 0 && (now - audioState.previousEndTime > idle_timeout_ms) ) {
     if (playStartTime == 0) {
-      setCPUfreq(CPU_FCK_MED);
+      if (TimeSyncLoRa::systemState != TimeSyncLoRa::SystemState::IDLE) {
+        setCPUfreq(CPU_FCK_MED);
+      }
     }
   }
   // Yield to RTOS in idle state (at least 1 tick).
