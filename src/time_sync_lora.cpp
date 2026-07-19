@@ -379,19 +379,36 @@ namespace TimeSyncLoRa {
         loraInitialized = true;
 
         if (isMasterNode) {
-            Serial.println("[LoRa] Master Node booted/reset. Broadcasting startup WAKE_UP to all nodes...");
-            SpiLock lock;
-            radioModule.setPreambleLength(LORA_IDLE_PREAMBLE_SYMS);
-            WakeUpPacket wakeUp;
-            wakeUp.type = PacketType::WAKE_UP;
-            wakeUp.target_node_id = 0xFF; // Broadcast to all
-            int warm_state = radioModule.transmit((uint8_t*)&wakeUp, sizeof(WakeUpPacket));
-            if (warm_state == RADIOLIB_ERR_NONE) {
-                Serial.println("[LoRa] Startup WAKE_UP packet broadcast complete.");
-            } else {
-                Serial.printf("[LoRa] Startup WAKE_UP broadcast failed, code: %d\n", warm_state);
+            Serial.println("[LoRa] Master Node booted/reset. Broadcasting startup WAKE_UP to all nodes (3 times)...");
+            for (int r = 0; r < 3; r++) {
+                SpiLock lock;
+                radioModule.setPreambleLength(LORA_IDLE_PREAMBLE_SYMS);
+                WakeUpPacket wakeUp;
+                wakeUp.type = PacketType::WAKE_UP;
+                wakeUp.target_node_id = 0xFF; // Broadcast to all
+                int warm_state = radioModule.transmit((uint8_t*)&wakeUp, sizeof(WakeUpPacket));
+                if (warm_state == RADIOLIB_ERR_NONE) {
+                    Serial.printf("[LoRa] Startup WAKE_UP packet broadcast %d complete.\n", r + 1);
+                } else {
+                    Serial.printf("[LoRa] Startup WAKE_UP broadcast %d failed, code: %d\n", r + 1, warm_state);
+                }
+                radioModule.setPreambleLength(LORA_STANDBY_PREAMBLE_SYMS);
+                if (r < 2) {
+                    vTaskDelay(pdMS_TO_TICKS(100));
+                }
             }
-            radioModule.setPreambleLength(LORA_STANDBY_PREAMBLE_SYMS);
+            // Let's also transmit a SYNC_BEACON immediately so they can synchronize right away
+            vTaskDelay(pdMS_TO_TICKS(50));
+            {
+                SpiLock lock;
+                SyncBeaconPacket beacon;
+                beacon.type = PacketType::SYNC_BEACON;
+                beacon.unused = 0;
+                beacon.seq = ++beaconSequence;
+                beacon.t_master = esp_timer_get_time();
+                radioModule.transmit((uint8_t*)&beacon, sizeof(SyncBeaconPacket));
+                lastBeaconMs = millis();
+            }
             radioModule.startReceive();
         } else {
             // Slaves enter receive mode continuously to lock on the first beacon
@@ -474,11 +491,13 @@ namespace TimeSyncLoRa {
         // Slave Node Logic
         else {
             // Handle boot timeout if not yet synchronized (keep awake for 60 seconds, only on initial boot/wake)
-            if (!hasAchievedInitialSync && !pendingRadioFailedSleep) {
+            static bool radioFailedPlayed = false;
+            if (!hasAchievedInitialSync && !pendingRadioFailedSleep && !radioFailedPlayed) {
                 if (now - bootTimeMs > 60000) {
                     Serial.println("[LoRa] Slave failed to sync within 60 seconds of boot/wake. Playing 'radio_failed.mp3' and entering low-power mode...");
                     playSound("radio_failed.mp3");
                     pendingRadioFailedSleep = true;
+                    radioFailedPlayed = true;
                 }
             }
 
@@ -717,9 +736,9 @@ namespace TimeSyncLoRa {
 
     static bool isTargetOnline(uint8_t target_node_id) {
         if (target_node_id == 0xFF) {
-            // Check actual expected followers (Node B, C, D -> indices 0, 1, 2)
-            return slaveTrackers[0].online && slaveTrackers[1].online && slaveTrackers[2].online;
-        } else if (target_node_id >= 1 && target_node_id <= 3) {
+            // Check actual expected followers (Node B, C, D, E -> indices 0, 1, 2, 3)
+            return slaveTrackers[0].online && slaveTrackers[1].online && slaveTrackers[2].online && slaveTrackers[3].online;
+        } else if (target_node_id >= 1 && target_node_id <= 4) {
             return slaveTrackers[target_node_id - 1].online;
         }
         return true;
@@ -777,6 +796,28 @@ namespace TimeSyncLoRa {
                 
                 radioModule.setPreambleLength(LORA_STANDBY_PREAMBLE_SYMS);
                 setSystemState(systemState, true);
+            }
+
+            vTaskDelay(pdMS_TO_TICKS(50));
+
+            // Transmit immediate Sync Beacon so they can synchronize immediately
+            {
+                SpiLock lock;
+                SyncBeaconPacket beacon;
+                beacon.type = PacketType::SYNC_BEACON;
+                beacon.unused = 0;
+                beacon.seq = ++beaconSequence;
+                beacon.t_master = esp_timer_get_time();
+                
+                int state = radioModule.transmit((uint8_t*)&beacon, sizeof(SyncBeaconPacket));
+                if (state == RADIOLIB_ERR_NONE) {
+                    Serial.printf("[LoRa] Broadcasted immediate Sync Beacon after Wake-Up | Seq: %u | t_master: %llu us\n", 
+                                  beacon.seq, beacon.t_master);
+                    lastBeaconMs = millis(); // Reset periodic beacon timer
+                } else {
+                    Serial.printf("[LoRa] Failed to transmit immediate Sync Beacon, code: %d\n", state);
+                }
+                radioModule.startReceive();
             }
             
             // Wait up to 3 seconds for offline targets to wake up and sync

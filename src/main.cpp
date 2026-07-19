@@ -368,7 +368,7 @@ void setup() {
   muteAmplifier();
 
   // Smart-detect if potentiometers are connected to D0, D1
-  detect_potentiometers();
+  // detect_potentiometers();  // Disabled for deployed version
 
   initLedsAndButtons();
   updateLedsAndButtons(); // Perform initial sample
@@ -487,7 +487,12 @@ bool setCPUfreq(uint32_t freq) {
     return false;
   }
 
-
+  // Prevent scaling down CPU clock if audio is actively playing
+  bool isAudioActive = (mp3 && mp3->isRunning()) || (wavGen && wavGen->isRunning());
+  if (isAudioActive && freq < CPU_FCK_HIGH) {
+    Serial.printf("[Power] Scale-down to %d MHz blocked: Audio is active.\n", freq);
+    return false;
+  }
 
   // Update WIO-LED according to CPU speed and state
   if (TimeSyncLoRa::systemState == TimeSyncLoRa::SystemState::IDLE) {
@@ -862,7 +867,7 @@ void printStatusSerial() {
   if (NODE_ID == NODE_A) {
     // Master Node: Print master time and letters of all online nodes
     int idx = 0;
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < 4; i++) {
       if (TimeSyncLoRa::slaveTrackers[i].online) {
         syncStr[idx++] = 'B' + i;
       } else {
