@@ -570,12 +570,12 @@ void applyADCvalues() {
 
   if (NODE_ID == NODE_A) {
     // Use pot1 to set DQS on master node
-    pot1_to_dqs(NODE_ID);  
+    // pot1_to_dqs(NODE_ID);  // DISABLED
   }
 
   if (NODE_ID == NODE_A) {
     // Use pot2 to set DFS on master node
-    pot2_to_dfs(NODE_ID);
+    // pot2_to_dfs(NODE_ID);  // DISABLED
   }
 }
 
