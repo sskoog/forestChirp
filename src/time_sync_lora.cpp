@@ -54,6 +54,8 @@ namespace TimeSyncLoRa {
     static volatile uint64_t heartbeatTxTimeUs = 0;
     static volatile bool hasAchievedInitialSync = false;
 
+    // SlaveTracker vars: nodeId, online, lastSeenTimestamp, lastSentTimestamp, NodeConfig config, vBat               // Battery voltage scaled (V*10)
+    // NodeConfig vars: volume_gain, dqs_phase, dfs_freq;    
     SlaveTracker slaveTrackers[4] = {
         {1, false, 0, 0, {255, 0, 0}, 0}, // Node B (Slave 1)
         {2, false, 0, 0, {255, 0, 0}, 0}, // Node C (Slave 2)
@@ -399,16 +401,7 @@ namespace TimeSyncLoRa {
             }
             // Let's also transmit a SYNC_BEACON immediately so they can synchronize right away
             vTaskDelay(pdMS_TO_TICKS(50));
-            {
-                SpiLock lock;
-                SyncBeaconPacket beacon;
-                beacon.type = PacketType::SYNC_BEACON;
-                beacon.unused = 0;
-                beacon.seq = ++beaconSequence;
-                beacon.t_master = esp_timer_get_time();
-                radioModule.transmit((uint8_t*)&beacon, sizeof(SyncBeaconPacket));
-                lastBeaconMs = millis();
-            }
+            broadcastSyncBeacon();
             radioModule.startReceive();
         } else {
             // Slaves enter receive mode continuously to lock on the first beacon
@@ -436,29 +429,7 @@ namespace TimeSyncLoRa {
                         }
                     }
                 }
-
-                lastBeaconMs = now;
-
-                SyncBeaconPacket beacon;
-                beacon.type = PacketType::SYNC_BEACON;
-                beacon.unused = 0;
-                beacon.seq = ++beaconSequence;
-                
-                // Record local microsecond time just before transmit
-                beacon.t_master = esp_timer_get_time();
-
-                SpiLock lock;
-                radioModule.setPreambleLength(LORA_STANDBY_PREAMBLE_SYMS);
-                int state = radioModule.transmit((uint8_t*)&beacon, sizeof(SyncBeaconPacket));
-                if (state == RADIOLIB_ERR_NONE) {
-                    Serial.printf("[LoRa] Broadcasted Sync Beacon | Seq: %u | t_master: %llu us\n", 
-                                  beacon.seq, beacon.t_master);
-                } else {
-                    Serial.printf("[LoRa] Failed to transmit Sync Beacon, code: %d\n", state);
-                }
-                
-                // Return to continuous RX
-                radioModule.startReceive();
+                broadcastSyncBeacon();
             }
 
             // Master still polls for incoming packets (TDMA heartbeats)
@@ -601,6 +572,14 @@ namespace TimeSyncLoRa {
                             // Schedule TDMA Heartbeat response
                             heartbeatTxTimeUs = rxTimeUs + NODE_ID * 100000ULL;
                             pendingHeartbeat = true;
+
+                            // Dynamic volume update from the Master during active playback
+                            float masterVol = (float)beacon->volume_gain / 255.0f;
+                            // Check if volume changed (with small tolerance for rounding)
+                            if (abs(getTargetVolume_log() - masterVol) > 0.002f) {
+                                Serial.printf("[LoRa] Dynamic volume update from Master: %.3f\n", masterVol);
+                                setTargetVolume_log(masterVol);
+                            }
                         }
                         else if (type == PacketType::WAKE_UP && len >= sizeof(WakeUpPacket)) {
                             WakeUpPacket* wake = (WakeUpPacket*)rxBuf;
@@ -801,24 +780,7 @@ namespace TimeSyncLoRa {
             vTaskDelay(pdMS_TO_TICKS(50));
 
             // Transmit immediate Sync Beacon so they can synchronize immediately
-            {
-                SpiLock lock;
-                SyncBeaconPacket beacon;
-                beacon.type = PacketType::SYNC_BEACON;
-                beacon.unused = 0;
-                beacon.seq = ++beaconSequence;
-                beacon.t_master = esp_timer_get_time();
-                
-                int state = radioModule.transmit((uint8_t*)&beacon, sizeof(SyncBeaconPacket));
-                if (state == RADIOLIB_ERR_NONE) {
-                    Serial.printf("[LoRa] Broadcasted immediate Sync Beacon after Wake-Up | Seq: %u | t_master: %llu us\n", 
-                                  beacon.seq, beacon.t_master);
-                    lastBeaconMs = millis(); // Reset periodic beacon timer
-                } else {
-                    Serial.printf("[LoRa] Failed to transmit immediate Sync Beacon, code: %d\n", state);
-                }
-                radioModule.startReceive();
-            }
+            broadcastSyncBeacon();
             
             // Wait up to 1 second for offline targets to wake up and sync
             uint32_t startWait = millis();
@@ -903,6 +865,29 @@ namespace TimeSyncLoRa {
 
         Serial.printf("[LoRa] Master broadcasted play trigger: %s at time: %u (Slave: %u, Delay: %u ms)\n", 
                       filename, targetMasterTime, trigger.playTime, delayMs);
+    }
+
+    void broadcastSyncBeacon() {
+        if (!isMasterNode) return;
+        
+        SyncBeaconPacket beacon;
+        beacon.type = PacketType::SYNC_BEACON;
+        float curVol = getTargetVolume_log();
+        beacon.volume_gain = (uint8_t)constrain(roundf(curVol * 255.0f), 0, 255);
+        beacon.seq = ++beaconSequence;
+        beacon.t_master = esp_timer_get_time();
+
+        SpiLock lock;
+        radioModule.setPreambleLength(LORA_STANDBY_PREAMBLE_SYMS);
+        int state = radioModule.transmit((uint8_t*)&beacon, sizeof(SyncBeaconPacket));
+        if (state == RADIOLIB_ERR_NONE) {
+            Serial.printf("[LoRa] Broadcasted Sync Beacon | Seq: %u | t_master: %llu us | Vol: %.3f\n", 
+                          beacon.seq, beacon.t_master, curVol);
+            lastBeaconMs = millis(); // Reset periodic beacon timer
+        } else {
+            Serial.printf("[LoRa] Failed to transmit Sync Beacon, code: %d\n", state);
+        }
+        radioModule.startReceive();
     }
 
     bool checkHardwareConnection() {

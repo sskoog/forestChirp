@@ -730,6 +730,10 @@ void handleSerialCommands() {
         out->SetVolumeGain(getTargetVolume_log());
       }
       Serial.printf("\n[Serial] Volume updated to: %d%% (Gain: %.3f)\n\n", pct, getTargetVolume_log());
+      
+      if (NODE_ID == NODE_A) {
+        TimeSyncLoRa::broadcastSyncBeacon();
+      }
     } 
     else if (cmd.startsWith("d")) {
       int ms = cmd.substring(1).toInt();

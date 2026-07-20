@@ -85,10 +85,12 @@ namespace TimeSyncLoRa {
 
     struct __attribute__((packed)) SyncBeaconPacket {
         PacketType type;      // SYNC_BEACON = 0x06
-        uint8_t unused;       // 1 byte padding
+        uint8_t volume_gain;  // Master's current volume gain (0-255)
         uint16_t seq;         // Sequence number
         uint64_t t_master;    // Master's microsecond clock (esp_timer_get_time) at Tx trigger
     };
+
+
 
     // radioMode state representations:
     //  0 = Disabled / Off
@@ -130,6 +132,7 @@ namespace TimeSyncLoRa {
  
     // Playback Coordination and Data Broadcast
     void broadcastPlayTrigger(const char* filename, uint32_t delayMs, const NodeConfig* nodeConfigs, uint8_t target_node_id = 0xFF);
+    void broadcastSyncBeacon();
     bool checkPlayTrigger(char* filenameOut, uint32_t& triggerTimeOut);
     bool hasPendingTrigger();
     void sendNodeAData(uint8_t buttonState);
