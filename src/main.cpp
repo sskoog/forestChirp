@@ -63,11 +63,11 @@ static NullPrint nullPrint;
 
 // Node spatial configurations array for LoRa broadcasts
 TimeSyncLoRa::NodeConfig targetNodeConfigs[5] = {
-  {255, 0, 0},         // Node A (Master)
-  {255, 0, 0},         // Dummy
-  {255, 0, 0},         // Dummy
-  {255, 0, 0},         // Dummy
-  {255, 0, 0}          // Dummy
+  {255, 0, 0, 0},         // Node A (Master)
+  {255, 0, 0, 0},         // Dummy
+  {255, 0, 0, 0},         // Dummy
+  {255, 0, 0, 0},         // Dummy
+  {255, 0, 0, 0}          // Dummy
 };
 
 // Forward declarations
@@ -749,6 +749,9 @@ void handleSerialCommands() {
       if (mode >= 0 && mode <= 4) {
         currentDspMode = mode;
         Serial.printf("\n[Serial] DSP Mode updated to: %d\n\n", currentDspMode);
+        if (NODE_ID == NODE_A) {
+          TimeSyncLoRa::broadcastSyncBeacon();
+        }
       } else {
         Serial.println("[Serial] Error: DSP Mode must be 0 to 4");
       }

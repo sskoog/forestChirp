@@ -57,10 +57,10 @@ namespace TimeSyncLoRa {
     // SlaveTracker vars: nodeId, online, lastSeenTimestamp, lastSentTimestamp, NodeConfig config, vBat               // Battery voltage scaled (V*10)
     // NodeConfig vars: volume_gain, dqs_phase, dfs_freq;    
     SlaveTracker slaveTrackers[4] = {
-        {1, false, 0, 0, {255, 0, 0}, 0}, // Node B (Slave 1)
-        {2, false, 0, 0, {255, 0, 0}, 0}, // Node C (Slave 2)
-        {3, false, 0, 0, {255, 0, 0}, 0}, // Node D (Slave 3)
-        {4, false, 0, 0, {255, 0, 0}, 0}  // Node E (Slave 4)
+        {1, false, 0, 0, {255, 0, 0, 0}, 0}, // Node B (Slave 1)
+        {2, false, 0, 0, {255, 0, 0, 0}, 0}, // Node C (Slave 2)
+        {3, false, 0, 0, {255, 0, 0, 0}, 0}, // Node D (Slave 3)
+        {4, false, 0, 0, {255, 0, 0, 0}, 0}  // Node E (Slave 4)
     };
 
     volatile SystemState systemState = SystemState::STANDBY;
@@ -580,6 +580,13 @@ namespace TimeSyncLoRa {
                                 Serial.printf("[LoRa] Dynamic volume update from Master: %.3f\n", masterVol);
                                 setTargetVolume_log(masterVol);
                             }
+
+                            // Dynamic DSP Mode update from the Master
+                            if (currentDspMode != beacon->dsp_mode) {
+                                Serial.printf("[LoRa] Dynamic DSP Mode update from Master: %d (was %d)\n", 
+                                              beacon->dsp_mode, currentDspMode);
+                                currentDspMode = beacon->dsp_mode;
+                            }
                         }
                         else if (type == PacketType::WAKE_UP && len >= sizeof(WakeUpPacket)) {
                             WakeUpPacket* wake = (WakeUpPacket*)rxBuf;
@@ -609,8 +616,9 @@ namespace TimeSyncLoRa {
                                             setTargetVolume_log(trigger->nodeConfigs[trigger_idx].getVolume());
                                             activeDqsDegrees = trigger->nodeConfigs[trigger_idx].getDqsDegrees();
                                             activeDfsFreq_mHz = trigger->nodeConfigs[trigger_idx].getDfsFreqMhz();
-                                            Serial.printf("[LoRa] Applied immediate config for targeted Node %d (no playback): Vol=%.3f, DQS=%d deg, DFS=%d mHz\n", 
-                                                          node_idx, trigger->nodeConfigs[trigger_idx].getVolume(), activeDqsDegrees, activeDfsFreq_mHz);
+                                            currentDspMode = trigger->nodeConfigs[trigger_idx].dsp_mode;
+                                            Serial.printf("[LoRa] Applied immediate config for targeted Node %d (no playback): Vol=%.3f, DQS=%d deg, DFS=%d mHz, DSP Mode=%d\n", 
+                                                          node_idx, trigger->nodeConfigs[trigger_idx].getVolume(), activeDqsDegrees, activeDfsFreq_mHz, currentDspMode);
                                         }
                                         stopAudioStreams();
                                     } else {
@@ -623,8 +631,9 @@ namespace TimeSyncLoRa {
                                             setTargetVolume_log(trigger->nodeConfigs[trigger_idx].getVolume());
                                             activeDqsDegrees = trigger->nodeConfigs[trigger_idx].getDqsDegrees();
                                             activeDfsFreq_mHz = trigger->nodeConfigs[trigger_idx].getDfsFreqMhz();
-                                            Serial.printf("[LoRa] Applied config for targeted Node %d: Vol=%.3f, DQS=%d deg, DFS=%d mHz\n", 
-                                                          node_idx, trigger->nodeConfigs[trigger_idx].getVolume(), activeDqsDegrees, activeDfsFreq_mHz);
+                                            currentDspMode = trigger->nodeConfigs[trigger_idx].dsp_mode;
+                                            Serial.printf("[LoRa] Applied config for targeted Node %d: Vol=%.3f, DQS=%d deg, DFS=%d mHz, DSP Mode=%d\n", 
+                                                          node_idx, trigger->nodeConfigs[trigger_idx].getVolume(), activeDqsDegrees, activeDfsFreq_mHz, currentDspMode);
                                         }
                                         Serial.printf("[LoRa] Play trigger received: %s at master time: %u\n", 
                                                       pendingPlayFile, pendingPlayMasterTime);
@@ -822,10 +831,12 @@ namespace TimeSyncLoRa {
             memset(trigger.nodeConfigs, 0, sizeof(trigger.nodeConfigs));
         }
 
-        // Before sending, update the volume_gain inside nodeConfigs using the Master's current volume
+        // Before sending, update the volume_gain and dsp_mode inside nodeConfigs using the Master's current state
         float curVol = getTargetVolume_log();
+        uint8_t curDsp = (uint8_t)currentDspMode;
         for (int i = 0; i < 4; i++) {
             trigger.nodeConfigs[i].setVolume(curVol);
+            trigger.nodeConfigs[i].dsp_mode = curDsp;
         }
 
         // Update trackers for sent config and timestamp
@@ -874,6 +885,7 @@ namespace TimeSyncLoRa {
         beacon.type = PacketType::SYNC_BEACON;
         float curVol = getTargetVolume_log();
         beacon.volume_gain = (uint8_t)constrain(roundf(curVol * 255.0f), 0, 255);
+        beacon.dsp_mode = (uint8_t)currentDspMode;
         beacon.seq = ++beaconSequence;
         beacon.t_master = esp_timer_get_time();
 
@@ -881,8 +893,8 @@ namespace TimeSyncLoRa {
         radioModule.setPreambleLength(LORA_STANDBY_PREAMBLE_SYMS);
         int state = radioModule.transmit((uint8_t*)&beacon, sizeof(SyncBeaconPacket));
         if (state == RADIOLIB_ERR_NONE) {
-            Serial.printf("[LoRa] Broadcasted Sync Beacon | Seq: %u | t_master: %llu us | Vol: %.3f\n", 
-                          beacon.seq, beacon.t_master, curVol);
+            Serial.printf("[LoRa] Broadcasted Sync Beacon | Seq: %u | t_master: %llu us | Vol: %.3f | DSP Mode: %d\n", 
+                          beacon.seq, beacon.t_master, curVol, currentDspMode);
             lastBeaconMs = millis(); // Reset periodic beacon timer
         } else {
             Serial.printf("[LoRa] Failed to transmit Sync Beacon, code: %d\n", state);

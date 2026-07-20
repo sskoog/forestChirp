@@ -33,6 +33,7 @@ namespace TimeSyncLoRa {
         uint8_t volume_gain;    // 0 = mute, 255 = 1.0f max gain (scaled linearly)
         uint8_t dqs_phase;      // 0 - 255 maps to 0 - 360 degrees
         uint8_t dfs_freq;       // 0 - 255 maps to 0 - 2048 mHz (1 unit = 8 mHz)
+        uint8_t dsp_mode;       // DSP mode (0 to 4)
 
         void setVolume(float vol);
         float getVolume() const;
@@ -86,6 +87,7 @@ namespace TimeSyncLoRa {
     struct __attribute__((packed)) SyncBeaconPacket {
         PacketType type;      // SYNC_BEACON = 0x06
         uint8_t volume_gain;  // Master's current volume gain (0-255)
+        uint8_t dsp_mode;     // Master's current DSP mode (0-4)
         uint16_t seq;         // Sequence number
         uint64_t t_master;    // Master's microsecond clock (esp_timer_get_time) at Tx trigger
     };
