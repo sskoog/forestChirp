@@ -243,10 +243,11 @@ To keep airtime to a minimum (reducing collision probability and power consumpti
 
 All packets are defined as packed structures and start with a 1-byte `PacketType` header field:
 *   `0x01` — `SYNC_REQUEST`
-*   `0x02` — `SYNC_RESPONSE`
+*   `0x02` — `SYNC_RESPONSE` (unused fallback)
 *   `0x03` — `PLAY_TRIGGER`
-*   `0x04` — `NODE_A_DATA`
-*   `0x05` — `WARM_UP`
+*   `0x04` — `NODE_A_DATA` (telemetry/debug)
+*   `0x05` — `WAKE_UP`
+*   `0x06` — `SYNC_BEACON`
 
 ### Packet Types & Payloads
 
@@ -274,11 +275,12 @@ Broadcasted by the Master to trigger synchronized audio playback on one or all f
 *   **target_node_id** (1 Byte) — Target node selection (`0xFF` = Broadcast to all, `1-4` = target a specific Slave node)
 *   **playTime** (4 Bytes, uint32_t) — Scheduled Master execution timestamp for playback start
 *   **filename** (32 Bytes, char array) — Null-terminated MP3 filename to load (e.g., `/lora_sync_ok.mp3`)
-*   **nodeConfigs** (12 Bytes) — Spatial configuration parameters for nodes B to E. Each configuration takes 3 bytes:
+*   **nodeConfigs** (16 Bytes) — Spatial configuration parameters for nodes B to E. Each configuration takes 4 bytes:
     *   **volume_gain** (1 Byte) — Target playback volume gain (0 to 255 linear scaling)
     *   **dqs_phase** (1 Byte) — Target spatial delay phase rotation angle (0 to 255 mapping to 0-360 degrees)
     *   **dfs_freq** (1 Byte) — Target frequency shifting scaling index (0 to 255 mapping to 0-2048 mHz)
-*   **Total Size:** 50 Bytes
+    *   **dsp_mode** (1 Byte) — Target DSP mode (0 to 4)
+*   **Total Size:** 54 Bytes
 
 #### 4. Node A Custom Data Packet (`Packet Type = 0x04`)
 Sent by the Master Node A (optional, for telemetry/debugging).
@@ -290,11 +292,20 @@ Sent by the Master Node A (optional, for telemetry/debugging).
 *   **buttonState** (1 Byte) — Current button state (0 = pressed, 1 = released)
 *   **Total Size:** 14 Bytes
 
-#### 5. Warm Up Packet (`Packet Type = 0x05`)
+#### 5. Wake-Up Packet (`Packet Type = 0x05`)
 Broadcasted by the Master to wake follower nodes from low-power duty-cycled IDLE listening states.
 *   **PacketType** (1 Byte) — `0x05`
 *   **target_node_id** (1 Byte) — Target node selection (`0xFF` = Broadcast, `1-4` = specific node index)
 *   **Total Size:** 2 Bytes
+
+#### 6. Sync Beacon Packet (`Packet Type = 0x06`)
+Broadcasted by the Master periodically (every 10 seconds) or immediately upon volume/DSP mode changes to synchronize clock offsets and dynamically update follower nodes.
+*   **PacketType** (1 Byte) — `0x06`
+*   **volume_gain** (1 Byte) — Master's current target volume gain (0 to 255 linear scaling)
+*   **dsp_mode** (1 Byte) — Master's current DSP mode selection (0 to 4)
+*   **seq** (2 Bytes, uint16_t) — Sequence counter
+*   **t_master** (8 Bytes, uint64_t) — Master's high-resolution microsecond clock (`esp_timer_get_time()`) at transmit time
+*   **Total Size:** 13 Bytes
 
 ---
 

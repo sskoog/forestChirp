@@ -10,12 +10,12 @@ This document describes the parameters, constants, and variables for all five DS
 The DSP mode determines which spatial rendering algorithm is executed on the audio samples.
 * **Range:** 0 to 4
 * **Serial Command:** `m <mode_number>` (e.g., `m0` sets Mode 0, `m4` sets Mode 4)
-* **LoRa Sync:** Broadcasters send play triggers that synchronize the target mode across receiver nodes.
+* **LoRa Sync:** Broadcasters send play triggers that synchronize the target mode across receiver nodes on playback start. In addition, updates to the Master node's DSP mode are immediately synchronized during active playback using periodic and triggered `SYNC_BEACON` packets.
 
 ### Node Volume Gain
 Overall gain coefficient scaled linearly (0.0 to 1.0) and converted to a logarithmic gain curve inside the audio driver.
 * **Serial Command:** `v <percentage>` (e.g., `v50` sets the volume to 50%)
-* **LoRa Parameter:** Adjusted via the `volume_gain` field (0 to 255) inside the `NodeConfig` structure of the `PLAY_TRIGGER` packet.
+* **LoRa Parameter:** Adjusted via the `volume_gain` field (0 to 255) inside the `NodeConfig` structure of the `PLAY_TRIGGER` packet, or synchronized in real-time during playback via the `volume_gain` field of the `SYNC_BEACON` packet.
 
 ---
 
@@ -53,6 +53,7 @@ struct __attribute__((packed)) NodeConfig {
     uint8_t volume_gain;    // 0 = mute, 255 = 1.0f max gain (scaled linearly)
     uint8_t dqs_phase;      // 0 - 255 maps to 0 - 360 degrees
     uint8_t dfs_freq;       // 0 - 255 maps to 0 - 2048 mHz (1 unit = 8 mHz)
+    uint8_t dsp_mode;       // DSP mode (0 to 4)
 };
 ```
 These parameters are automatically decoded and applied to the receiver node's active DSP settings when receiving LoRa trigger updates.
