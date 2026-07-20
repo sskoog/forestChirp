@@ -135,34 +135,37 @@ Variable Bit Rates, Mono & Stereo (at 32k):
 
 [Audio Compression Dashboard](audio_compression_dashboard.html)
 
-================================================================================
-AUDIO COMPRESSION RESULTS TABLE
-================================================================================
-| Test Category | Filename | Sample Rate | Channels | Mode | Bitrate Setting | Size (MB / min) | Status |
+-----
+
+## AUDIO COMPRESSION RESULTS TABLE
+
+| Test Category | Filename | Sample Rate (kHz) | Channels | Mode | Bitrate | Size (MB/min) | Status |
 |---|---|---|---|---|---|---|---|
-| mono_vs_stereo | mono_vs_stereo_trapeze_mono_44k_128k_cbr.mp3 | 44.100 kHz | mono | CBR | 128k | 0.920 MB | Success |
-| mono_vs_stereo | mono_vs_stereo_trapeze_stereo_44k_128k_cbr.mp3 | 44.100 kHz | stereo | CBR | 128k | 0.920 MB | Success |
-| sample_rate_mono | sample_rate_mono_trapeze_mono_44k_320k_cbr.mp3 | 44.100 kHz | mono | CBR | 320k | 2.300 MB | Success |
-| sample_rate_mono | sample_rate_mono_trapeze_mono_32k_320k_cbr.mp3 | 32.000 kHz | mono | CBR | 320k | 2.300 MB | Success |
-| sample_rate_mono | sample_rate_mono_trapeze_mono_22k_320k_cbr.mp3 | 22.050 kHz | mono | CBR | 320k | 1.150 MB | Success |
-| sample_rate_mono | sample_rate_mono_trapeze_mono_11k_320k_cbr.mp3 | 11.025 kHz | mono | CBR | 320k | 0.461 MB | Success |
-| bit_rate_mono | bit_rate_mono_trapeze_mono_44k_64k_cbr.mp3 | 44.100 kHz | mono | CBR | 64k | 0.460 MB | Success |
-| bit_rate_mono | bit_rate_mono_trapeze_mono_44k_96k_cbr.mp3 | 44.100 kHz | mono | CBR | 96k | 0.690 MB | Success |
-| bit_rate_mono | bit_rate_mono_trapeze_mono_44k_128k_cbr.mp3 | 44.100 kHz | mono | CBR | 128k | 0.920 MB | Success |
-| bit_rate_mono | bit_rate_mono_trapeze_mono_44k_192k_cbr.mp3 | 44.100 kHz | mono | CBR | 192k | 1.380 MB | Success |
-| bit_rate_mono | bit_rate_mono_trapeze_mono_44k_256k_cbr.mp3 | 44.100 kHz | mono | CBR | 256k | 1.840 MB | Success |
-| bit_rate_mono | bit_rate_mono_trapeze_mono_44k_320k_cbr.mp3 | 44.100 kHz | mono | CBR | 320k | 2.300 MB | Success |
-| vbr_mono | vbr_mono_trapeze_mono_44k_V9_vbr.mp3 | 44.100 kHz | mono | VBR | V9 | 0.303 MB | Success |
-| vbr_mono | vbr_mono_trapeze_mono_44k_V7_vbr.mp3 | 44.100 kHz | mono | VBR | V7 | 0.458 MB | Success |
-| vbr_mono | vbr_mono_trapeze_mono_44k_V5_vbr.mp3 | 44.100 kHz | mono | VBR | V5 | 0.566 MB | Success |
-| vbr_mono | vbr_mono_trapeze_mono_44k_V3_vbr.mp3 | 44.100 kHz | mono | VBR | V3 | 0.714 MB | Success |
-| vbr_mono | vbr_mono_trapeze_mono_44k_V2_vbr.mp3 | 44.100 kHz | mono | VBR | V2 | 0.759 MB | Success |
-| vbr_stereo | vbr_stereo_trapeze_stereo_44k_V9_vbr.mp3 | 44.100 kHz | stereo | VBR | V9 | 0.335 MB | Success |
-| vbr_stereo | vbr_stereo_trapeze_stereo_44k_V7_vbr.mp3 | 44.100 kHz | stereo | VBR | V7 | 0.491 MB | Success |
-| vbr_stereo | vbr_stereo_trapeze_stereo_44k_V5_vbr.mp3 | 44.100 kHz | stereo | VBR | V5 | 0.603 MB | Success |
-| vbr_stereo | vbr_stereo_trapeze_stereo_44k_V3_vbr.mp3 | 44.100 kHz | stereo | VBR | V3 | 0.803 MB | Success |
-| vbr_stereo | vbr_stereo_trapeze_stereo_44k_V2_vbr.mp3 | 44.100 kHz | stereo | VBR | V2 | 0.877 MB | Success |
-================================================================================
+| mono_vs_stereo | mono_vs_stereo_trapeze_mono_44k_128k_cbr.mp3 | 44.100 | mono | CBR | 128k | 0.920 | Success |
+| mono_vs_stereo | mono_vs_stereo_trapeze_stereo_44k_128k_cbr.mp3 | 44.100 | stereo | CBR | 128k | 0.920 | Success |
+| sample_rate_mono | sample_rate_mono_trapeze_mono_44k_320k_cbr.mp3 | 44.100 | mono | CBR | 320k | 2.300 | Success |
+| sample_rate_mono | sample_rate_mono_trapeze_mono_32k_320k_cbr.mp3 | 32.000 | mono | CBR | 320k | 2.300 | Success |
+| sample_rate_mono | sample_rate_mono_trapeze_mono_22k_320k_cbr.mp3 | 22.050 | mono | CBR | 320k | 1.150 | Success |
+| sample_rate_mono | sample_rate_mono_trapeze_mono_11k_320k_cbr.mp3 | 11.025 | mono | CBR | 320k | 0.461 | Success |
+| bit_rate_mono | bit_rate_mono_trapeze_mono_44k_64k_cbr.mp3 | 44.100 | mono | CBR | 64k | 0.460 | Success |
+| bit_rate_mono | bit_rate_mono_trapeze_mono_44k_96k_cbr.mp3 | 44.100 | mono | CBR | 96k | 0.690 | Success |
+| bit_rate_mono | bit_rate_mono_trapeze_mono_44k_128k_cbr.mp3 | 44.100 | mono | CBR | 128k | 0.920 | Success |
+| bit_rate_mono | bit_rate_mono_trapeze_mono_44k_192k_cbr.mp3 | 44.100 | mono | CBR | 192k | 1.380 | Success |
+| bit_rate_mono | bit_rate_mono_trapeze_mono_44k_256k_cbr.mp3 | 44.100 | mono | CBR | 256k | 1.840 | Success |
+| bit_rate_mono | bit_rate_mono_trapeze_mono_44k_320k_cbr.mp3 | 44.100 | mono | CBR | 320k | 2.300 | Success |
+| vbr_mono | vbr_mono_trapeze_mono_44k_V9_vbr.mp3 | 44.100 | mono | VBR | V9 | 0.303 | Success |
+| vbr_mono | vbr_mono_trapeze_mono_44k_V7_vbr.mp3 | 44.100 | mono | VBR | V7 | 0.458 | Success |
+| vbr_mono | vbr_mono_trapeze_mono_44k_V5_vbr.mp3 | 44.100 | mono | VBR | V5 | 0.566 | Success |
+| vbr_mono | vbr_mono_trapeze_mono_44k_V3_vbr.mp3 | 44.100 | mono | VBR | V3 | 0.714 | Success |
+| vbr_mono | vbr_mono_trapeze_mono_44k_V2_vbr.mp3 | 44.100 | mono | VBR | V2 | 0.759 | Success |
+| vbr_stereo | vbr_stereo_trapeze_stereo_44k_V9_vbr.mp3 | 44.100 | stereo | VBR | V9 | 0.335 | Success |
+| vbr_stereo | vbr_stereo_trapeze_stereo_44k_V7_vbr.mp3 | 44.100 | stereo | VBR | V7 | 0.491 | Success |
+| vbr_stereo | vbr_stereo_trapeze_stereo_44k_V5_vbr.mp3 | 44.100 | stereo | VBR | V5 | 0.603 | Success |
+| vbr_stereo | vbr_stereo_trapeze_stereo_44k_V3_vbr.mp3 | 44.100 | stereo | VBR | V3 | 0.803 | Success |
+| vbr_stereo | vbr_stereo_trapeze_stereo_44k_V2_vbr.mp3 | 44.100 | stereo | VBR | V2 | 0.877 | Success |
+
+-----
+
 
 ## Data Visualization & Dashboard
 
@@ -189,34 +192,34 @@ AUDIO COMPRESSION RESULTS TABLE
 ================================================================================
 | Test Category | Filename | Sample Rate | Channels | Mode | Bitrate Setting | Size (MB / min) | Status |
 |---|---|---|---|---|---|---|---|
-| sample_rate_mono | sample_rate_mono_trapeze_mono_44k_192k_cbr.mp3 | 44.100 kHz | mono | CBR | 192k | 1.380 MB | Success |
-| sample_rate_mono | sample_rate_mono_trapeze_mono_32k_192k_cbr.mp3 | 32.000 kHz | mono | CBR | 192k | 1.380 MB | Success |
-| sample_rate_mono | sample_rate_mono_trapeze_mono_22k_192k_cbr.mp3 | 22.050 kHz | mono | CBR | 192k | 1.150 MB | Success |
-| sample_rate_mono | sample_rate_mono_trapeze_mono_11k_192k_cbr.mp3 | 11.025 kHz | mono | CBR | 192k | 0.461 MB | Success |
-| bit_rate_mono | bit_rate_mono_trapeze_mono_44k_64k_cbr.mp3 | 44.100 kHz | mono | CBR | 64k | 0.460 MB | Success |
-| bit_rate_mono | bit_rate_mono_trapeze_mono_44k_96k_cbr.mp3 | 44.100 kHz | mono | CBR | 96k | 0.690 MB | Success |
-| bit_rate_mono | bit_rate_mono_trapeze_mono_44k_128k_cbr.mp3 | 44.100 kHz | mono | CBR | 128k | 0.920 MB | Success |
-| bit_rate_mono | bit_rate_mono_trapeze_mono_44k_192k_cbr.mp3 | 44.100 kHz | mono | CBR | 192k | 1.380 MB | Success |
-| bit_rate_mono | bit_rate_mono_trapeze_mono_44k_256k_cbr.mp3 | 44.100 kHz | mono | CBR | 256k | 1.840 MB | Success |
-| bit_rate_mono | bit_rate_mono_trapeze_mono_44k_320k_cbr.mp3 | 44.100 kHz | mono | CBR | 320k | 2.300 MB | Success |
-| bit_rate_stereo | bit_rate_stereo_trapeze_stereo_44k_64k_cbr.mp3 | 44.100 kHz | stereo | CBR | 64k | 0.460 MB | Success |
-| bit_rate_stereo | bit_rate_stereo_trapeze_stereo_44k_96k_cbr.mp3 | 44.100 kHz | stereo | CBR | 96k | 0.690 MB | Success |
-| bit_rate_stereo | bit_rate_stereo_trapeze_stereo_44k_128k_cbr.mp3 | 44.100 kHz | stereo | CBR | 128k | 0.920 MB | Success |
-| bit_rate_stereo | bit_rate_stereo_trapeze_stereo_44k_192k_cbr.mp3 | 44.100 kHz | stereo | CBR | 192k | 1.380 MB | Success |
-| bit_rate_stereo | bit_rate_stereo_trapeze_stereo_44k_256k_cbr.mp3 | 44.100 kHz | stereo | CBR | 256k | 1.840 MB | Success |
-| bit_rate_stereo | bit_rate_stereo_trapeze_stereo_44k_320k_cbr.mp3 | 44.100 kHz | stereo | CBR | 320k | 2.300 MB | Success |
-| vbr_mono | vbr_mono_trapeze_mono_44k_V9_vbr.mp3 | 44.100 kHz | mono | VBR | V9 | 0.303 MB | Success |
-| vbr_mono | vbr_mono_trapeze_mono_44k_V7_vbr.mp3 | 44.100 kHz | mono | VBR | V7 | 0.458 MB | Success |
-| vbr_mono | vbr_mono_trapeze_mono_44k_V5_vbr.mp3 | 44.100 kHz | mono | VBR | V5 | 0.566 MB | Success |
-| vbr_mono | vbr_mono_trapeze_mono_44k_V4_vbr.mp3 | 44.100 kHz | mono | VBR | V4 | 0.643 MB | Success |
-| vbr_mono | vbr_mono_trapeze_mono_44k_V3_vbr.mp3 | 44.100 kHz | mono | VBR | V3 | 0.714 MB | Success |
-| vbr_mono | vbr_mono_trapeze_mono_44k_V2_vbr.mp3 | 44.100 kHz | mono | VBR | V2 | 0.759 MB | Success |
-| vbr_stereo | vbr_stereo_trapeze_stereo_44k_V9_vbr.mp3 | 44.100 kHz | stereo | VBR | V9 | 0.335 MB | Success |
-| vbr_stereo | vbr_stereo_trapeze_stereo_44k_V7_vbr.mp3 | 44.100 kHz | stereo | VBR | V7 | 0.491 MB | Success |
-| vbr_stereo | vbr_stereo_trapeze_stereo_44k_V5_vbr.mp3 | 44.100 kHz | stereo | VBR | V5 | 0.603 MB | Success |
-| vbr_stereo | vbr_stereo_trapeze_stereo_44k_V4_vbr.mp3 | 44.100 kHz | stereo | VBR | V4 | 0.707 MB | Success |
-| vbr_stereo | vbr_stereo_trapeze_stereo_44k_V3_vbr.mp3 | 44.100 kHz | stereo | VBR | V3 | 0.803 MB | Success |
-| vbr_stereo | vbr_stereo_trapeze_stereo_44k_V2_vbr.mp3 | 44.100 kHz | stereo | VBR | V2 | 0.877 MB | Success |
+| sample_rate_mono | sample_rate_mono_trapeze_mono_44k_192k_cbr.mp3 | 44.100 | mono | CBR | 192k | 1.380 | Success |
+| sample_rate_mono | sample_rate_mono_trapeze_mono_32k_192k_cbr.mp3 | 32.000 | mono | CBR | 192k | 1.380 | Success |
+| sample_rate_mono | sample_rate_mono_trapeze_mono_22k_192k_cbr.mp3 | 22.050 | mono | CBR | 192k | 1.150 | Success |
+| sample_rate_mono | sample_rate_mono_trapeze_mono_11k_192k_cbr.mp3 | 11.025 | mono | CBR | 192k | 0.461 | Success |
+| bit_rate_mono | bit_rate_mono_trapeze_mono_44k_64k_cbr.mp3 | 44.100 | mono | CBR | 64k | 0.460 | Success |
+| bit_rate_mono | bit_rate_mono_trapeze_mono_44k_96k_cbr.mp3 | 44.100 | mono | CBR | 96k | 0.690 | Success |
+| bit_rate_mono | bit_rate_mono_trapeze_mono_44k_128k_cbr.mp3 | 44.100 | mono | CBR | 128k | 0.920 | Success |
+| bit_rate_mono | bit_rate_mono_trapeze_mono_44k_192k_cbr.mp3 | 44.100 | mono | CBR | 192k | 1.380 | Success |
+| bit_rate_mono | bit_rate_mono_trapeze_mono_44k_256k_cbr.mp3 | 44.100 | mono | CBR | 256k | 1.840 | Success |
+| bit_rate_mono | bit_rate_mono_trapeze_mono_44k_320k_cbr.mp3 | 44.100 | mono | CBR | 320k | 2.300 | Success |
+| bit_rate_stereo | bit_rate_stereo_trapeze_stereo_44k_64k_cbr.mp3 | 44.100 | stereo | CBR | 64k | 0.460 | Success |
+| bit_rate_stereo | bit_rate_stereo_trapeze_stereo_44k_96k_cbr.mp3 | 44.100 | stereo | CBR | 96k | 0.690 | Success |
+| bit_rate_stereo | bit_rate_stereo_trapeze_stereo_44k_128k_cbr.mp3 | 44.100 | stereo | CBR | 128k | 0.920 | Success |
+| bit_rate_stereo | bit_rate_stereo_trapeze_stereo_44k_192k_cbr.mp3 | 44.100 | stereo | CBR | 192k | 1.380 | Success |
+| bit_rate_stereo | bit_rate_stereo_trapeze_stereo_44k_256k_cbr.mp3 | 44.100 | stereo | CBR | 256k | 1.840 | Success |
+| bit_rate_stereo | bit_rate_stereo_trapeze_stereo_44k_320k_cbr.mp3 | 44.100 | stereo | CBR | 320k | 2.300 | Success |
+| vbr_mono | vbr_mono_trapeze_mono_44k_V9_vbr.mp3 | 44.100 | mono | VBR | V9 | 0.303 | Success |
+| vbr_mono | vbr_mono_trapeze_mono_44k_V7_vbr.mp3 | 44.100 | mono | VBR | V7 | 0.458 | Success |
+| vbr_mono | vbr_mono_trapeze_mono_44k_V5_vbr.mp3 | 44.100 | mono | VBR | V5 | 0.566 | Success |
+| vbr_mono | vbr_mono_trapeze_mono_44k_V4_vbr.mp3 | 44.100 | mono | VBR | V4 | 0.643 | Success |
+| vbr_mono | vbr_mono_trapeze_mono_44k_V3_vbr.mp3 | 44.100 | mono | VBR | V3 | 0.714 | Success |
+| vbr_mono | vbr_mono_trapeze_mono_44k_V2_vbr.mp3 | 44.100 | mono | VBR | V2 | 0.759 | Success |
+| vbr_stereo | vbr_stereo_trapeze_stereo_44k_V9_vbr.mp3 | 44.100 | stereo | VBR | V9 | 0.335 | Success |
+| vbr_stereo | vbr_stereo_trapeze_stereo_44k_V7_vbr.mp3 | 44.100 | stereo | VBR | V7 | 0.491 | Success |
+| vbr_stereo | vbr_stereo_trapeze_stereo_44k_V5_vbr.mp3 | 44.100 | stereo | VBR | V5 | 0.603 | Success |
+| vbr_stereo | vbr_stereo_trapeze_stereo_44k_V4_vbr.mp3 | 44.100 | stereo | VBR | V4 | 0.707 | Success |
+| vbr_stereo | vbr_stereo_trapeze_stereo_44k_V3_vbr.mp3 | 44.100 | stereo | VBR | V3 | 0.803 | Success |
+| vbr_stereo | vbr_stereo_trapeze_stereo_44k_V2_vbr.mp3 | 44.100 | stereo | VBR | V2 | 0.877 | Success |
 ================================================================================
 
 ================================================================================
@@ -224,32 +227,32 @@ AUDIO COMPRESSION RESULTS TABLE
 ================================================================================
 | Test Category | Filename | Sample Rate | Channels | Mode | Bitrate Setting | Size (MB / min) | Status |
 |---|---|---|---|---|---|---|---|
-| sample_rate_mono | sample_rate_mono_trapeze_mono_44k_192k_cbr.mp3 | 44.100 kHz | mono | CBR | 192k | 1.380 MB | Success |
-| sample_rate_mono | sample_rate_mono_trapeze_mono_32k_192k_cbr.mp3 | 32.000 kHz | mono | CBR | 192k | 1.380 MB | Success |
-| sample_rate_mono | sample_rate_mono_trapeze_mono_22k_192k_cbr.mp3 | 22.050 kHz | mono | CBR | 192k | 1.150 MB | Success |
-| sample_rate_mono | sample_rate_mono_trapeze_mono_11k_192k_cbr.mp3 | 11.025 kHz | mono | CBR | 192k | 0.461 MB | Success |
-| bit_rate_mono | bit_rate_mono_trapeze_mono_32k_64k_cbr.mp3 | 32.000 kHz | mono | CBR | 64k | 0.460 MB | Success |
-| bit_rate_mono | bit_rate_mono_trapeze_mono_32k_96k_cbr.mp3 | 32.000 kHz | mono | CBR | 96k | 0.690 MB | Success |
-| bit_rate_mono | bit_rate_mono_trapeze_mono_32k_128k_cbr.mp3 | 32.000 kHz | mono | CBR | 128k | 0.920 MB | Success |
-| bit_rate_mono | bit_rate_mono_trapeze_mono_32k_192k_cbr.mp3 | 32.000 kHz | mono | CBR | 192k | 1.380 MB | Success |
-| bit_rate_mono | bit_rate_mono_trapeze_mono_32k_256k_cbr.mp3 | 32.000 kHz | mono | CBR | 256k | 1.840 MB | Success |
-| bit_rate_mono | bit_rate_mono_trapeze_mono_32k_320k_cbr.mp3 | 32.000 kHz | mono | CBR | 320k | 2.300 MB | Success |
-| bit_rate_stereo | bit_rate_stereo_trapeze_stereo_32k_64k_cbr.mp3 | 32.000 kHz | stereo | CBR | 64k | 0.460 MB | Success |
-| bit_rate_stereo | bit_rate_stereo_trapeze_stereo_32k_96k_cbr.mp3 | 32.000 kHz | stereo | CBR | 96k | 0.690 MB | Success |
-| bit_rate_stereo | bit_rate_stereo_trapeze_stereo_32k_128k_cbr.mp3 | 32.000 kHz | stereo | CBR | 128k | 0.920 MB | Success |
-| bit_rate_stereo | bit_rate_stereo_trapeze_stereo_32k_192k_cbr.mp3 | 32.000 kHz | stereo | CBR | 192k | 1.380 MB | Success |
-| bit_rate_stereo | bit_rate_stereo_trapeze_stereo_32k_256k_cbr.mp3 | 32.000 kHz | stereo | CBR | 256k | 1.840 MB | Success |
-| bit_rate_stereo | bit_rate_stereo_trapeze_stereo_32k_320k_cbr.mp3 | 32.000 kHz | stereo | CBR | 320k | 2.300 MB | Success |
-| vbr_mono | vbr_mono_trapeze_mono_32k_V9_vbr.mp3 | 32.000 kHz | mono | VBR | V9 | 0.258 MB | Success |
-| vbr_mono | vbr_mono_trapeze_mono_32k_V7_vbr.mp3 | 32.000 kHz | mono | VBR | V7 | 0.402 MB | Success |
-| vbr_mono | vbr_mono_trapeze_mono_32k_V5_vbr.mp3 | 32.000 kHz | mono | VBR | V5 | 0.486 MB | Success |
-| vbr_mono | vbr_mono_trapeze_mono_32k_V4_vbr.mp3 | 32.000 kHz | mono | VBR | V4 | 0.561 MB | Success |
-| vbr_mono | vbr_mono_trapeze_mono_32k_V3_vbr.mp3 | 32.000 kHz | mono | VBR | V3 | 0.626 MB | Success |
-| vbr_mono | vbr_mono_trapeze_mono_32k_V2_vbr.mp3 | 32.000 kHz | mono | VBR | V2 | 0.666 MB | Success |
-| vbr_stereo | vbr_stereo_trapeze_stereo_32k_V9_vbr.mp3 | 32.000 kHz | stereo | VBR | V9 | 0.281 MB | Success |
-| vbr_stereo | vbr_stereo_trapeze_stereo_32k_V7_vbr.mp3 | 32.000 kHz | stereo | VBR | V7 | 0.425 MB | Success |
-| vbr_stereo | vbr_stereo_trapeze_stereo_32k_V5_vbr.mp3 | 32.000 kHz | stereo | VBR | V5 | 0.514 MB | Success |
-| vbr_stereo | vbr_stereo_trapeze_stereo_32k_V4_vbr.mp3 | 32.000 kHz | stereo | VBR | V4 | 0.613 MB | Success |
-| vbr_stereo | vbr_stereo_trapeze_stereo_32k_V3_vbr.mp3 | 32.000 kHz | stereo | VBR | V3 | 0.701 MB | Success |
-| vbr_stereo | vbr_stereo_trapeze_stereo_32k_V2_vbr.mp3 | 32.000 kHz | stereo | VBR | V2 | 0.768 MB | Success |
+| sample_rate_mono | sample_rate_mono_trapeze_mono_44k_192k_cbr.mp3 | 44.100 | mono | CBR | 192k | 1.380 | Success |
+| sample_rate_mono | sample_rate_mono_trapeze_mono_32k_192k_cbr.mp3 | 32.000 | mono | CBR | 192k | 1.380 | Success |
+| sample_rate_mono | sample_rate_mono_trapeze_mono_22k_192k_cbr.mp3 | 22.050 | mono | CBR | 192k | 1.150 | Success |
+| sample_rate_mono | sample_rate_mono_trapeze_mono_11k_192k_cbr.mp3 | 11.025 | mono | CBR | 192k | 0.461 | Success |
+| bit_rate_mono | bit_rate_mono_trapeze_mono_32k_64k_cbr.mp3 | 32.000 | mono | CBR | 64k | 0.460 | Success |
+| bit_rate_mono | bit_rate_mono_trapeze_mono_32k_96k_cbr.mp3 | 32.000 | mono | CBR | 96k | 0.690 | Success |
+| bit_rate_mono | bit_rate_mono_trapeze_mono_32k_128k_cbr.mp3 | 32.000 | mono | CBR | 128k | 0.920 | Success |
+| bit_rate_mono | bit_rate_mono_trapeze_mono_32k_192k_cbr.mp3 | 32.000 | mono | CBR | 192k | 1.380 | Success |
+| bit_rate_mono | bit_rate_mono_trapeze_mono_32k_256k_cbr.mp3 | 32.000 | mono | CBR | 256k | 1.840 | Success |
+| bit_rate_mono | bit_rate_mono_trapeze_mono_32k_320k_cbr.mp3 | 32.000 | mono | CBR | 320k | 2.300 | Success |
+| bit_rate_stereo | bit_rate_stereo_trapeze_stereo_32k_64k_cbr.mp3 | 32.000 | stereo | CBR | 64k | 0.460 | Success |
+| bit_rate_stereo | bit_rate_stereo_trapeze_stereo_32k_96k_cbr.mp3 | 32.000 | stereo | CBR | 96k | 0.690 | Success |
+| bit_rate_stereo | bit_rate_stereo_trapeze_stereo_32k_128k_cbr.mp3 | 32.000 | stereo | CBR | 128k | 0.920 | Success |
+| bit_rate_stereo | bit_rate_stereo_trapeze_stereo_32k_192k_cbr.mp3 | 32.000 | stereo | CBR | 192k | 1.380 | Success |
+| bit_rate_stereo | bit_rate_stereo_trapeze_stereo_32k_256k_cbr.mp3 | 32.000 | stereo | CBR | 256k | 1.840 | Success |
+| bit_rate_stereo | bit_rate_stereo_trapeze_stereo_32k_320k_cbr.mp3 | 32.000 | stereo | CBR | 320k | 2.300 | Success |
+| vbr_mono | vbr_mono_trapeze_mono_32k_V9_vbr.mp3 | 32.000 | mono | VBR | V9 | 0.258 | Success |
+| vbr_mono | vbr_mono_trapeze_mono_32k_V7_vbr.mp3 | 32.000 | mono | VBR | V7 | 0.402 | Success |
+| vbr_mono | vbr_mono_trapeze_mono_32k_V5_vbr.mp3 | 32.000 | mono | VBR | V5 | 0.486 | Success |
+| vbr_mono | vbr_mono_trapeze_mono_32k_V4_vbr.mp3 | 32.000 | mono | VBR | V4 | 0.561 | Success |
+| vbr_mono | vbr_mono_trapeze_mono_32k_V3_vbr.mp3 | 32.000 | mono | VBR | V3 | 0.626 | Success |
+| vbr_mono | vbr_mono_trapeze_mono_32k_V2_vbr.mp3 | 32.000 | mono | VBR | V2 | 0.666 | Success |
+| vbr_stereo | vbr_stereo_trapeze_stereo_32k_V9_vbr.mp3 | 32.000 | stereo | VBR | V9 | 0.281 | Success |
+| vbr_stereo | vbr_stereo_trapeze_stereo_32k_V7_vbr.mp3 | 32.000 | stereo | VBR | V7 | 0.425 | Success |
+| vbr_stereo | vbr_stereo_trapeze_stereo_32k_V5_vbr.mp3 | 32.000 | stereo | VBR | V5 | 0.514 | Success |
+| vbr_stereo | vbr_stereo_trapeze_stereo_32k_V4_vbr.mp3 | 32.000 | stereo | VBR | V4 | 0.613 | Success |
+| vbr_stereo | vbr_stereo_trapeze_stereo_32k_V3_vbr.mp3 | 32.000 | stereo | VBR | V3 | 0.701 | Success |
+| vbr_stereo | vbr_stereo_trapeze_stereo_32k_V2_vbr.mp3 | 32.000 | stereo | VBR | V2 | 0.768 | Success |
 ================================================================================
