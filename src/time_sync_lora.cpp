@@ -820,10 +820,10 @@ namespace TimeSyncLoRa {
                 radioModule.startReceive();
             }
             
-            // Wait up to 3 seconds for offline targets to wake up and sync
+            // Wait up to 1 second for offline targets to wake up and sync
             uint32_t startWait = millis();
-            const uint32_t maxWaitMs = 3000;
-            Serial.println("[LoRa] Waiting up to 3 seconds for offline targets to sync...");
+            const uint32_t maxWaitMs = 1000;
+            Serial.println("[LoRa] Waiting up to 1 second for offline targets to sync...");
             while (millis() - startWait < maxWaitMs) {
                 vTaskDelay(pdMS_TO_TICKS(50)); // Yield to task_lora to process incoming sync requests
                 if (isTargetOnline(target_node_id)) {
