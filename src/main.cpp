@@ -53,7 +53,7 @@ bool bootTriggeredByButton = false;
 // 2 = Mono Hilbert DQS + LFO primes (Spatial Rotary)
 // 3 = Mono Hilbert DFS stepped (Fractional Heterodyning)
 // 4 = Stereo Hilbert Mid + Side + Hyper-Envelope + Chorusing
-volatile int currentDspMode = 0; // Default to Mode 0 (only existing HP-filter and gain)
+volatile int currentDspMode = 2; // Default to Mode 0 (only existing HP-filter and gain)
 // Class for dummy output (when no audio sink is connected)
 class NullPrint : public Print {
 public:

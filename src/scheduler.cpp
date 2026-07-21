@@ -57,9 +57,11 @@ namespace Scheduler {
 
     void init() {
         if (initialized) return;
-        schedules.clear();
         initialized = true;
-        Serial.println("[Scheduler] Module initialized.");
+        schedules.clear();
+        Serial.println("[Scheduler] Module initialized. Auto-starting default schedules (BIRDS + PRANK)...");
+        createBirdsSchedule();
+        createPrankSchedule();
     }
 
     void stopAllSchedules() {
