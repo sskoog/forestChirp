@@ -23,6 +23,7 @@
 
 #include "time_sync_lora.h"
 #include "audio_utils.h"
+#include "scheduler.h"
 #include <WiFi.h>
 #include "dlna_renderer.h"
 #include "wifi_credentials.h"
@@ -324,7 +325,10 @@ void task_main(void *pvParameters) {
       printStatusSerial();
     }
 
-    // 13: Power Management: Transition node to Wake-on-Radio Light-Sleep mode if inactivity limits allow
+    // 13: Audio Scheduler: Evaluate active audio schedules on Master
+    Scheduler::update();
+
+    // 14: Power Management: Transition node to Wake-on-Radio Light-Sleep mode if inactivity limits allow
     if (TimeSyncLoRa::radioMode != 0) {
       enterLightSleepIfNeeded();
     }
@@ -393,6 +397,9 @@ void setup() {
   
   // Open file system, scan for mp3-files, put in library
   scanSoundFiles();
+
+  // Initialize Master Audio Scheduler module
+  Scheduler::init();
 
   // Populate initial readings to fill the ring buffers immediately
   initAdcReadings();
@@ -838,6 +845,41 @@ void handleSerialCommands() {
         TimeSyncLoRa::broadcastPlayTrigger(fn.c_str(), targetPlaybackDelay_ms, targetNodeConfigs, target_id);
       } else {
         Serial.println("[Serial] Error: Invalid format. Use 't <target_node_id_hex> [filename]'");
+      }
+    }
+    else if (cmd.startsWith("sched")) {
+      String sub = cmd.substring(5);
+      sub.trim();
+      if (sub.length() == 0 || sub == "status") {
+        Scheduler::printStatus();
+      } else if (sub.startsWith("preset ") || sub.startsWith("start ")) {
+        String p = sub.substring(sub.indexOf(' ') + 1);
+        p.trim();
+        Scheduler::startPreset(p);
+      } else if (sub == "stop" || sub == "off") {
+        Scheduler::stopAll();
+      } else if (sub.startsWith("set ")) {
+        // Syntax: sched set <folder> <min_sec> <max_sec> <min_vol> <max_vol>
+        char folder[32] = {0};
+        uint32_t minSec = 5, maxSec = 20;
+        int minVol = 30, maxVol = 80;
+        if (sscanf(sub.c_str(), "set %31s %u %u %d %d", folder, &minSec, &maxSec, &minVol, &maxVol) >= 1) {
+          Scheduler::ScheduleConfig config;
+          strncpy(config.name, folder, sizeof(config.name) - 1);
+          strncpy(config.folder, folder, sizeof(config.folder) - 1);
+          config.enabled = true;
+          config.periodMinSec = minSec;
+          config.periodMaxSec = maxSec;
+          config.volumeMinPct = (uint8_t)constrain(minVol, 0, 100);
+          config.volumeMaxPct = (uint8_t)constrain(maxVol, 0, 100);
+          config.targetMode = Scheduler::TARGET_RANDOM_NODE;
+          config.specificNodeId = 0;
+          Scheduler::setSchedule(config);
+        } else {
+          Serial.println("[Serial] Usage: sched set <folder> <min_sec> <max_sec> <min_vol> <max_vol>");
+        }
+      } else {
+        Scheduler::startPreset(sub);
       }
     }
   }

@@ -586,3 +586,32 @@ bool validatePsramIntegrity() {
     }
     return true;
 }
+
+uint32_t estimateAudioDurationMs(const String& filename) {
+    String cleanPath = filename;
+    if (!cleanPath.startsWith("/")) {
+        cleanPath = "/" + cleanPath;
+    }
+
+    size_t fileSize = 0;
+    // Check LittleFS
+    if (LittleFS.exists(cleanPath)) {
+        File f = LittleFS.open(cleanPath, "r");
+        if (f) {
+            fileSize = f.size();
+            f.close();
+        }
+    }
+
+    if (fileSize == 0) {
+        // Fallback default: 5 seconds
+        return 5000;
+    }
+
+    // Estimate based on 128 kbps (16 KB/s) + 500 ms safety buffer
+    uint32_t durationMs = (fileSize / 16) + 500;
+    if (durationMs < 1500) {
+        durationMs = 1500;
+    }
+    return durationMs;
+}

@@ -43,6 +43,9 @@ String getRandomNonSystemFile();
 // Returns a random file filename from a specific folder name (case-insensitive)
 String getRandomFileFromFolder(const String& folderName);
 
+// Estimates playback duration in milliseconds for an MP3 file
+uint32_t estimateAudioDurationMs(const String& filename);
+
 // Dynamic PSRAM file operations
 bool writePsramFile(const String& filename, const uint8_t* data, size_t size);
 bool deletePsramFile(const String& filename);

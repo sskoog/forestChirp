@@ -54,14 +54,14 @@ namespace TimeSyncLoRa {
     static volatile uint64_t heartbeatTxTimeUs = 0;
     static volatile bool hasAchievedInitialSync = false;
 
-    // SlaveTracker vars: nodeId, online, lastSeenTimestamp, lastSentTimestamp, NodeConfig config, vBat               // Battery voltage scaled (V*10)
-    // NodeConfig vars: volume_gain, dqs_phase, dfs_freq;    
+    // SlaveTracker vars: nodeId, online, lastSeenTimestamp, lastSentTimestamp, NodeConfig config, vBat, isPlaying, busyUntilMs
     SlaveTracker slaveTrackers[4] = {
-        {1, false, 0, 0, {255, 0, 0, 0}, 0}, // Node B (Slave 1)
-        {2, false, 0, 0, {255, 0, 0, 0}, 0}, // Node C (Slave 2)
-        {3, false, 0, 0, {255, 0, 0, 0}, 0}, // Node D (Slave 3)
-        {4, false, 0, 0, {255, 0, 0, 0}, 0}  // Node E (Slave 4)
+        {1, false, 0, 0, {255, 0, 0, 0}, 0, false, 0}, // Node B (Slave 1)
+        {2, false, 0, 0, {255, 0, 0, 0}, 0, false, 0}, // Node C (Slave 2)
+        {3, false, 0, 0, {255, 0, 0, 0}, 0, false, 0}, // Node D (Slave 3)
+        {4, false, 0, 0, {255, 0, 0, 0}, 0, false, 0}  // Node E (Slave 4)
     };
+    static uint32_t masterBusyUntilMs = 0;
 
     volatile SystemState systemState = SystemState::STANDBY;
     static uint32_t lastStandbyActivityTime = 0;
@@ -732,6 +732,51 @@ namespace TimeSyncLoRa {
         return true;
     }
 
+    bool isNodeOnline(uint8_t nodeId) {
+        if (nodeId == 0) return true; // Master is always online locally
+        if (nodeId == 0xFF) {
+            return slaveTrackers[0].online && slaveTrackers[1].online && slaveTrackers[2].online && slaveTrackers[3].online;
+        }
+        if (nodeId >= 1 && nodeId <= 4) {
+            return slaveTrackers[nodeId - 1].online;
+        }
+        return false;
+    }
+
+    bool isNodeBusy(uint8_t nodeId) {
+        uint32_t now = millis();
+        if (nodeId == 0) {
+            return masterBusyUntilMs > now;
+        }
+        if (nodeId == 0xFF) {
+            if (masterBusyUntilMs > now) return true;
+            for (int i = 0; i < 4; i++) {
+                if (slaveTrackers[i].isPlaying || slaveTrackers[i].busyUntilMs > now) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        if (nodeId >= 1 && nodeId <= 4) {
+            return slaveTrackers[nodeId - 1].isPlaying || (slaveTrackers[nodeId - 1].busyUntilMs > now);
+        }
+        return false;
+    }
+
+    void markNodeBusy(uint8_t nodeId, uint32_t durationMs) {
+        uint32_t endMs = millis() + durationMs;
+        if (nodeId == 0) {
+            masterBusyUntilMs = endMs;
+        } else if (nodeId == 0xFF) {
+            masterBusyUntilMs = endMs;
+            for (int i = 0; i < 4; i++) {
+                slaveTrackers[i].busyUntilMs = endMs;
+            }
+        } else if (nodeId >= 1 && nodeId <= 4) {
+            slaveTrackers[nodeId - 1].busyUntilMs = endMs;
+        }
+    }
+
     static void sendWakeUpIfNeeded(uint8_t target_node_id) {
         uint32_t now = millis();
         if (now - lastMasterInteractionTime > LORA_STANDBY_TIMEOUT_MS) {
@@ -868,6 +913,11 @@ namespace TimeSyncLoRa {
         } else {
             activeDqsDegrees = 0;
             activeDfsFreq_mHz = 0;
+        }
+
+        if (filename && strlen(filename) > 0) {
+            uint32_t estMs = estimateAudioDurationMs(filename);
+            markNodeBusy(target_node_id, estMs);
         }
 
         strncpy(pendingPlayFile, filename, sizeof(pendingPlayFile) - 1);

@@ -115,10 +115,17 @@ namespace TimeSyncLoRa {
         uint32_t lastSentTimestamp; // Millis of last transmitted packet
         NodeConfig config;          // Current spatial configuration
         uint8_t vBat;               // Battery voltage scaled (V*10)
+        bool isPlaying;             // Reported playing state
+        uint32_t busyUntilMs;       // Estimated busy end timestamp (millis)
     };
 
     extern SlaveTracker slaveTrackers[4];
     void printSlaveStatusTable();
+
+    // Node Availability Helpers
+    bool isNodeOnline(uint8_t nodeId);
+    bool isNodeBusy(uint8_t nodeId);
+    void markNodeBusy(uint8_t nodeId, uint32_t durationMs);
 
     // Module Lifecycle & Operations
     bool init(bool isMaster);
