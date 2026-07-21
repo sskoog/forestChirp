@@ -55,11 +55,9 @@ namespace Scheduler {
     bool isRunning();
 
     // Schedule Definition / Preset Builder Functions
-    void createBirdsSchedule();
     void createBirdsHighSchedule();
-    void createPrankSchedule();
     void createPrankLowSchedule();
-    void createMixSchedule();
+    void createMusicSchedule();
     void createSpookySchedule();
 
 } // namespace Scheduler

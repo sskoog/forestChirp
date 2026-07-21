@@ -60,8 +60,8 @@ namespace Scheduler {
         initialized = true;
         schedules.clear();
         Serial.println("[Scheduler] Module initialized. Auto-starting default schedules (BIRDS + PRANK)...");
-        createBirdsSchedule();
-        createPrankSchedule();
+        createBirdsHighSchedule();
+        createPrankLowSchedule();
     }
 
     void stopAllSchedules() {
@@ -161,10 +161,10 @@ namespace Scheduler {
         strncpy(birds.name, "BIRDS_HIGH", sizeof(birds.name) - 1);
         strncpy(birds.folder, "BIRDS", sizeof(birds.folder) - 1);
         birds.enabled = true;
-        birds.periodMinSec = 5;
-        birds.periodMaxSec = 20;
+        birds.periodMinSec = 3;
+        birds.periodMaxSec = 10;
         birds.volumeMinPct = 30;
-        birds.volumeMaxPct = 70;
+        birds.volumeMaxPct = 60;
         birds.targetMode = TARGET_RANDOM_NODE;
         birds.specificNodeId = 0;
         setSchedule(birds);
@@ -177,69 +177,29 @@ namespace Scheduler {
         strncpy(prank.name, "PRANK_LOW", sizeof(prank.name) - 1);
         strncpy(prank.folder, "PRANK", sizeof(prank.folder) - 1);
         prank.enabled = true;
-        prank.periodMinSec = 60*1;  // x minutes
-        prank.periodMaxSec = 60*2;  // y minutes 
-        prank.volumeMinPct = 30;
-        prank.volumeMaxPct = 50;
+        prank.periodMinSec = 60*7;   // x minutes
+        prank.periodMaxSec = 60*20;  // y minutes 
+        prank.volumeMinPct = 20;
+        prank.volumeMaxPct = 40;
         prank.targetMode = TARGET_RANDOM_NODE;
         prank.specificNodeId = 0;
         setSchedule(prank);
-    }
-
-    void createBirdsSchedule() {
-        createBirdsHighSchedule();
-    }
-
-    void createPrankSchedule() {
-        createPrankLowSchedule();
     }
 
     // --- 3. MUSIC SCHEDULE ---
     // Plays surprise sounds from folder /MUSIC every 15 to 45 seconds at 40-90% volume
     void createMusicSchedule() {
-        #if 0
         ScheduleConfig music;
         strncpy(music.name, "MUSIC", sizeof(music.name) - 1);
         strncpy(music.folder, "MUSIC", sizeof(music.folder) - 1);
         music.enabled = true;
-        music.periodMinSec = 60*5;  // x minutes
-        music.periodMaxSec = 60*7;  // y minutes 
-        music.volumeMinPct = 60;
-        music.volumeMaxPct = 75;
+        music.periodMinSec = 60*10;  // x minutes
+        music.periodMaxSec = 60*12;  // y minutes 
+        music.volumeMinPct = 50;
+        music.volumeMaxPct = 60;
         music.targetMode = TARGET_RANDOM_NODE;
         music.specificNodeId = 0;
         setSchedule(music);
-        #endif
-    }
-
-    // --- 3. MIXED MULTI-SCHEDULE (BIRDS + PRANK) ---
-    // Runs 2 concurrent schedules: frequent bird chirps + occasional prank clips
-    void createMixSchedule() {
-        // Layer 1: Frequent background birds (period 5-15s, volume 30-70%)
-        ScheduleConfig birds;
-        strncpy(birds.name, "BIRDS_HIGH", sizeof(birds.name) - 1);
-        strncpy(birds.folder, "BIRDS", sizeof(birds.folder) - 1);
-        birds.enabled = true;
-        birds.periodMinSec = 5;
-        birds.periodMaxSec = 15;
-        birds.volumeMinPct = 30;
-        birds.volumeMaxPct = 70;
-        birds.targetMode = TARGET_RANDOM_NODE;
-        birds.specificNodeId = 0;
-        setSchedule(birds);
-
-        // Layer 2: Occasional prank overlay (period 30-90s, volume 50-90%)
-        ScheduleConfig prank;
-        strncpy(prank.name, "PRANK_LOW", sizeof(prank.name) - 1);
-        strncpy(prank.folder, "PRANK", sizeof(prank.folder) - 1);
-        prank.enabled = true;
-        prank.periodMinSec = 30;
-        prank.periodMaxSec = 90;
-        prank.volumeMinPct = 50;
-        prank.volumeMaxPct = 90;
-        prank.targetMode = TARGET_RANDOM_NODE;
-        prank.specificNodeId = 0;
-        setSchedule(prank);
     }
 
     // --- 4. SPOOKY SCHEDULE ---
@@ -249,10 +209,10 @@ namespace Scheduler {
         strncpy(spooky.name, "SPOOKY", sizeof(spooky.name) - 1);
         strncpy(spooky.folder, "SPOOKY", sizeof(spooky.folder) - 1);
         spooky.enabled = true;
-        spooky.periodMinSec = 10;
-        spooky.periodMaxSec = 30;
-        spooky.volumeMinPct = 40;
-        spooky.volumeMaxPct = 85;
+        spooky.periodMinSec = 30;
+        spooky.periodMaxSec = 50;
+        spooky.volumeMinPct = 30;
+        spooky.volumeMaxPct = 55;
         spooky.targetMode = TARGET_RANDOM_NODE;
         spooky.specificNodeId = 0;
         setSchedule(spooky);
@@ -272,20 +232,21 @@ namespace Scheduler {
 
         if (p == "birds" || p == "bird") {
             stopAllSchedules();
-            createBirdsSchedule();
+            createBirdsHighSchedule();
             return true;
         }
 
         if (p == "prank") {
             stopAllSchedules();
-            createPrankSchedule();
+            createPrankLowSchedule();
             return true;
         }
 
         if (p == "mix" || p == "birds_prank") {
             stopAllSchedules();
-            createBirdsSchedule();
-            createPrankSchedule();
+            createBirdsHighSchedule();
+            createPrankLowSchedule();
+            createMusicSchedule();
             return true;
         }
 
