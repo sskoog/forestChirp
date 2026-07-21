@@ -605,6 +605,7 @@ uint32_t estimateAudioDurationMs(const String& filename) {
 
     if (fileSize == 0) {
         // Fallback default: 5 seconds
+        Serial.printf("[FileStorage] Could not estimate file size of file '%s'. Using 5.0 s default.\n", cleanPath.c_str());
         return 5000;
     }
 

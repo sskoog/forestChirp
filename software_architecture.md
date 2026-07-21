@@ -56,6 +56,26 @@ To create non-repeating, natural forest soundscapes without sending large audio 
     *   *Calculated schedule:* Node 2 plays file 3 at 200 ms; Node 1 plays file 1 at 1400 ms; Node 4 plays file 5 at 3100 ms.
 4.  Each node executes only the events matching its own Node ID. This allows high-complexity spatial audio patterns using a single 8-byte LoRa command!
 
+### D. Master Node Audio Scheduler Module
+To automate dynamic, non-repeating spatial soundscapes across the forest array, the Master node implements a high-level **Audio Scheduler Module** (`src/scheduler.h`, `src/scheduler.cpp`).
+
+1. **Folder/Category Based Selection:** Audio files are selected dynamically from specified filesystem folders (`BIRDS`, `PRANK`, `MUSIC`, `SPOOKY`) scanned into the global catalog during bootup.
+2. **Parametric Randomization:** Each schedule defines:
+   * **Period Bounds (`periodMinSec` – `periodMaxSec`):** Randomizes interval between triggers (e.g., 5 to 20 seconds).
+   * **Volume Bounds (`volumeMinPct` – `volumeMaxPct`):** Randomizes output volume percentage per trigger (e.g., 30% to 80%).
+   * **Target Allocation Mode:** `TARGET_RANDOM_NODE` (Master A or Slaves B–E), `TARGET_RANDOM_SLAVE` (Slaves B–E only), `TARGET_BROADCAST` (All nodes), or `TARGET_SPECIFIC`.
+3. **Node Availability & Conflict Prevention:**
+   * Before dispatching a trigger, the Master checks the node availability matrix (`TimeSyncLoRa::isNodeOnline(id)` and `TimeSyncLoRa::isNodeBusy(id)`).
+   * Busy state is calculated using estimated MP3 file duration (`estimateAudioDurationMs()`) combined with slave heartbeat audio status reporting.
+   * If candidate nodes are busy, the scheduler defers its trigger by a short random backoff (1–3 seconds) until a speaker finishes playing, **guaranteeing zero audio collisions on any single node**.
+4. **Multi-Schedule Mixing:**
+   * Multiple schedules can run concurrently (e.g. `mix` preset combining `BIRDS_HIGH` background chirps with `PRANK_LOW` occasional humor clips).
+   * Schedules run independent timers while respecting shared node availability, creating a rich, multi-layered acoustic environment.
+5. **Topology Adaptability:**
+   * **No Slaves Online:** Master automatically plays scheduled sounds locally, acting as a standalone player.
+   * **1 Slave Online:** Alternates / ping-pongs sounds between Master and the online Slave.
+   * **All Slaves Online:** Distributes audio randomly across the full 5-speaker 3D spatial network.
+
 ---
 
 ## 3. Power Management & Sleep Strategy
