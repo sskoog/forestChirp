@@ -56,4 +56,28 @@ struct __attribute__((packed)) NodeConfig {
     uint8_t dsp_mode;       // DSP mode (0 to 4)
 };
 ```
-These parameters are automatically decoded and applied to the receiver node's active DSP settings when receiving LoRa trigger updates.
+These parameters are automatically decoded and applied to the receiver node's active DSP settings when receiving LoRa trigger updates or real-time `SYNC_BEACON` (`0x06`) packets.
+
+---
+
+## 4. Psychoacoustic Properties & Acoustic Behavior
+
+### Mode 0: Mono HPF & Gain (Direct Acoustic Anchor)
+* **Control Parameters:** `cutOffFreq` (150–200 Hz), `volume_gain`.
+* **Psychoacoustic Effect:** Direct, un-manipulated mono reproduction. Provides sharp localization vectors without spatial decorrelation. Ideal for focused vocal prompts and system notification chirps.
+
+### Mode 1: Synthetic M/S via Parallel Hilbert Injection (Distributed Chorus)
+* **Control Parameters:** `wetDryMix` ($\alpha = 0.5$), `dqs_phase` ($\theta_k = k \cdot 72^\circ$), `dfs_freq` ($\Delta f_k = 0.3$ Hz).
+* **Psychoacoustic Effect:** The dry mono signal anchors the Haas precedence effect for transient sound attacks, while the Hilbert-shifted wet path creates diffuse phase slippage across the 5 speaker locations. The brain perceives a wide, enveloped acoustic field while preserving directional clarity.
+
+### Mode 2: The Spatial Rotary (Asynchronous LFO Phase Animation)
+* **Control Parameters:** Prime LFO speeds per node $\{0.11, 0.13, 0.17, 0.19, 0.23\}$ Hz, `modulationDepth` ($\beta = \pi$ rad).
+* **Psychoacoustic Effect:** Continuous Phase Modulation (PM) creates organic Doppler pitch bending and sweeps acoustic interference nodes continuously across the forest. Prevents stationary standing wave dead zones.
+
+### Mode 3: Fractional Heterodyning (Shepard Tone Space)
+* **Control Parameters:** Stepped node frequency multipliers ($\Delta f_k = k \cdot 400$ mHz).
+* **Psychoacoustic Effect:** Sub-Hertz Single-Sideband (SSB) frequency shifts physically heterodyne in the open air, creating gentle volume pulsing and acoustic beating between trees without musical dissonance.
+
+### Mode 4: Stereo Mid/Side Quadrature Processing
+* **Control Parameters:** Mid HPF (150 Hz), Side HPF (500 Hz), Side DQS phase ($k \cdot 72^\circ$), Side DFS shift (0.2 Hz).
+* **Psychoacoustic Effect:** Keeps centered Mid information (rhythm, vocals) firmly localized, while applying Hilbert phase rotation to Side information to minimize Interaural Cross-Correlation (IACC). Reverberant sound detaches from physical speakers, making reflections sound as if they emanate from the outer boundary of the forest.

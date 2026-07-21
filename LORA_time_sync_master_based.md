@@ -1,50 +1,87 @@
-# Deterministic LoRa Time Synchronization Protocol
-**Hardware:** ESP32-S3 & Semtech SX1262 (Seeed Studio XIAO ESP32S3)
-**Objective:** Master-initiated, sub-10 ms time synchronization across a distributed outdoor node network while minimizing slave battery consumption.
+# Master-Initiated LoRa Time Synchronization & Control Protocol
+**Hardware:** ESP32-S3 & Semtech SX1262 (Seeed Studio XIAO ESP32S3)  
+**Objective:** Master-initiated, sub-10 ms time synchronization across a distributed outdoor node network while minimizing follower battery consumption and supporting real-time volume & DSP mode control propagation.
 
 ---
 
-## 1. Architectural Paradigm Shift: Synchronous Wake-up
-Standard LoRa does not natively support synchronous connections. Shifting from a slave-polled architecture (asynchronous ALOHA) to a master-initiated broadcast requires implementing a deterministic **Time-Slotted MAC (Medium Access Control)**. 
+## 1. Architectural Overview: Master-Initiated Synchronous Beacons
+Standard LoRa networks operate asynchronously (ALOHA). Shifting to a master-initiated architecture removes slave-side polling contention and provides predictable, power-efficient synchronization.
 
-Since slaves must know *when* the beacon arrives to avoid keeping their receivers constantly active and draining the battery, all nodes must agree to enter low-power sleep modes and wake up concurrently at mathematically predictable intervals.
-
----
-
-## 2. Sleep State Management (Light Sleep vs. Deep Sleep)
-To maintain sub-10 ms precision over 30-second sleep intervals, the system must utilize **ESP32 Light Sleep** (`esp_light_sleep_start()`), not Deep Sleep.
-
-*   **Deep Sleep Deficit:** Deep sleep shuts down the main 40 MHz XTAL and defaults to the internal 150 kHz RC oscillator, which has thermal drift exceeding 5%. Over a 30-second interval, a 5% drift yields $1.5\text{ s}$ of error, completely destroying the sub-10 ms sync window.
-*   **Light Sleep Advantage:** Light sleep keeps the main APB clock and high-resolution timers (`esp_timer`) running off the 40 MHz XTAL ($\approx 20\text{ ppm}$ tolerance), while successfully dropping the ESP32-S3 current consumption to $\approx 1.5 - 2\text{ mA}$.
+* **Master Node (Node A / ID 0):** Maintains high-resolution microsecond master timeline (`esp_timer_get_time()`). Broadcasts periodic `SYNC_BEACON` packets (every 10 seconds) and triggers immediate beacons upon configuration changes.
+* **Follower Nodes (Nodes B–E / IDs 1–4):** Oscillate between low-power duty-cycled listening (IDLE state) and continuous RX (STANDBY state). Follower local clocks are locked to the Master timeline using time-stamped beacon arrivals.
 
 ---
 
-## 3. The Deterministic Broadcast Phase (Master)
-Instead of responding to unpredictable slave requests, the Master schedules a broadcast at absolute network intervals (e.g., $T_{broadcast} \equiv 0 \pmod{30\text{ s}}$).
+## 2. Sleep & Duty Cycle Management
+To maintain sub-10 ms precision while minimizing power drain:
 
-1.  **Preparation:** The Master wakes from light sleep $5\text{ ms}$ before the interval, prepares the SX1262 transceiver, and packages its current High-Resolution RTC microsecond timestamp into the payload.
-2.  **Transmission:** The Master commands the SX1262 to transmit exactly at $T_{broadcast}$ and immediately returns to light sleep once the `TxDone` hardware interrupt fires.
-
----
-
-## 4. The Slave Guard Window ($T_{guard}$)
-Because the ESP32-S3 XTAL drifts up to $\pm 20\text{ ppm}$, the slave's internal clock will naturally wander by a fraction of a millisecond over the 30-second sleep phase. The slave must calculate a Guard Window ($T_{guard}$) to ensure its receiver is active just before the electromagnetic wave arrives.
-
-*   **Maximum Drift Calculation:** $30\text{ s} \cdot 20\text{ ppm} = \pm 0.6\text{ ms}$.
-*   **Guard Factor:** Applying a factor of safety for thermal variations across the physical forest yields $T_{guard} \approx 1.5\text{ ms}$.
-*   **Execution:** The slave wakes up at $T_{expected\_Rx} - T_{guard}$ and activates the SX1262 RX mode, ensuring minimal battery waste.
+* **IDLE State (Duty-Cycled RX):** Followers listen for 20 ms every 500 ms. SX1262 operates in Duty-Cycled RX mode, dropping average system current.
+* **STANDBY / PLAY State:** When active synchronization or audio playback is required, followers enter STANDBY or PLAY states (continuous RX at 160 MHz CPU) to achieve sub-millisecond LoRa packet reception latency.
+* **Fast Wake-Up Sequence:** To wake followers out of IDLE sleep before initiating playback, the Master sends a burst of 3 back-to-back `WAKE_UP` packets (`0x05`) with long preambles (100 ms spacing), followed immediately (50 ms) by a `SYNC_BEACON` (`0x06`). Followers lock clock synchronization within <450 ms (guaranteed within a 1.0-second timeout window).
 
 ---
 
-## 5. Interrupt-Driven Offset Calculation (ToA Compensation)
-To bypass the variable latency of the ESP32 SPI bus and the RTOS task scheduler, the SX1262 `DIO1` pin **must** be mapped to an ESP32 GPIO with an `IRAM_ATTR` hardware interrupt attached. 
+## 3. Protocol Packet Structures
 
-When the `RxDone` interrupt fires, the slave immediately captures the exact local time: $T_{Slave\_RxDone}$.
+### 3.1. Sync Beacon Packet (`SYNC_BEACON` = 0x06) — 13 Bytes
+Broadcasted periodically by the Master every 10 seconds, or immediately upon serial CLI volume/DSP mode adjustments:
 
-To calculate the true clock offset, the system must mathematically compensate for the electromagnetic propagation and symbol decoding delay, formally known as the **Time on Air (ToA)**. LoRa modulation is slow; neglecting ToA will induce tens of milliseconds of static error.
+```cpp
+struct __attribute__((packed)) SyncBeaconPacket {
+    PacketType type;      // 0x06 (SYNC_BEACON)
+    uint8_t volume_gain;  // Master current target volume gain (0 to 255)
+    uint8_t dsp_mode;     // Master active DSP mode (0 to 4)
+    uint16_t seq;         // Sequence counter
+    uint64_t t_master;    // Master microsecond uptime clock at Tx trigger
+};
+```
 
-The Slave calculates its new local clock offset ($\Delta$) using the following formula:
+### 3.2. Play Trigger Packet (`PLAY_TRIGGER` = 0x03) — 54 Bytes
+Broadcasted by the Master to schedule synchronized playback across target follower nodes:
 
-$$\Delta = (T_{Master\_Payload} + T_{ToA}) - T_{Slave\_RxDone}$$
+```cpp
+struct __attribute__((packed)) NodeConfig {
+    uint8_t volume_gain;  // Target playback volume gain (0-255)
+    uint8_t dqs_phase;    // Spatial delay phase rotation angle (0-255 -> 0-360°)
+    uint8_t dfs_freq;     // Frequency shift index (0-255 -> 0-2048 mHz)
+    uint8_t dsp_mode;     // Target DSP mode (0-4)
+};
 
-*(Reference: For an 8-byte payload on SF7, 125 kHz BW, and CR 4/5, the ToA is exactly $31.04\text{ ms}$.)*
+struct __attribute__((packed)) PlayTriggerPacket {
+    PacketType type;          // 0x03 (PLAY_TRIGGER)
+    uint8_t target_node_id;   // 0xFF = Broadcast, 1-4 = Target follower node
+    uint32_t playTime;        // Master execution timestamp for playback start
+    char filename[32];        // Null-terminated MP3 path (e.g. "/MUSIC/Tenderness.mp3")
+    NodeConfig nodeConfigs[4];// Spatial configurations for nodes B, C, D, E
+};
+```
+
+### 3.3. Wake-Up Packet (`WAKE_UP` = 0x05) — 2 Bytes
+Broadcasted by the Master to wake duty-cycling follower nodes:
+
+```cpp
+struct __attribute__((packed)) WakeUpPacket {
+    PacketType type;        // 0x05 (WAKE_UP)
+    uint8_t target_node_id; // 0xFF = Broadcast, 1-4 = Specific follower ID
+};
+```
+
+---
+
+## 4. Time-on-Air (ToA) & Offset Compensation
+When a follower receives a `SYNC_BEACON` packet, the hardware interrupt (`DIO1` pin mapped to `IRAM_ATTR` ISR) captures the local microsecond timestamp $T_{\text{Slave\_Rx}}$.
+
+The local clock offset $\Delta$ is computed as:
+$$\Delta = (T_{\text{Master}} + T_{\text{ToA}}) - T_{\text{Slave\_Rx}}$$
+
+Where $T_{\text{ToA}}$ is the physical Time-on-Air of the 13-byte beacon packet (at SF7, 125 kHz BW, CR 4/5, $T_{\text{ToA}} \approx 31.04\text{ ms}$).
+
+---
+
+## 5. Dynamic Real-Time Parameter Propagation
+
+During active playback or standby operation, changes made on the Master node are immediately propagated across the network:
+
+1. **Volume Updates (`v <pct>`):** Changing volume on Master updates `volume_gain` and immediately triggers `TimeSyncLoRa::broadcastSyncBeacon()`. Followers parse `volume_gain` and scale their audio gain smoothly in real time.
+2. **DSP Mode Updates (`m <mode>`):** Changing DSP mode (`0` to `4`) on Master updates `dsp_mode` and triggers `broadcastSyncBeacon()`. Followers parse `dsp_mode` and dynamically reconfigure their active DSP audio pipeline without interrupting playback.
+3. **Single Radio Error Warning:** If a follower loses master sync after the 1.0-second timeout, a single warning (`radio_failed.mp3`) is played once per boot cycle to prevent repetitive audio loops.

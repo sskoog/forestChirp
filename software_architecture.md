@@ -22,17 +22,18 @@ To simplify code maintenance, a single firmware image is deployed to all nodes. 
 
 To achieve a coordinated spatial "call-and-response" effect across multiple speakers situated tens of meters apart, the nodes must share a common timeline with sub-100 ms accuracy.
 
-### A. Time Synchronization (Slotted Master Clock)
-LoRa has noticeable transmission latency (10–30 ms depending on the spreading factor). To sync clocks:
-1.  The Master node periodically broadcasts a `TIME_SYNC` packet containing its current system uptime (in milliseconds) and a packet sequence number.
-2.  Upon receiving the packet, a Slave node calculates its local clock offset:
+### A. Time Synchronization (Master-Initiated Beacon)
+LoRa has noticeable transmission latency (10–30 ms depending on Spreading Factor and packet size). To achieve deterministic sub-10 ms synchronization across all nodes:
+1.  The Master node periodically (every 10 seconds) broadcasts a `SYNC_BEACON` packet (`0x06`) containing its high-resolution microsecond clock (`esp_timer_get_time()`), sequence number, active target volume gain, and active DSP mode.
+2.  Upon receiving the packet via hardware interrupt (`DIO1`), a follower node calculates its local clock offset ($\Delta$):
     ```
-    Offset = Master_Uptime + Expected_Airtime_Latency - Slave_Local_Uptime
+    Delta = (t_master + Time_On_Air) - t_slave_rx
     ```
-3.  The Slave maintains a virtual clock:
+3.  The follower locked virtual clock is maintained as:
     ```
-    Virtual_Time = Slave_Local_Uptime + Offset
+    Virtual_Time = Slave_Local_Uptime_us + Delta
     ```
+4.  **Real-Time Parameter Synchronization:** In addition to clock alignment, `SYNC_BEACON` packets instantly push Master CLI adjustments (volume percentage `v <pct>` and DSP mode `m <mode>`) to all follower nodes during active playback without interrupting audio decoding.
 
 ### B. Coordinated Playback (Call-and-Response)
 Instead of starting playback immediately upon receiving a trigger (which would suffer from variable LoRa latency), all playbacks are scheduled in the future:
