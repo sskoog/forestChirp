@@ -62,6 +62,7 @@ namespace Scheduler {
         Serial.println("[Scheduler] Module initialized. Auto-starting default schedules (BIRDS + PRANK)...");
         createBirdsHighSchedule();
         createPrankLowSchedule();
+        createMusicSchedule();
     }
 
     void stopAllSchedules() {
@@ -161,10 +162,10 @@ namespace Scheduler {
         strncpy(birds.name, "BIRDS_HIGH", sizeof(birds.name) - 1);
         strncpy(birds.folder, "BIRDS", sizeof(birds.folder) - 1);
         birds.enabled = true;
-        birds.periodMinSec = 2;
-        birds.periodMaxSec = 7;
-        birds.volumeMinPct = 40;
-        birds.volumeMaxPct = 60;
+        birds.periodMinSec = 3;
+        birds.periodMaxSec = 9;
+        birds.volumeMinPct = 30;
+        birds.volumeMaxPct = 50;
         birds.targetMode = TARGET_RANDOM_NODE;
         birds.specificNodeId = 0;
         setSchedule(birds);
@@ -178,9 +179,9 @@ namespace Scheduler {
         strncpy(prank.folder, "PRANK", sizeof(prank.folder) - 1);
         prank.enabled = true;
         prank.periodMinSec = 60*5;   // x minutes
-        prank.periodMaxSec = 60*15;  // y minutes 
-        prank.volumeMinPct = 30;
-        prank.volumeMaxPct = 45;
+        prank.periodMaxSec = 60*10;  // y minutes 
+        prank.volumeMinPct = 25;
+        prank.volumeMaxPct = 40;
         prank.targetMode = TARGET_RANDOM_NODE;
         prank.specificNodeId = 0;
         setSchedule(prank);
@@ -193,10 +194,10 @@ namespace Scheduler {
         strncpy(music.name, "MUSIC", sizeof(music.name) - 1);
         strncpy(music.folder, "MUSIC", sizeof(music.folder) - 1);
         music.enabled = true;
-        music.periodMinSec = 60*7;  // x minutes
-        music.periodMaxSec = 60*11;  // y minutes 
-        music.volumeMinPct = 50;
-        music.volumeMaxPct = 60;
+        music.periodMinSec = 60*11;  // x minutes
+        music.periodMaxSec = 60*14;  // y minutes 
+        music.volumeMinPct = 45;
+        music.volumeMaxPct = 50;
         music.targetMode = TARGET_RANDOM_NODE;
         music.specificNodeId = 0;
         setSchedule(music);
