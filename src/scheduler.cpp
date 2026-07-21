@@ -62,7 +62,7 @@ namespace Scheduler {
         Serial.println("[Scheduler] Module initialized.");
     }
 
-    void stopAll() {
+    void stopAllSchedules() {
         for (auto& sched : schedules) {
             sched.enabled = false;
         }
@@ -81,7 +81,7 @@ namespace Scheduler {
         for (auto& sched : schedules) {
             if (String(sched.name).equalsIgnoreCase(config.name)) {
                 sched = config;
-                sched.nextTriggerMs = millis() + (getRandomValue(sched.periodMinSec, sched.periodMaxSec) * 1000);
+                sched.nextTriggerMs = millis() + 1000; // Trigger first sound 1 second from now for immediate auto-play
                 Serial.printf("[Scheduler] Updated schedule '%s' (Folder: %s, Period: %u-%us, Vol: %u-%u%%)\n",
                               sched.name, sched.folder, sched.periodMinSec, sched.periodMaxSec,
                               sched.volumeMinPct, sched.volumeMaxPct);
@@ -90,7 +90,7 @@ namespace Scheduler {
         }
 
         ScheduleConfig newSched = config;
-        newSched.nextTriggerMs = millis() + (getRandomValue(newSched.periodMinSec, newSched.periodMaxSec) * 1000);
+        newSched.nextTriggerMs = millis() + 1000; // Trigger first sound 1 second from now for immediate auto-play
         schedules.push_back(newSched);
         Serial.printf("[Scheduler] Added schedule '%s' (Folder: %s, Period: %u-%us, Vol: %u-%u%%)\n",
                       newSched.name, newSched.folder, newSched.periodMinSec, newSched.periodMaxSec,
@@ -154,15 +154,15 @@ namespace Scheduler {
 
     // --- 1. BIRDS SCHEDULE ---
     // Plays random bird chirps from folder /BIRDS every 5 to 20 seconds at 30-80% volume
-    void createBirdsSchedule() {
+    void createBirdsHighSchedule() {
         ScheduleConfig birds;
-        strncpy(birds.name, "BIRDS", sizeof(birds.name) - 1);
+        strncpy(birds.name, "BIRDS_HIGH", sizeof(birds.name) - 1);
         strncpy(birds.folder, "BIRDS", sizeof(birds.folder) - 1);
         birds.enabled = true;
         birds.periodMinSec = 5;
         birds.periodMaxSec = 20;
         birds.volumeMinPct = 30;
-        birds.volumeMaxPct = 80;
+        birds.volumeMaxPct = 70;
         birds.targetMode = TARGET_RANDOM_NODE;
         birds.specificNodeId = 0;
         setSchedule(birds);
@@ -170,18 +170,44 @@ namespace Scheduler {
 
     // --- 2. PRANK SCHEDULE ---
     // Plays surprise sounds from folder /PRANK every 15 to 45 seconds at 40-90% volume
-    void createPrankSchedule() {
+    void createPrankLowSchedule() {
         ScheduleConfig prank;
-        strncpy(prank.name, "PRANK", sizeof(prank.name) - 1);
+        strncpy(prank.name, "PRANK_LOW", sizeof(prank.name) - 1);
         strncpy(prank.folder, "PRANK", sizeof(prank.folder) - 1);
         prank.enabled = true;
-        prank.periodMinSec = 15;
-        prank.periodMaxSec = 45;
-        prank.volumeMinPct = 40;
-        prank.volumeMaxPct = 90;
+        prank.periodMinSec = 60*1;  // x minutes
+        prank.periodMaxSec = 60*2;  // y minutes 
+        prank.volumeMinPct = 30;
+        prank.volumeMaxPct = 50;
         prank.targetMode = TARGET_RANDOM_NODE;
         prank.specificNodeId = 0;
         setSchedule(prank);
+    }
+
+    void createBirdsSchedule() {
+        createBirdsHighSchedule();
+    }
+
+    void createPrankSchedule() {
+        createPrankLowSchedule();
+    }
+
+    // --- 3. MUSIC SCHEDULE ---
+    // Plays surprise sounds from folder /MUSIC every 15 to 45 seconds at 40-90% volume
+    void createMusicSchedule() {
+        #if 0
+        ScheduleConfig music;
+        strncpy(music.name, "MUSIC", sizeof(music.name) - 1);
+        strncpy(music.folder, "MUSIC", sizeof(music.folder) - 1);
+        music.enabled = true;
+        music.periodMinSec = 60*5;  // x minutes
+        music.periodMaxSec = 60*7;  // y minutes 
+        music.volumeMinPct = 60;
+        music.volumeMaxPct = 75;
+        music.targetMode = TARGET_RANDOM_NODE;
+        music.specificNodeId = 0;
+        setSchedule(music);
+        #endif
     }
 
     // --- 3. MIXED MULTI-SCHEDULE (BIRDS + PRANK) ---
@@ -238,30 +264,31 @@ namespace Scheduler {
         p.trim();
 
         if (p == "off" || p == "stop") {
-            stopAll();
+            stopAllSchedules();
             return true;
         }
 
         if (p == "birds" || p == "bird") {
-            stopAll();
+            stopAllSchedules();
             createBirdsSchedule();
             return true;
         }
 
         if (p == "prank") {
-            stopAll();
+            stopAllSchedules();
             createPrankSchedule();
             return true;
         }
 
         if (p == "mix" || p == "birds_prank") {
-            stopAll();
-            createMixSchedule();
+            stopAllSchedules();
+            createBirdsSchedule();
+            createPrankSchedule();
             return true;
         }
 
         if (p == "spooky") {
-            stopAll();
+            stopAllSchedules();
             createSpookySchedule();
             return true;
         }
@@ -310,14 +337,18 @@ namespace Scheduler {
                 // 5. Dispatch trigger
                 uint8_t target_id = (targetNode == 0xFF) ? 0xFF : (uint8_t)targetNode;
                 
-                // Scale volume per node config
+                // Scale volume per node config (Applying permanent 20% lower volume offset for Node B)
                 if (target_id == 0xFF) {
                     for (int i = 0; i < 5; i++) {
-                        targetNodeConfigs[i].setVolume((float)volPct / 100.0f);
+                        float v = (float)volPct / 100.0f;
+                        if (i == 1) v *= 0.80f; // Node B permanent -20% offset (single 4 Ohm speaker driver)
+                        targetNodeConfigs[i].setVolume(v);
                     }
                     setTargetVolume_pct(volPct);
                 } else {
-                    targetNodeConfigs[target_id].setVolume((float)volPct / 100.0f);
+                    float v = (float)volPct / 100.0f;
+                    if (target_id == 1) v *= 0.80f; // Node B permanent -20% offset (single 4 Ohm speaker driver)
+                    targetNodeConfigs[target_id].setVolume(v);
                     if (target_id == 0) {
                         setTargetVolume_pct(volPct);
                     }

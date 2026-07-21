@@ -40,7 +40,7 @@ namespace Scheduler {
     bool startPreset(const String& presetName);
 
     // Stop and disable all active schedules
-    void stopAll();
+    void stopAllSchedules();
 
     // Add or update a schedule configuration
     bool setSchedule(const ScheduleConfig& config);
@@ -56,7 +56,9 @@ namespace Scheduler {
 
     // Schedule Definition / Preset Builder Functions
     void createBirdsSchedule();
+    void createBirdsHighSchedule();
     void createPrankSchedule();
+    void createPrankLowSchedule();
     void createMixSchedule();
     void createSpookySchedule();
 

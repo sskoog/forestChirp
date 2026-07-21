@@ -449,6 +449,11 @@ void enterLightSleepIfNeeded() {
   return;
 #endif
 
+  // Do not enter light sleep if scheduler is actively running on Master node
+  if (NODE_ID == NODE_A && Scheduler::isRunning()) {
+    return;
+  }
+
   // Only enter light sleep if not in OTA mode, no active audio, and no play scheduled
   bool isAudioActive = (mp3 && mp3->isRunning()) || (wavGen && wavGen->isRunning());
   if (!otaModeActive && !isAudioActive ) {
@@ -857,7 +862,7 @@ void handleSerialCommands() {
         p.trim();
         Scheduler::startPreset(p);
       } else if (sub == "stop" || sub == "off") {
-        Scheduler::stopAll();
+        Scheduler::stopAllSchedules();
       } else if (sub.startsWith("set ")) {
         // Syntax: sched set <folder> <min_sec> <max_sec> <min_vol> <max_vol>
         char folder[32] = {0};
@@ -965,30 +970,32 @@ void printStatusSerial() {
                 (int)getCpuFrequencyMhz()
                 );
 
-  // 6. Button status
-  Serial.printf("Btns: %d %d | ", 
-                wioButton.debouncedState,
-                extButton.debouncedState
-                );
+  #if 0  // Disable button and pot printouts for production version
+    // 6. Button status
+    Serial.printf("Btns: %d %d | ", 
+                  wioButton.debouncedState,
+                  extButton.debouncedState
+                  );
 
-  // 7. Potentiometer (printed as uint8_t, after digital filtering)
-  char p1Str[8];
-  char p2Str[8];
-  if (pot1Connected) {
-      sprintf(p1Str, "%3u", getPot_uint8(1));
-  } else {
-      strcpy(p1Str, "N/A");
-  }
-  if (pot2Connected) {
-      sprintf(p2Str, "%3u", getPot_uint8(2));
-  } else {
-      strcpy(p2Str, "N/A");
-  }
-  Serial.printf("Pots: %3s %3s | ",
-                p1Str,
-                p2Str
-                );
-  
+    // 7. Potentiometer (printed as uint8_t, after digital filtering)
+    char p1Str[8];
+    char p2Str[8];
+    if (pot1Connected) {
+        sprintf(p1Str, "%3u", getPot_uint8(1));
+    } else {
+        strcpy(p1Str, "N/A");
+    }
+    if (pot2Connected) {
+        sprintf(p2Str, "%3u", getPot_uint8(2));
+    } else {
+        strcpy(p2Str, "N/A");
+    }
+    Serial.printf("Pots: %3s %3s | ",
+                  p1Str,
+                  p2Str
+                  );
+  #endif
+
   extern AudioState audioState;
   Serial.printf("File: %s | ", currentPlayingFile.length() > 0 ? currentPlayingFile.c_str() : "None");
   
