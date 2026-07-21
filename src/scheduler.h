@@ -54,6 +54,12 @@ namespace Scheduler {
     // Returns true if at least one schedule is actively running
     bool isRunning();
 
+    // Schedule Definition / Preset Builder Functions
+    void createBirdsSchedule();
+    void createPrankSchedule();
+    void createMixSchedule();
+    void createSpookySchedule();
+
 } // namespace Scheduler
 
 #endif // SCHEDULER_H
