@@ -161,9 +161,9 @@ namespace Scheduler {
         strncpy(birds.name, "BIRDS_HIGH", sizeof(birds.name) - 1);
         strncpy(birds.folder, "BIRDS", sizeof(birds.folder) - 1);
         birds.enabled = true;
-        birds.periodMinSec = 3;
-        birds.periodMaxSec = 10;
-        birds.volumeMinPct = 30;
+        birds.periodMinSec = 2;
+        birds.periodMaxSec = 7;
+        birds.volumeMinPct = 40;
         birds.volumeMaxPct = 60;
         birds.targetMode = TARGET_RANDOM_NODE;
         birds.specificNodeId = 0;
@@ -177,10 +177,10 @@ namespace Scheduler {
         strncpy(prank.name, "PRANK_LOW", sizeof(prank.name) - 1);
         strncpy(prank.folder, "PRANK", sizeof(prank.folder) - 1);
         prank.enabled = true;
-        prank.periodMinSec = 60*7;   // x minutes
-        prank.periodMaxSec = 60*20;  // y minutes 
-        prank.volumeMinPct = 20;
-        prank.volumeMaxPct = 40;
+        prank.periodMinSec = 60*5;   // x minutes
+        prank.periodMaxSec = 60*15;  // y minutes 
+        prank.volumeMinPct = 30;
+        prank.volumeMaxPct = 45;
         prank.targetMode = TARGET_RANDOM_NODE;
         prank.specificNodeId = 0;
         setSchedule(prank);
@@ -193,8 +193,8 @@ namespace Scheduler {
         strncpy(music.name, "MUSIC", sizeof(music.name) - 1);
         strncpy(music.folder, "MUSIC", sizeof(music.folder) - 1);
         music.enabled = true;
-        music.periodMinSec = 60*10;  // x minutes
-        music.periodMaxSec = 60*12;  // y minutes 
+        music.periodMinSec = 60*7;  // x minutes
+        music.periodMaxSec = 60*11;  // y minutes 
         music.volumeMinPct = 50;
         music.volumeMaxPct = 60;
         music.targetMode = TARGET_RANDOM_NODE;
