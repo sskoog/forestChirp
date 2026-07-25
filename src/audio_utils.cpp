@@ -202,7 +202,7 @@ float getTargetVolume_log() {
     }
     float vol = constrain(targetVolume, VOLUME_LOG_MIN, VOLUME_LOG_MAX);
 #if (NODE_ID == NODE_E)
-    vol *= 0.80f; // Permanent 20% lower volume attenuation offset for Node B (single 4 Ohm speaker driver)
+    vol *= 0.80f; // Permanent 20% lower volume attenuation offset for Node E (single 4 Ohm speaker driver)
 #endif
     return vol;
 }

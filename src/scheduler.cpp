@@ -304,17 +304,17 @@ namespace Scheduler {
                 // 5. Dispatch trigger
                 uint8_t target_id = (targetNode == 0xFF) ? 0xFF : (uint8_t)targetNode;
                 
-                // Scale volume per node config (Applying permanent 20% lower volume offset for Node B)
+                // Scale volume per node config (Applying permanent 20% lower volume offset for Node E)
                 if (target_id == 0xFF) {
                     for (int i = 0; i < 5; i++) {
                         float v = (float)volPct / 100.0f;
-                        if (i == 1) v *= 0.80f; // Node B permanent -20% offset (single 4 Ohm speaker driver)
+                        if (i == 4) v *= 0.80f; // Node E permanent -20% offset (single 4 Ohm speaker driver)
                         targetNodeConfigs[i].setVolume(v);
                     }
                     setTargetVolume_pct(volPct);
                 } else {
                     float v = (float)volPct / 100.0f;
-                    if (target_id == 1) v *= 0.80f; // Node B permanent -20% offset (single 4 Ohm speaker driver)
+                    if (target_id == 4) v *= 0.80f; // Node E permanent -20% offset (single 4 Ohm speaker driver)
                     targetNodeConfigs[target_id].setVolume(v);
                     if (target_id == 0) {
                         setTargetVolume_pct(volPct);
