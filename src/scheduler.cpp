@@ -60,9 +60,12 @@ namespace Scheduler {
         initialized = true;
         schedules.clear();
         Serial.println("[Scheduler] Module initialized. Auto-starting default schedules (BIRDS + PRANK)...");
-        createBirdsHighSchedule();
-        createPrankLowSchedule();
-        createMusicSchedule();
+        
+        // Define music schedule(s)
+        createSpookySchedule();
+        //createBirdsHighSchedule();
+        //createPrankLowSchedule();
+        //createMusicSchedule();
     }
 
     void stopAllSchedules() {
@@ -210,9 +213,9 @@ namespace Scheduler {
         strncpy(spooky.name, "SPOOKY", sizeof(spooky.name) - 1);
         strncpy(spooky.folder, "SPOOKY", sizeof(spooky.folder) - 1);
         spooky.enabled = true;
-        spooky.periodMinSec = 30;
-        spooky.periodMaxSec = 50;
-        spooky.volumeMinPct = 30;
+        spooky.periodMinSec = 4;
+        spooky.periodMaxSec = 11;
+        spooky.volumeMinPct = 35;
         spooky.volumeMaxPct = 55;
         spooky.targetMode = TARGET_RANDOM_NODE;
         spooky.specificNodeId = 0;
