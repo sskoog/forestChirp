@@ -9,13 +9,30 @@
 #include <soc/gpio_sig_map.h>
 
 volatile int loraSpiActiveCount = 0;
+#if (DISABLE_SD_CARD == 0)
+SemaphoreHandle_t spiMutex = nullptr;
+#endif
 
 volatile int16_t activeDqsDegrees = 0;
 volatile int16_t activeDfsFreq_mHz = 0;
 
 struct SpiLock {
-    SpiLock() { loraSpiActiveCount++; }
-    ~SpiLock() { loraSpiActiveCount--; }
+    SpiLock() {
+        loraSpiActiveCount++;
+        #if (DISABLE_SD_CARD == 0)
+        if (spiMutex != nullptr) {
+            xSemaphoreTake(spiMutex, portMAX_DELAY);
+        }
+        #endif
+    }
+    ~SpiLock() {
+        #if (DISABLE_SD_CARD == 0)
+        if (spiMutex != nullptr) {
+            xSemaphoreGive(spiMutex);
+        }
+        #endif
+        loraSpiActiveCount--;
+    }
 };
 
 #include "audio_utils.h"
@@ -265,6 +282,12 @@ namespace TimeSyncLoRa {
     }
 
     bool init(bool isMaster) {
+        #if (DISABLE_SD_CARD == 0)
+        if (spiMutex == nullptr) {
+            spiMutex = xSemaphoreCreateMutex();
+        }
+        #endif
+
         Serial.printf("[LoRa] Packet sizes | Beacon: %d, PlayTrigger: %d\n", 
                       (int)sizeof(SyncBeaconPacket), (int)sizeof(PlayTriggerPacket));
 
@@ -993,16 +1016,13 @@ namespace TimeSyncLoRa {
 
     void sendNodeAData(uint8_t buttonState) {
         static uint32_t seqNum = 0;
-        static uint8_t lastSentPot1 = 0;
         static uint8_t lastSentPot2 = 0;
         static uint8_t lastSentButton = 255; // Force initial send
         static unsigned long lastSentTime = 0;
 
-        uint8_t curPot1 = getPot_uint8(1);
         uint8_t curPot2 = getPot_uint8(2);
 
-        bool change = (abs((int)curPot1 - (int)lastSentPot1) >= 3) ||
-                      (abs((int)curPot2 - (int)lastSentPot2) >= 3) ||
+        bool change = (abs((int)curPot2 - (int)lastSentPot2) >= 3) ||
                       (buttonState != lastSentButton);
 
         bool heartbeat = (millis() - lastSentTime >= 5000);
@@ -1013,9 +1033,8 @@ namespace TimeSyncLoRa {
 
         if (loraTxActive) {
             // Print debug status showing BUSY --> BUSY_SKIPPED without touching SPI
-            Serial.printf("[LoRa] NODE_A send | Seq: %u | Pot1: %u | Pot2: %u | Button: %d | MasterTime: %u | Status: BUSY --> BUSY_SKIPPED\n",
+            Serial.printf("[LoRa] NODE_A send | Seq: %u | Pot2: %u | Button: %d | MasterTime: %u | Status: BUSY --> BUSY_SKIPPED\n",
                           seqNum++, 
-                          curPot1, 
                           curPot2, 
                           buttonState, 
                           getMasterTime()
@@ -1035,8 +1054,7 @@ namespace TimeSyncLoRa {
             lastTxState = RADIOLIB_ERR_NONE; // Clear to prevent useless init attempts if board is missing
             
             // Print debug status showing NO_BOARD --> NO_BOARD
-            Serial.printf("[LoRa] NODE_A send | Seq: --- | Pot1: %u | Pot2: %u | Button: %d | MasterTime: %u | Status: NO_BOARD --> NO_BOARD\n",
-                          curPot1, 
+            Serial.printf("[LoRa] NODE_A send | Seq: --- | Pot2: %u | Button: %d | MasterTime: %u | Status: NO_BOARD --> NO_BOARD\n",
                           curPot2, 
                           buttonState, 
                           getMasterTime()
@@ -1054,19 +1072,17 @@ namespace TimeSyncLoRa {
             }
         }
 
-        // MASTER NODE: Retrieve values from button, pot1, pot2 and send as LORA package.
+        // MASTER NODE: Retrieve values from button and pot2 and send as LORA package.
         NodeADataPacket packet;
         packet.type = PacketType::NODE_A_DATA;
         packet.seq = seqNum++;
         packet.timestamp = getMasterTime();
-        packet.pot1 = curPot1;
         packet.pot2 = curPot2;
         packet.buttonState = buttonState;
 
         // Send over LoRa asynchronously
         bool success = startNonBlockingTransmit((uint8_t*)&packet, sizeof(NodeADataPacket));
         if (success) {
-            lastSentPot1 = curPot1;
             lastSentPot2 = curPot2;
             lastSentButton = buttonState;
             lastSentTime = millis();
@@ -1078,9 +1094,8 @@ namespace TimeSyncLoRa {
         }
 
         // Print debug status showing IDLE --> ASYNC_QUEUED or IDLE --> TX_FAILED
-        Serial.printf("[LoRa] NODE_A send | Seq: %u | Pot1: %u | Pot2: %u | Button: %d | MasterTime: %u | Status: IDLE --> %s\n",
+        Serial.printf("[LoRa] NODE_A send | Seq: %u | Pot2: %u | Button: %d | MasterTime: %u | Status: IDLE --> %s\n",
                       packet.seq, 
-                      packet.pot1, 
                       packet.pot2, 
                       buttonState, 
                       packet.timestamp,

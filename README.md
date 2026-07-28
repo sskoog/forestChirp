@@ -60,7 +60,20 @@ To build the 5 audio nodes, the following hardware components have been selected
   - On-board user-LED (GPIO48)
 
 ## Audio Storage
-- **Internal Flash Memory:** Instead of an external SD card, the project utilizes the ESP32-S3's internal 8 MB flash memory. Allocating ~4.8 MB to a LittleFS partition provides enough space for 13 to 20 minutes of continuous mono MP3 audio (at 32-48 kbps), which is more than sufficient for hundreds of short bird chirps and melodies. This design choice reduces component count, simplifies wiring, and significantly lowers power consumption.
+The system supports dual audio storage options to balance battery efficiency and library capacity:
+*   **Internal Flash Memory (LittleFS):** Utilizes the onboard 8 MB flash. A ~3.8 MB LittleFS partition holds critical system files (startup tones, battery warnings, offline notifications) and default bird calls. This ensures basic operation is always functional.
+*   **Expanded Micro-SD Card Storage (SPI):** For a richer audio library, nodes support external Micro-SD card modules connected to the shared SPI bus (D8/D9/D10) using D0 as the dedicated Chip Select.
+
+### Micro-SD Card Formatting and Usage
+To ensure the files are read correctly by the ESP32-S3 and do not cause system failures:
+1.  **File System Format:**
+    *   The card must be formatted using the **FAT32** (or FAT16 for cards under 2GB) file system. *NTFS, ExFAT, or ext4 are not supported.*
+    *   For cards larger than 32GB, the default Windows formatter utility will restrict formatting to ExFAT. You must use a utility like the official **SD Association Memory Card Formatter** (recommended) or Rufus to force FAT32 formatting.
+2.  **Allocation Unit Size (Cluster Size):**
+    *   Leave this at the default Windows setting (typically **32 KB**). Do not force a 512-byte cluster size, as larger clusters improve read latencies and reduce drive wear.
+3.  **File Structure:**
+    *   Store `.mp3` audio files in the card's root directory or subdirectories.
+    *   Files are indexed recursively during boot. Avoid directory paths longer than 64 characters to fit in the dynamic catalog.
 
 ## Audio Processing and Amplification
 - **[PCM5102A I2S Audio DAC Module](https://www.aliexpress.com/item/1005012309127592.html):** Converts the digital audio signal from the ESP32 to a high-quality analog signal.

@@ -15,39 +15,31 @@ extern volatile int16_t activeDqsDegrees;
 extern volatile int16_t activeDfsFreq_mHz;
 #include "time_sync_lora.h"
 extern TimeSyncLoRa::NodeConfig targetNodeConfigs[5];
-extern bool pot1Connected;
 extern bool pot2Connected;
 
-int pot1_v1 = 0;
-int pot1_v2 = 0;
 int pot2_v1 = 0;
 int pot2_v2 = 0;
 
 // Define ring buffers (digital filter backbones) for all three ADC measurements.
-AdcRingBuffer pot1Buffer;
 AdcRingBuffer pot2Buffer;
 AdcRingBuffer vbatBuffer;
 
 int getPot_raw(int potNo) {
-  if (potNo == 1) return pot1Buffer.getAverage();
   if (potNo == 2) return pot2Buffer.getAverage();
   return 0;
 }
 
 uint8_t getPot_uint8(int potNo) {
-  if (potNo == 1) return (uint8_t)constrain(pot1Buffer.getAverage() / 16, 0, 255);
   if (potNo == 2) return (uint8_t)constrain(pot2Buffer.getAverage() / 16, 0, 255);
   return 0;
 }
 
 uint16_t getPot_uint16(int potNo) {
-  if (potNo == 1) return pot1Buffer.getAverage() * 16;
   if (potNo == 2) return pot2Buffer.getAverage() * 16;
   return 0;
 }
 
 float getPot_scaled(int potNo) {
-  if (potNo == 1) return constrain(pot1Buffer.getAverage() / 4095.0f, 0.0f, 1.0f);
   if (potNo == 2) return constrain(pot2Buffer.getAverage() / 4095.0f, 0.0f, 1.0f);
   return 0.0f;
 }
@@ -133,10 +125,6 @@ void updateAdcReadings() {
   // Run this as a periodic task or in tightly controlled main loop at 10-100 Hz.
   if (TimeSyncLoRa::radioMode <= 0 || NODE_ID == NODE_A) {
     // Potentiometer inputs are unshared, safe to read anytime
-    if (pot1Connected) {
-      analogSetPinAttenuation(POT1_PIN, ADC_11db);
-      pot1Buffer.push(analogRead(POT1_PIN));
-    }
     if (pot2Connected) {
       analogSetPinAttenuation(POT2_PIN, ADC_11db);
       pot2Buffer.push(analogRead(POT2_PIN));
@@ -158,33 +146,19 @@ void updateAdcReadings() {
 
 
 void detect_potentiometers() {
-  // 1. Configure POT1_PIN (D0) and POT2_PIN (D1) as inputs with no pull-up
-  pinMode(POT1_PIN, INPUT);
+  // 1. Configure POT2_PIN (D1) as input with no pull-up
   pinMode(POT2_PIN, INPUT);
   delay(10); // Settle voltages
   
   // 2: Read first pass (no pull-up)
-  pot1_v1 = analogRead(POT1_PIN);
   pot2_v1 = analogRead(POT2_PIN);
   
   // 3: Enable internal pull-ups
-  pinMode(POT1_PIN, INPUT_PULLUP);
   pinMode(POT2_PIN, INPUT_PULLUP);
   delay(10); // Wait for value to stabilize
   
   // 4: Read second pass (with pull-up)
-  pot1_v2 = analogRead(POT1_PIN);
   pot2_v2 = analogRead(POT2_PIN);
-  
-  // 5: Determine connection status for POT1 (D0)
-  // Pot is connected if it is not grounded (both readings < 500) and not floating (r1 < 300 && r2 > 3800)
-  if (pot1_v1 < 500 && pot1_v2 < 500) {
-    pot1Connected = false;
-  } else if (pot1_v1 < 300 && pot1_v2 > 3800) {
-    pot1Connected = false;
-  } else {
-    pot1Connected = true;
-  }
   
   // 6: Determine connection status for POT2 (D1)
   if (pot2_v1 < 500 && pot2_v2 < 500) {
@@ -195,7 +169,6 @@ void detect_potentiometers() {
     pot2Connected = true;
   }
   // 7: Restore pin mode to input without internal pull-up:
-  pinMode(POT1_PIN, INPUT);
   pinMode(POT2_PIN, INPUT);
 }
 
@@ -203,14 +176,6 @@ void initAdcReadings() {
   // Populate initial readings to fill the ring buffers immediately
   for (int i = 0; i < ADC_RINGBUFFER_SIZE; i++) {
     if (TimeSyncLoRa::radioMode <= 0 || NODE_ID == NODE_A) {
-      if (pot1Connected) {
-        analogSetPinAttenuation(POT1_PIN, ADC_11db);
-        delay(1);
-        pot1Buffer.push(analogRead(POT1_PIN));
-      } else {
-        pot1Buffer.push(2048);
-      }
-      
       if (pot2Connected) {
         analogSetPinAttenuation(POT2_PIN, ADC_11db);
         delay(1);
@@ -219,7 +184,6 @@ void initAdcReadings() {
         pot2Buffer.push(2048);
       }
     } else {
-      pot1Buffer.push(2048); // Dummy middle value
       pot2Buffer.push(2048); // Dummy middle value
     }
     if (!ampIsMuted) {

@@ -30,7 +30,6 @@
 
 // ------------------- Global variables ------------------- //
 // Potentiometer connection flags (auto-detected at boot)
-bool pot1Connected = false;
 bool pot2Connected = false;
 
 // Initialization status flags (diagnostics printed in Welcome message)
@@ -542,21 +541,9 @@ uint8_t nodeID_check(uint8_t node_ID) {
   return node_ID;
 }
 
-void pot1_to_dqs(uint8_t node_ID) {
-  // Apply pot1 to DQS to node_ID 
-  // Audio phase delay through Hilbert transform
-  // Output range 0 - 360 deg 
-  float p1 = getPot_scaled(1);
-  int16_t dqs = (int16_t)roundf(p1 * 360.0f);
-  dqs = constrain(dqs, 0, 360);
-  node_ID = nodeID_check(node_ID);
-  targetNodeConfigs[node_ID].setDqsDegrees(dqs);
-  activeDqsDegrees = dqs;
-}
-
 void pot2_to_dfs(uint8_t node_ID) {
   // Aplly pot2 to DFS to node_ID
-  // Audio continuous frequency shit via Hilbert transform
+  // Audio continuous frequency shift via Hilbert transform
   // Output range 0 - 2000 mHz
   const int16_t max_dfs = 2000; // 2.0 Hz 
   float p2 = getPot_scaled(2);
@@ -572,24 +559,6 @@ void applyADCvalues() {
   // Use ADC values and apply them to whatever function needed.
   // Assuming all ADC-readings are already done by periodic task
   
-  // 2. Call getPot1_frequency() and getPot1_volume() to update variables
-  if (TimeSyncLoRa::radioMode == 0 || NODE_ID == NODE_A) {
-    // Master Node and radio OFF: Local testing only?
-    // TBD
-  }
-  
-  // Use pot1 to set volume (if connected)
-  if (0) {  // DISABLED
-    if (pot1Connected) {
-      setTargetVolume_log( getPot_log(1) );
-    }
-  }
-
-  if (NODE_ID == NODE_A) {
-    // Use pot1 to set DQS on master node
-    // pot1_to_dqs(NODE_ID);  // DISABLED
-  }
-
   if (NODE_ID == NODE_A) {
     // Use pot2 to set DFS on master node
     // pot2_to_dfs(NODE_ID);  // DISABLED
@@ -978,20 +947,13 @@ void printStatusSerial() {
                   );
 
     // 7. Potentiometer (printed as uint8_t, after digital filtering)
-    char p1Str[8];
     char p2Str[8];
-    if (pot1Connected) {
-        sprintf(p1Str, "%3u", getPot_uint8(1));
-    } else {
-        strcpy(p1Str, "N/A");
-    }
     if (pot2Connected) {
         sprintf(p2Str, "%3u", getPot_uint8(2));
     } else {
         strcpy(p2Str, "N/A");
     }
-    Serial.printf("Pots: %3s %3s | ",
-                  p1Str,
+    Serial.printf("Pots: %3s | ",
                   p2Str
                   );
   #endif
@@ -1037,8 +999,7 @@ void printWelcomeMessage() {
   Serial.printf("Amplifier Muted:      %s\n", ampIsMuted ? "Yes" : "No");
   Serial.printf("Battery Voltage:      %.2f V\n", getVbat());
   Serial.printf("CPU Temperature:      %.1f C\n", readCPUTemperature());
-  Serial.printf("Pots Connected:       Pot1: %s (R1=%d, R2=%d), Pot2: %s (R1=%d, R2=%d)\n",
-                pot1Connected ? "YES" : "NO", pot1_v1, pot1_v2,
+  Serial.printf("Pots Connected:       Pot2: %s (R1=%d, R2=%d)\n",
                 pot2Connected ? "YES" : "NO", pot2_v1, pot2_v2);
   Serial.printf("Temp Sensor Status:   %s\n", tempSensorOk ? "ENABLED" : "FAILED");
   Serial.printf("Filesystem Mount:     %s\n", fileSystemOk ? "MOUNTED" : "FAILED");

@@ -1,8 +1,162 @@
 #include "file_storage.h"
 #include "config.h"
 #include <LittleFS.h>
+#if (DISABLE_SD_CARD == 0)
+#include <SD.h>
+#include <SPI.h>
+#include <AudioFileSourceFS.h>
+#endif
 #include <AudioFileSourceLittleFS.h>
 #include <AudioFileSourcePROGMEM.h>
+#include "time_sync_lora.h"
+
+#if (DISABLE_SD_CARD == 0)
+// Define helper wrapper class for thread-safe SD card file source operations
+class AudioFileSourceMutex : public AudioFileSource {
+private:
+    AudioFileSource* _source;
+    SemaphoreHandle_t _mutex;
+public:
+    AudioFileSourceMutex(AudioFileSource* source, SemaphoreHandle_t mutex)
+        : _source(source), _mutex(mutex) {}
+    
+    virtual ~AudioFileSourceMutex() {
+        if (_source) {
+            if (_mutex) xSemaphoreTake(_mutex, portMAX_DELAY);
+            delete _source;
+            if (_mutex) xSemaphoreGive(_mutex);
+        }
+    }
+    
+    virtual bool open(const char *filename) override {
+        if (!_source) return false;
+        if (_mutex) xSemaphoreTake(_mutex, portMAX_DELAY);
+        bool res = _source->open(filename);
+        if (_mutex) xSemaphoreGive(_mutex);
+        return res;
+    }
+    
+    virtual uint32_t read(void *data, uint32_t len) override {
+        if (!_source) return 0;
+        
+        uint8_t* byteData = (uint8_t*)data;
+        uint32_t totalBytesRead = 0;
+        const uint32_t maxChunk = 512; // Match SD sector size to avoid extra sector read overhead
+        
+        while (totalBytesRead < len) {
+            uint32_t bytesToRead = len - totalBytesRead;
+            if (bytesToRead > maxChunk) {
+                bytesToRead = maxChunk;
+            }
+            
+            if (_mutex) xSemaphoreTake(_mutex, portMAX_DELAY);
+            uint32_t bytesRead = _source->read(byteData + totalBytesRead, bytesToRead);
+            if (_mutex) xSemaphoreGive(_mutex);
+            
+            if (bytesRead == 0) {
+                break; // EOF or read error
+            }
+            totalBytesRead += bytesRead;
+            
+            if (totalBytesRead < len) {
+                vTaskDelay(0); // Yield to allow higher-priority SPI tasks (like LoRa update) to preempt
+            }
+        }
+        return totalBytesRead;
+    }
+    
+    virtual uint32_t readNonBlock(void *data, uint32_t len) override {
+        if (!_source) return 0;
+        
+        uint8_t* byteData = (uint8_t*)data;
+        uint32_t totalBytesRead = 0;
+        const uint32_t maxChunk = 512; // Match SD sector size to avoid extra sector read overhead
+        
+        while (totalBytesRead < len) {
+            uint32_t bytesToRead = len - totalBytesRead;
+            if (bytesToRead > maxChunk) {
+                bytesToRead = maxChunk;
+            }
+            
+            if (_mutex) xSemaphoreTake(_mutex, portMAX_DELAY);
+            uint32_t bytesRead = _source->readNonBlock(byteData + totalBytesRead, bytesToRead);
+            if (_mutex) xSemaphoreGive(_mutex);
+            
+            if (bytesRead == 0) {
+                break; // EOF or read error
+            }
+            totalBytesRead += bytesRead;
+            
+            if (totalBytesRead < len) {
+                vTaskDelay(0); // Yield to allow higher-priority SPI tasks (like LoRa update) to preempt
+            }
+        }
+        return totalBytesRead;
+    }
+    
+    virtual bool seek(int32_t pos, int dir) override {
+        if (!_source) return false;
+        if (_mutex) xSemaphoreTake(_mutex, portMAX_DELAY);
+        bool res = _source->seek(pos, dir);
+        if (_mutex) xSemaphoreGive(_mutex);
+        return res;
+    }
+    
+    virtual bool close() override {
+        if (!_source) return false;
+        if (_mutex) xSemaphoreTake(_mutex, portMAX_DELAY);
+        bool res = _source->close();
+        if (_mutex) xSemaphoreGive(_mutex);
+        return res;
+    }
+    
+    virtual bool isOpen() override {
+        if (!_source) return false;
+        if (_mutex) xSemaphoreTake(_mutex, portMAX_DELAY);
+        bool res = _source->isOpen();
+        if (_mutex) xSemaphoreGive(_mutex);
+        return res;
+    }
+    
+    virtual uint32_t getSize() override {
+        if (!_source) return 0;
+        if (_mutex) xSemaphoreTake(_mutex, portMAX_DELAY);
+        uint32_t res = _source->getSize();
+        if (_mutex) xSemaphoreGive(_mutex);
+        return res;
+    }
+    
+    virtual uint32_t getPos() override {
+        if (!_source) return 0;
+        if (_mutex) xSemaphoreTake(_mutex, portMAX_DELAY);
+        uint32_t res = _source->getPos();
+        if (_mutex) xSemaphoreGive(_mutex);
+        return res;
+    }
+    
+    virtual bool loop() override {
+        if (!_source) return true;
+        if (_mutex) xSemaphoreTake(_mutex, portMAX_DELAY);
+        bool res = _source->loop();
+        if (_mutex) xSemaphoreGive(_mutex);
+        return res;
+    }
+    
+    virtual bool RegisterMetadataCB(AudioStatus::metadataCBFn fn, void *data) override {
+        if (!_source) return false;
+        return _source->RegisterMetadataCB(fn, data);
+    }
+    
+    virtual bool RegisterStatusCB(AudioStatus::statusCBFn fn, void *data) override {
+        if (!_source) return false;
+        return _source->RegisterStatusCB(fn, data);
+    }
+};
+
+static bool sdOk = false;
+#else
+static const bool sdOk = false;
+#endif
 
 #define PSRAM_ARENA_SIZE (6 * 1024 * 1024) // 6 MB dedicated arena in PSRAM
 #define MAX_PSRAM_FILES 32
@@ -103,6 +257,25 @@ bool initFileStorage() {
         Serial.println("[FileStorage] Error: PSRAM chip not found or not initialized!");
     }
 
+    // 3. Initialize SD card filesystem
+#if (DISABLE_SD_CARD == 0)
+    // We wrap SD.begin in our spiMutex to prevent collisions during boot
+    if (spiMutex != nullptr) {
+        xSemaphoreTake(spiMutex, portMAX_DELAY);
+    }
+    pinMode(SD_CS_PIN, OUTPUT);
+    digitalWrite(SD_CS_PIN, HIGH);
+    sdOk = SD.begin(SD_CS_PIN, SPI, 4000000); // 4 MHz for safety in shared SPI bus
+    if (spiMutex != nullptr) {
+        xSemaphoreGive(spiMutex);
+    }
+    if (sdOk) {
+        Serial.println("[FileStorage] Micro-SD card mounted successfully.");
+    } else {
+        Serial.println("[FileStorage] Warning: Micro-SD card failed to mount (or not inserted).");
+    }
+#endif
+
     scanSoundFiles();
     return fsOk;
 }
@@ -125,12 +298,12 @@ void scanSoundFiles() {
 
     // Helper function for recursive folder scanning
     struct DirScanner {
-        static void scan(const String& path, std::vector<String>& filesList) {
+        static void scan(fs::FS &fs, const String& path, std::vector<String>& filesList) {
             String cleanPath = path;
             if (!cleanPath.startsWith("/")) {
                 cleanPath = "/" + cleanPath;
             }
-            File dir = LittleFS.open(cleanPath);
+            File dir = fs.open(cleanPath);
             if (!dir) return;
             
             File file = dir.openNextFile();
@@ -146,7 +319,7 @@ void scanSoundFiles() {
                 }
                 
                 if (file.isDirectory()) {
-                    scan(absolutePath, filesList);
+                    scan(fs, absolutePath, filesList);
                 } else {
                     if (absolutePath.endsWith(".mp3")) {
                         String name = absolutePath;
@@ -173,7 +346,20 @@ void scanSoundFiles() {
     };
 
     // 2. Scan LittleFS Flash files recursively
-    DirScanner::scan("/", mp3Files);
+    DirScanner::scan(LittleFS, "/", mp3Files);
+
+    // 3. Scan SD card files recursively
+#if (DISABLE_SD_CARD == 0)
+    if (sdOk) {
+        if (spiMutex != nullptr) {
+            xSemaphoreTake(spiMutex, portMAX_DELAY);
+        }
+        DirScanner::scan(SD, "/", mp3Files);
+        if (spiMutex != nullptr) {
+            xSemaphoreGive(spiMutex);
+        }
+    }
+#endif
 }
 
 String getFileCategory(const String& filename) {
@@ -324,7 +510,26 @@ bool hasFile(const String& filename) {
     }
 
     // Check Flash
-    return LittleFS.exists(standardized);
+    if (LittleFS.exists(standardized)) {
+        return true;
+    }
+
+    // Check SD Card
+#if (DISABLE_SD_CARD == 0)
+    if (sdOk) {
+        bool exists = false;
+        if (spiMutex != nullptr) {
+            xSemaphoreTake(spiMutex, portMAX_DELAY);
+        }
+        exists = SD.exists(standardized);
+        if (spiMutex != nullptr) {
+            xSemaphoreGive(spiMutex);
+        }
+        if (exists) return true;
+    }
+#endif
+
+    return false;
 }
 
 AudioFileSource* openAudioFile(const String& filename) {
@@ -380,13 +585,47 @@ AudioFileSource* openAudioFile(const String& filename) {
         }
     }
 
-    // 3. Match variety / prefix as fallback
+    // 3. Resolve from SD Card
+#if (DISABLE_SD_CARD == 0)
+    if (sdOk) {
+        bool sdFileExists = false;
+        if (spiMutex != nullptr) {
+            xSemaphoreTake(spiMutex, portMAX_DELAY);
+        }
+        sdFileExists = SD.exists(standardized);
+        if (spiMutex != nullptr) {
+            xSemaphoreGive(spiMutex);
+        }
+
+        if (sdFileExists) {
+            uint32_t fsize = 0;
+            if (spiMutex != nullptr) {
+                xSemaphoreTake(spiMutex, portMAX_DELAY);
+            }
+            File f = SD.open(standardized, "r");
+            if (f) {
+                fsize = f.size();
+                f.close();
+            }
+            if (spiMutex != nullptr) {
+                xSemaphoreGive(spiMutex);
+            }
+            Serial.printf("[FileStorage] Opening '%s' from SD Card, size: %u bytes\n", standardized.c_str(), fsize);
+            
+            // Return mutex-protected AudioFileSource
+            AudioFileSourceFS* fsSource = new AudioFileSourceFS(SD, standardized.c_str());
+            return new AudioFileSourceMutex(fsSource, spiMutex);
+        }
+    }
+#endif
+
+    // 4. Match variety / prefix as fallback
     AudioFileSource* randomMatch = openRandomAudioFile(filename);
     if (randomMatch != nullptr) {
         return randomMatch;
     }
 
-    // 4. Fall safe: File not found anywhere, return nullptr
+    // 5. Fall safe: File not found anywhere, return nullptr
     Serial.printf("[FileStorage] Error: File '%s' not found on either volume!\n", standardized.c_str());
     return nullptr;
 }
@@ -602,6 +841,33 @@ uint32_t estimateAudioDurationMs(const String& filename) {
             f.close();
         }
     }
+    // Check SD Card
+#if (DISABLE_SD_CARD == 0)
+    else if (sdOk) {
+        bool exists = false;
+        if (spiMutex != nullptr) {
+            xSemaphoreTake(spiMutex, portMAX_DELAY);
+        }
+        exists = SD.exists(cleanPath);
+        if (spiMutex != nullptr) {
+            xSemaphoreGive(spiMutex);
+        }
+
+        if (exists) {
+            if (spiMutex != nullptr) {
+                xSemaphoreTake(spiMutex, portMAX_DELAY);
+            }
+            File f = SD.open(cleanPath, "r");
+            if (f) {
+                fileSize = f.size();
+                f.close();
+            }
+            if (spiMutex != nullptr) {
+                xSemaphoreGive(spiMutex);
+            }
+        }
+    }
+#endif
 
     if (fileSize == 0) {
         // Fallback default: 5 seconds

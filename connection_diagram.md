@@ -28,7 +28,7 @@ By using Dupont wires directly to the XIAO headers, we have optimized the pin as
 
 | Pin / Pad | ESP32-S3 GPIO | Pin Type | Function / Role | Signal Level / Status | Connected to Module / Pin |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **D0** | GPIO 1 | Edge Pin | Potentiometer 1 | Analog input | Connected to Potentiometer 1 wiper (frequency control). |
+| **D0** | GPIO 1 | Edge Pin | SD CS | Digital Output (active-LOW) | Connected to Micro-SD Card CS pin. Reclaimed from Potentiometer 1. |
 | **D1** | GPIO 2 | Edge Pin | Potentiometer 2 | Analog input | Connected to Potentiometer 2 wiper (volume control). |
 | **D2** | GPIO 3 | Edge Pin + B2B | Amp Mute / Vsense | Dual-Function: Digital Output (Mute) & Analog Input (Vsense) | Connects to TPA311x **MUTE/SD** via 1k Ohm series resistor. |
 | **D3** | GPIO 4 | Edge Pin | I2S LRCK | AC clock (I2S Word Select) | PCM5102A DAC **LCK** (I2S Word Select). Moved off D7 to avoid UART RX conflict. |
@@ -36,9 +36,9 @@ By using Dupont wires directly to the XIAO headers, we have optimized the pin as
 | **D5** | GPIO 6 | Edge Pin | I2S BCK | High-frequency AC clock (I2S Bit Clock) | PCM5102A DAC **BCK** (I2S Clock). |
 | **D6** | GPIO 43 | Edge Pin | External LED | Digital Output (active-HIGH) | Connected to the status LED built into the external push button. |
 | **D7** | GPIO 44 | Edge Pin | External Button | Digital Input (active-LOW) | Connected to the external push button (active-LOW, uses internal pull-up). |
-| **D8** | GPIO 7 | Edge Pin + B2B | LoRa SPI SCK | High-frequency AC clock (SPI SCK). Idle LOW from ESP. | Pre-wired internally to SX1262 **SCK** (SPI Clock). |
-| **D9** | GPIO 8 | Edge Pin + B2B | LoRa SPI MISO | Dedicated SPI MISO | Pre-wired internally to SX1262 **MISO** (SPI Master In Slave Out). No longer shared! |
-| **D10** | GPIO 9 | Edge Pin + B2B | LoRa SPI MOSI | High-frequency AC data (SPI MOSI). Idle LOW from ESP. | Pre-wired internally to SX1262 **MOSI** (SPI Master Out Slave In). |
+| **D8** | GPIO 7 | Edge Pin + B2B | LoRa & SD SPI SCK | Shared SPI Clock (SCK). Idle LOW from ESP. | Pre-wired to SX1262 **SCK** and connected to SD Card **SCK**. |
+| **D9** | GPIO 8 | Edge Pin + B2B | LoRa & SD SPI MISO | Shared SPI Master In Slave Out (MISO). | Pre-wired to SX1262 **MISO** and connected to SD Card **MISO**. *Must float/tri-state when SD CS is HIGH.* |
+| **D10** | GPIO 9 | Edge Pin + B2B | LoRa & SD SPI MOSI | Shared SPI Master Out Slave In (MOSI). Idle LOW from ESP. | Pre-wired to SX1262 **MOSI** and connected to SD Card **MOSI**. |
 | **MTCK** | GPIO 39 | B2B + Underside JTAG Pad | LoRa DIO1 | Active-HIGH (interrupt trigger) | Pre-wired internally via B2B to SX1262 **DIO1** (Packet interrupt / Sleep Wakeup). |
 | **MTDO** | GPIO 40 | B2B + Underside JTAG Pad | LoRa BUSY | Active-HIGH (modem busy status) | Pre-wired internally via B2B to SX1262 **BUSY** (Modem status indicator). |
 | **MTDI** | GPIO 41 | B2B + Underside JTAG Pad | LoRa NSS | Active-LOW select, pulled HIGH when inactive | Pre-wired internally via B2B to SX1262 **NSS** (SPI Chip Select). |
@@ -134,11 +134,9 @@ This module amplifies the mono analog signal to drive the Visaton speaker.
 *   **OUT+** / **OUT-** -> Connect directly to the **Visaton FR 8 WP Speaker** terminals.
 
 ### C. Potentiometers (Optional Parameters Control)
-Two optional potentiometers can be connected to control parameters like frequency and volume:
-*   **Potentiometer 1 (Frequency)**:
-    *   **VCC** -> Connect to the **3V3** header pin of the XIAO.
-    *   **GND** -> Connect to the **GND** header pin of the XIAO.
-    *   **Wiper** -> Connect to **D0** of the XIAO.
+> [!NOTE]
+> **Potentiometer 1 (Frequency control on D0) has been disabled** in the default firmware configuration to reclaim GPIO 1 (`D0`) for the Micro-SD card's Chip Select (`CS`) line. Only Potentiometer 2 (Volume control on D1) is currently active.
+
 *   **Potentiometer 2 (Volume)**:
     *   **VCC** -> Connect to the **3V3** header pin of the XIAO.
     *   **GND** -> Connect to the **GND** header pin of the XIAO.
@@ -168,6 +166,20 @@ The Semtech SX1262 transceiver resides on the Wio expansion shield. The connecti
 | **Control** | **DIO1** | — (GPIO 39) | **Input:** Multi-purpose interrupt, received by the ESP32-S3 via bottom JTAG pad. Triggers wake-up from light sleep. |
 | **RF Switch** | **RF_SW** | — (GPIO 38) | **Output:** Enables VDD for the PE4259 RF switch when HIGH. Handled internally or disabled. |
 | **RF Switch** | **DIO2** | Pre-wired (Internal) | Configured via firmware (`setDio2AsRfSwitch(true)`) to dynamically toggle between RX and TX modes. |
+
+### F. Micro-SD Card Reader Module (SPI)
+To expand storage for high-quality audio libraries, connect a **3.3 V-only** Micro-SD card slot breakout module (without active 5V level-shifter buffer ICs) to the shared SPI bus:
+*   **CS (Chip Select)** -> Connect to **D0** (GPIO 1) of the XIAO.
+*   **SCK (SPI Clock)** -> Connect to **D8** (GPIO 7) of the XIAO.
+*   **MISO (Data Out)** -> Connect to **D9** (GPIO 8) of the XIAO.
+*   **MOSI (Data In)** -> Connect to **D10** (GPIO 9) of the XIAO.
+*   **VCC** -> Connect to the **3V3** header pin of the XIAO (requires 3.3V power).
+*   **GND** -> Connect to the **GND** header pin of the XIAO.
+
+> [!WARNING]
+> **Level Shifter MISO Bus Collisions:**
+> Do not use common 5V level-shifted SD card breakouts (which have a level shifter IC like the `74LVC125A` with the MISO `OE` pin hardwired to GND). These buffers actively drive the MISO pin even when the SD card CS is HIGH, which blocks all SPI communication for the LoRa module. 
+> *Use a direct, passive 3.3V breakout connector.*
 
 ---
 

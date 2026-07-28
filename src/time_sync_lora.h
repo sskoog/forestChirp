@@ -3,7 +3,11 @@
 
 #include <Arduino.h>
 
+#include <freertos/semphr.h>
 extern volatile int loraSpiActiveCount;
+#if (DISABLE_SD_CARD == 0)
+extern SemaphoreHandle_t spiMutex;
+#endif
 
 namespace TimeSyncLoRa {
 
@@ -79,7 +83,6 @@ namespace TimeSyncLoRa {
         PacketType type;      // Packet Type (0x04 = NODE_A_DATA)
         uint32_t seq;         // Sequence number
         uint32_t timestamp;   // Master clock timestamp (millis)
-        uint16_t pot1;        // Potentiometer 1 value (scaled 0 - 65535)
         uint16_t pot2;        // Potentiometer 2 value (scaled 0 - 65535)
         uint8_t buttonState;  // Button state (0 = pressed, 1 = released)
     };

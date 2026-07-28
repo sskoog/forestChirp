@@ -34,6 +34,9 @@
 // Disable Octal PSRAM functions to run safely at 120 MHz low power mode
 #define DISABLE_PSRAM 1
 
+// Set to 1 to completely disable external Micro-SD card support
+#define DISABLE_SD_CARD 0
+
 // CPU clock frequency scaling configurations
 // CPU_FCK_HIGH: Used during active playback (PLAY)
 #define CPU_FCK_HIGH 160
@@ -121,7 +124,7 @@
 #define LED_PIN       48  // GPIO 48 - Onboard Wio-SX1262 Green LED (active HIGH)
 #define BATTERY_ADC_PIN D2  // Dedicated pin for TPA Mute / Vsense (same as AMP_SD_PIN)
 
-#define POT1_PIN         D0   // GPIO 1 (Silkscreen D0) - Unshared analog input
+#define SD_CS_PIN        D0   // GPIO 1 (Silkscreen D0) - Dedicated SD Chip Select
 #define POT2_PIN         D1   // GPIO 2 (Silkscreen D1) - Unshared analog input
 
 // External Peripherals (Push button with built-in status LED)
