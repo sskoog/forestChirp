@@ -232,8 +232,8 @@ void task_main(void *pvParameters) {
     applyADCvalues();
 
     // 6: Volume Gain Update: Apply the latest log-scaled potentiometer level to the physical I2S output driver
-    if (out) {
-      out->SetVolumeGain( getTargetVolume_log() );
+    if (audioOut) {
+      audioOut->SetVolumeGain( getTargetVolume_log() );
     }
 
     // 7: Startup Sequence Tracking: Play init sounds in the right order, and only once.
@@ -738,8 +738,8 @@ void handleSerialCommands() {
       
       setTargetVolume_pct(pct);
       
-      if (out) {
-        out->SetVolumeGain(getTargetVolume_log());
+      if (audioOut) {
+        audioOut->SetVolumeGain(getTargetVolume_log());
       }
       Serial.printf("\n[Serial] Volume updated to: %d%% (Gain: %.3f)\n\n", pct, getTargetVolume_log());
       

@@ -302,7 +302,7 @@ bool AudioState::transitionToReady(const String& source, uint32_t startTime, uin
       return false;
     }
     audioFileBuffer = createAudioBuffer(fileSource, 8192);
-    out->SetRate(DEFAULT_SAMPLE_RATE);
+    audioOut->SetRate(DEFAULT_SAMPLE_RATE);
   } else {
     fileSource = openAudioFile(source);
     if (!fileSource || !fileSource->isOpen()) {
@@ -346,7 +346,7 @@ bool AudioState::transitionToStreaming() {
     Serial.println("[AudioState] ERROR: currentPlayingFile is empty, cannot transition to streaming");
     success = false;
   } else if (currentPlayingFile == "TONE") {
-    success = wavGen->begin(sineSource, (AudioOutput*)out);
+    success = wavGen->begin(sineSource, (AudioOutput*)audioOut);
   } else if (currentPlayingFile == "URL") {
     // NOT IMPLEMENTED YET
   } else {

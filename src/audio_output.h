@@ -9,6 +9,10 @@
 #include <vector>
 #include <algorithm>
 
+
+#define DSP_TIME_RINGBUFFER_SIZE 512
+
+
 // External dependencies defined in main.cpp
 extern volatile int currentDspMode;
 
@@ -396,7 +400,6 @@ public:
     }
 };
 
-#define DSP_TIME_RINGBUFFER_SIZE 512
 
 struct DspTimeRingBuffer {
     uint64_t buffer[DSP_TIME_RINGBUFFER_SIZE] = {0};

@@ -40,7 +40,6 @@ extern AudioState audioState;
 #define ampIsMuted              (audioState.ampIsMuted)
 #define toneFrequency           (audioState.toneFrequency)
 #define targetVolume            (audioState.targetVolume)
-#define out                     audioOut
 #define playStartTime           (audioState.playStartTime)
 
 
