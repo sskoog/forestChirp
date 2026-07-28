@@ -6,6 +6,8 @@
 #include "config.h"
 #include <driver/i2s.h>
 #include "time_sync_lora.h"
+#include <vector>
+#include <algorithm>
 
 // External dependencies defined in main.cpp
 extern volatile int currentDspMode;
@@ -394,8 +396,98 @@ public:
     }
 };
 
+#define DSP_TIME_RINGBUFFER_SIZE 512
+
+struct DspTimeRingBuffer {
+    uint64_t buffer[DSP_TIME_RINGBUFFER_SIZE] = {0};
+    int head = 0;
+    int count = 0;
+
+    void push(uint64_t val) {
+        buffer[head] = val;
+        head = (head + 1) % DSP_TIME_RINGBUFFER_SIZE;
+        if (count < DSP_TIME_RINGBUFFER_SIZE) {
+            count++;
+        }
+    }
+
+    uint64_t getMax() const {
+        if (count == 0) return 0;
+        uint64_t m = buffer[0];
+        for (int i = 1; i < count; i++) {
+            if (buffer[i] > m) {
+                m = buffer[i];
+            }
+        }
+        return m;
+    }
+
+    uint64_t getMin() const {
+        if (count == 0) return 0;
+        uint64_t m = buffer[0];
+        for (int i = 1; i < count; i++) {
+            if (buffer[i] < m) {
+                m = buffer[i];
+            }
+        }
+        return m;
+    }
+
+    float getAverage() const {
+        if (count == 0) return 0.0f;
+        double sum = 0;
+        for (int i = 0; i < count; i++) {
+            sum += (double)buffer[i];
+        }
+        return (float)(sum / count);
+    }
+
+    uint64_t getMedian() const {
+        if (count == 0) return 0;
+        std::vector<uint64_t> temp(count);
+        for (int i = 0; i < count; i++) {
+            temp[i] = buffer[i];
+        }
+        std::sort(temp.begin(), temp.end());
+        if (count % 2 == 0) {
+            return (temp[count / 2 - 1] + temp[count / 2]) / 2;
+        } else {
+            return temp[count / 2];
+        }
+    }
+
+    float getStd() const {
+        if (count <= 1) return 0.0f;
+        float avg = getAverage();
+        double sumSqDiff = 0.0;
+        for (int i = 0; i < count; i++) {
+            double diff = (double)buffer[i] - avg;
+            sumSqDiff += diff * diff;
+        }
+        return (float)sqrt(sumSqDiff / count);
+    }
+};
+
 class FilteredAudioOutputI2S : public AudioOutputI2S {
 public:
+    DspTimeRingBuffer dspTimeBuffer;
+
+    float get_DSP_margin_avg() const {
+        if (dspTimeBuffer.count == 0) return 0.0f;
+        float sampleRate = currentSampleRate > 0 ? (float)currentSampleRate : 44100.0f;
+        float budget = (DSP_BLOCK_SIZE * 1000000.0f) / sampleRate;
+        float avgTime = dspTimeBuffer.getAverage();
+        return (1.0f - (avgTime / budget)) * 100.0f;
+    }
+
+    float get_DSP_margin_std() const {
+        if (dspTimeBuffer.count == 0) return 0.0f;
+        float sampleRate = currentSampleRate > 0 ? (float)currentSampleRate : 44100.0f;
+        float budget = (DSP_BLOCK_SIZE * 1000000.0f) / sampleRate;
+        float stdTime = dspTimeBuffer.getStd();
+        return (stdTime / budget) * 100.0f;
+    }
+
     static const size_t DSP_BLOCK_SIZE = 64;
     float blockL[DSP_BLOCK_SIZE];
     float blockR[DSP_BLOCK_SIZE];
@@ -555,6 +647,7 @@ public:
     }
 
     virtual bool ConsumeSample(int16_t sample[2]) override {
+        uint64_t startUs = esp_timer_get_time();
         extern volatile bool stopRequestPending;
         extern volatile int currentDspMode;
         if (stopRequestPending) {
@@ -566,8 +659,10 @@ public:
         blockR[writeIdx] = (float)sample[1];
         writeIdx++;
 
+        bool blockProcessed = false;
         // If block buffer is full, process it
         if (writeIdx >= DSP_BLOCK_SIZE) {
+            blockProcessed = true;
             if (currentDspMode == 4) {
                 spatialSplitter.processStereoBlock(blockL, blockR, blockOut, DSP_BLOCK_SIZE, currentDspMode, currentSampleRate);
             } else {
@@ -587,7 +682,12 @@ public:
         // Apply gain (all modes use the volume gain)
         int16_t output_mono = applyGain_float(processed);
 
-        return writeI2SSample(output_mono, output_mono, I2S_BIT_DEPTH);
+        bool ret = writeI2SSample(output_mono, output_mono, I2S_BIT_DEPTH);
+        if (blockProcessed) {
+            uint64_t elapsedUs = esp_timer_get_time() - startUs;
+            dspTimeBuffer.push(elapsedUs);
+        }
+        return ret;
     }
     
 private:
