@@ -518,17 +518,6 @@ public:
         
         CalculateFilterCoefficients(HIGH_PASS_FREQ);
     }
-    
-    void SetVolumeGain(float gain) {
-        // Set output digital gain as float
-        if (gain > VOLUME_LOG_MAX) {
-            gain = VOLUME_LOG_MAX;
-        }
-        if (gain < VOLUME_LOG_MIN) {
-            gain = VOLUME_LOG_MIN;
-        }
-        volumeGain = gain;
-    }
 
     bool WriteSilence_samples(uint32_t numSamples) {
         if (!i2sOn) return false;
@@ -575,6 +564,17 @@ public:
 
     void flush() override {
         yield();
+    }
+    
+    void SetVolumeGain(float gain) {
+        // Set output digital gain as float
+        if (gain > VOLUME_LOG_MAX) {
+            gain = VOLUME_LOG_MAX;
+        }
+        if (gain < VOLUME_LOG_MIN) {
+            gain = VOLUME_LOG_MIN;
+        }
+        volumeGain = gain;
     }
     
     inline int16_t applyGain_int(int16_t sampleVal) {
