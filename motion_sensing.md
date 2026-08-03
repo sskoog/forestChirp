@@ -149,6 +149,8 @@ Here is a detailed analysis of the modules provided in the AliExpress links:
 | **LD2450** | 24GHz FMCW 1T2R | 5V | ~90 mA | **UART Only** | 6 m | $\pm60^\circ$ / $\pm35^\circ$ | Yes | **Yes (3 targets)** | Yes |
 | **LD2453** | 24GHz FMCW 1T2R | **3.3V** | ~76 mA | **UART Only** | 6 m | $\pm40^\circ$ / $\pm30^\circ$ | Yes | **Yes (3 targets)** | No |
 | **LD2454** | 24GHz FMCW 1T2R | 5V | **~50 mA** | **UART Only** | 8 m | $\pm60^\circ$ / $\pm30^\circ$ | Yes | **Yes (3 targets)** | Yes |
+| **LD2452** | 24GHz FMCW 1T2R | 3.3V - 5V | ~126 mA | **UART Only** | 6 m | $\pm60^\circ$ / $\pm30^\circ$ | Yes | **Yes (3 targets)** | Yes |
+| **LD2451** | 24GHz FMCW (Vehicle) | 5V | ~107 mA | UART + GPIO | **100 m** | $\pm20^\circ$ (cone) | Yes (Vehicle) | Yes (Vehicle) | Yes |
 | **LD2420** | 24GHz FMCW | **3.3V** | **~50 mA** | UART + GPIO | 8 m | $\pm60^\circ$ / $\pm60^\circ$ | Yes | No | No |
 | **LD2412** | 24GHz FMCW | 3.3V or 5V | ~90 mA | UART + GPIO | 9 m | $\pm75^\circ$ / $\pm75^\circ$ | Yes | No | Yes |
 | **LD2402** | 24GHz FMCW | **3.3V** | **~50 mA** | UART + GPIO | 10 m | $\pm60^\circ$ / $\pm60^\circ$ | Yes | No | No |
@@ -161,6 +163,16 @@ Here is a detailed analysis of the modules provided in the AliExpress links:
 | **RD-03D** | 24GHz FMCW 1T2R | 5V | ~92 mA | **UART Only** | 8 m | $\pm60^\circ$ / $\pm30^\circ$ | No (Motion) | **Yes (Motion)** | No |
 | **RD-03E** | 24GHz FMCW | 5V | ~80 mA | UART + GPIO | 6 m | $\pm60^\circ$ / $\pm60^\circ$ | Yes | No (Gestures) | No |
 | **RD-04** | 10.525GHz Doppler | **3.3V** | **~0.11 mA** | **I2C or GPIO** | 6.5 m | $\pm60^\circ$ / $\pm60^\circ$ | No (Micro-motion) | No | No |
+| **XM125** | 60GHz PCR | **1.8V - 3.3V** | **<1 mA - 75 mA** | **SPI, I2C, UART** | **20 m** | $\pm32.5^\circ$ / $\pm26.5^\circ$ | Yes | Yes (Distance) | No |
+| **A121 (XE121)** | 60GHz PCR | **1.8V (3.3V IO)** | **<1 uA - 75 mA** | **SPI Only** | **20 m** | $\pm32.5^\circ$ / $\pm26.5^\circ$ | Yes | Yes (Host-based) | No |
+| **R24 (Seeed)** | 24GHz FMCW | 5V | ~110 mA | UART + GPIO | 6 - 8 m | $\pm60^\circ$ / $\pm60^\circ$ | Yes | No | No |
+| **R60A (Seeed)** | 60GHz FMCW | 5V | ~95 mA | UART + GPIO | 6 m | $\pm50^\circ$ / $\pm50^\circ$ | Yes | Yes (Posture/Falls) | No |
+| **C4001** | 24GHz FMCW | 3.3V - 5V | **<=100 mA** | UART + I2C | 16 m (presence)<br>25 m (motion) | 100° / 40° | Yes | Yes (Dist/Speed) | No |
+| **C4002** | 24GHz FMCW | 3.6V - 5.5V | **<=100 mA** | UART + GPIO | 10 - 11 m | 120° / 120° | Yes | No | No |
+| **C1001 (SEN0623)** | 60GHz FMCW | 5V | **<=100 mA** | UART + GPIO | 11 m | 100° / 100° | Yes | Yes (Posture/Falls) | No |
+| **LD6002** | 60GHz FMCW | 5V (4.5V-5.5V) | 100 - 200 mA | UART Only | 6 m | 120° / 120° | Yes | Yes (Heart/Breath) | No |
+| **LD1125** | 24GHz FMCW | 3.3V - 5V | ~80 mA | UART Only | 8 m | $\pm22^\circ$ / $\pm24^\circ$ | Yes | No | No |
+| **IWRL6432** | 60GHz FMCW | **1.8V - 3.3V** | **0.35 mA - 100 mA** | **SPI, UART, I2C** | 15 m | 120° / 80° | Yes | Yes (Multi-target) | No |
 
 ---
 
