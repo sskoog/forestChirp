@@ -39,7 +39,7 @@ SemaphoreHandle_t audioMutex = nullptr;
 
 struct PlayRequest {
   bool pending = false;
-  char filename[64] = {0};
+  char filename[256] = {0};
   uint32_t startTime = 0;
   uint32_t duration_ms = 0;
 };
@@ -310,15 +310,42 @@ bool AudioState::transitionToReady(const String& source, uint32_t startTime, uin
       return false;
     }
     audioOut->SetRate(DEFAULT_SAMPLE_RATE);
-    bool mp3_init_ok = mp3->begin(audioFileBuffer, audioOut);
-    if (!mp3_init_ok) {
-      playback_printf("[AudioState] Error: Failed to initialize mp3 decoder for HTTP stream\n");
-      delete audioFileBuffer;
-      audioFileBuffer = nullptr;
-      delete fileSource;
-      fileSource = nullptr;
-      transitionToIdle();
-      return false;
+    
+    bool isWav = false;
+    if (currentPlayingFile.indexOf("ffmpegpcmdecode") != -1 || 
+        currentPlayingFile.indexOf(".wav") != -1 || 
+        currentPlayingFile.indexOf("wav") != -1 || 
+        currentPlayingFile.indexOf("pcm") != -1) {
+      isWav = true;
+    }
+    
+    if (isWav) {
+      playback_printf("[AudioState] Initializing WAV/LPCM decoder for HTTP stream...\n");
+      if (!wavGen) {
+        wavGen = new AudioGeneratorWAV();
+      }
+      bool wav_init_ok = wavGen->begin(audioFileBuffer, audioOut);
+      if (!wav_init_ok) {
+        playback_printf("[AudioState] Error: Failed to initialize WAV decoder for HTTP stream\n");
+        delete audioFileBuffer;
+        audioFileBuffer = nullptr;
+        delete fileSource;
+        fileSource = nullptr;
+        transitionToIdle();
+        return false;
+      }
+    } else {
+      playback_printf("[AudioState] Initializing MP3 decoder for HTTP stream...\n");
+      bool mp3_init_ok = mp3->begin(audioFileBuffer, audioOut);
+      if (!mp3_init_ok) {
+        playback_printf("[AudioState] Error: Failed to initialize mp3 decoder for HTTP stream\n");
+        delete audioFileBuffer;
+        audioFileBuffer = nullptr;
+        delete fileSource;
+        fileSource = nullptr;
+        transitionToIdle();
+        return false;
+      }
     }
   } else {
     fileSource = openAudioFile(source);
@@ -416,7 +443,7 @@ void task_audio(void *pvParameters) {
   for (;;) {
     bool localStop = false;
     bool localPending = false;
-    char localFilename[64] = {0};
+    char localFilename[256] = {0};
     uint32_t localStartTime = 0;
     uint32_t localDurationMs = 0;
 
