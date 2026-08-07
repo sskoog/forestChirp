@@ -1111,6 +1111,15 @@ namespace TimeSyncLoRa {
         }
     }
 
+    void wakeup() {
+        if (loraInitialized) {
+            SpiLock lock;
+            radioModule.standby();
+            radioModule.startReceive();
+            radioMode = 3; // RX
+        }
+    }
+
     void printSlaveStatusTable() {
         Serial.println("\n--- [SLAVE MONITORING TABLE] ---");
         Serial.printf("%-8s | %-8s | %-8s | %-10s | %-10s | %-7s | %-6s | %-9s | %-9s\n",

@@ -149,6 +149,7 @@ namespace TimeSyncLoRa {
     bool hasPendingTrigger();
     void sendNodeAData(uint8_t buttonState);
     void sleep();
+    void wakeup();
 
 } // namespace TimeSyncLoRa
 

@@ -53,6 +53,7 @@ bool bootTriggeredByButton = false;
 // 3 = Mono Hilbert DFS stepped (Fractional Heterodyning)
 // 4 = Stereo Hilbert Mid + Side + Hyper-Envelope + Chorusing
 volatile int currentDspMode = 2; // Default to Mode 0 (only existing HP-filter and gain)
+volatile PlaybackMode currentPlaybackMode = PLAYBACK_MODE_LORA;
 // Class for dummy output (when no audio sink is connected)
 class NullPrint : public Print {
 public:
@@ -80,6 +81,7 @@ void printWelcomeMessage();
 void printResetStatus();
 void applyADCvalues();
 void enterLightSleepIfNeeded();
+void setPlaybackMode(PlaybackMode mode);
 
 // Global playback and timing variables (moved to top for scope visibility)
 volatile uint32_t scheduledPlayTime = 0;
@@ -100,7 +102,7 @@ bool dlnaModeActive = false;
 // Lora task (Core 0)
 void task_lora(void *pvParameters) {
   for (;;) {
-    if (TimeSyncLoRa::radioMode != 0) {
+    if (currentPlaybackMode == PLAYBACK_MODE_LORA && TimeSyncLoRa::radioMode != 0) {
       TimeSyncLoRa::update();
     }
     vTaskDelay(5); // Yield for 2 tick to prevent CPU starvation on Core 0
@@ -128,35 +130,51 @@ void task_buttons_leds(void *pvParameters) {
 }
 
 
-// ------------------- DLNA Mode functions ------------------- //
-void toggleDlnaMode() {
-  if (dlnaModeActive) {
-    Serial.println("\n[Mode] Switching from DLNA Mode to LoRa Mode...\n");
-    
+// ------------------- DLNA/Playback Mode functions ------------------- //
+void setPlaybackMode(PlaybackMode mode) {
+  if (currentPlaybackMode == mode) return;
+  
+  PlaybackMode oldMode = currentPlaybackMode;
+  currentPlaybackMode = mode;
+  
+  Serial.printf("\n[Mode] Changing Playback Mode: %d -> %d\n", (int)oldMode, (int)mode);
+  
+  // 1. Clean up old mode
+  if (oldMode == PLAYBACK_MODE_DLNA) {
     dlnaRenderer.end();
     server.stop();
-    
     WiFi.disconnect(true);
     WiFi.mode(WIFI_OFF);
     Serial.println("[Mode] WiFi turned off.");
-    
     dlnaModeActive = false;
     setWioLedMode(LED_MODE_OFF);
-    
-    // Re-initialize LoRa Module and set to standby/RX
-    TimeSyncLoRa::init(NODE_ID == NODE_A);
-    Serial.println("[Mode] LoRa Mode re-enabled.");
-
-  } else {
-    Serial.println("\n[Mode] Switching from LoRa Mode to DLNA Mode...\n");
-    
+  } else if (oldMode == PLAYBACK_MODE_LORA) {
     // Stop LoRa radio task update loop and place module in sleep
     TimeSyncLoRa::radioMode = 0;
     TimeSyncLoRa::sleep();
     Serial.println("[Mode] LoRa radio placed in sleep.");
+  }
+  
+  // 2. Initialize new mode
+  if (mode == PLAYBACK_MODE_LOCAL) {
+    WiFi.mode(WIFI_OFF);
+    TimeSyncLoRa::radioMode = 0;
+    TimeSyncLoRa::sleep();
+    Serial.println("[Mode] Local Mode enabled (WiFi & LoRa OFF).");
+  }
+  else if (mode == PLAYBACK_MODE_LORA) {
+    WiFi.mode(WIFI_OFF);
+    TimeSyncLoRa::wakeup();
+    Serial.println("[Mode] LoRa Mode re-enabled.");
+  }
+  else if (mode == PLAYBACK_MODE_DLNA) {
+    // Put LoRa to sleep
+    TimeSyncLoRa::radioMode = 0;
+    TimeSyncLoRa::sleep();
+    Serial.println("[Mode] LoRa radio placed in sleep.");
     
+    // Connect to WiFi
     WiFi.mode(WIFI_STA);
-    
     bool connected = false;
     for (size_t i = 0; i < wifiNetworkCount; i++) {
       Serial.printf("[WiFi] Connecting to SSID: %s...\n", wifiNetworks[i].ssid);
@@ -177,7 +195,7 @@ void toggleDlnaMode() {
     
     if (connected) {
       WiFi.setSleep(false); // Disable modem sleep to ensure reliable SSDP multicast discovery
-      playSound("WIFI_ok.mp3");
+      playSound("WiFi_connected.mp3");
       vTaskDelay(pdMS_TO_TICKS(1500)); // Allow WiFi sound to play before starting DLNA
       
       dlnaModeActive = true;
@@ -191,10 +209,18 @@ void toggleDlnaMode() {
     } else {
       Serial.println("[WiFi] Connection failed to all networks. Reverting to LoRa.");
       WiFi.mode(WIFI_OFF);
-      
-      TimeSyncLoRa::init(NODE_ID == NODE_A);
+      currentPlaybackMode = PLAYBACK_MODE_LORA;
+      TimeSyncLoRa::wakeup();
       playSound("radio_failed.mp3");
     }
+  }
+}
+
+void toggleDlnaMode() {
+  if (currentPlaybackMode == PLAYBACK_MODE_DLNA) {
+    setPlaybackMode(PLAYBACK_MODE_LORA);
+  } else {
+    setPlaybackMode(PLAYBACK_MODE_DLNA);
   }
 }
 
@@ -333,7 +359,7 @@ void task_main(void *pvParameters) {
     }
 
     // 14: Power Management: Transition node to Wake-on-Radio Light-Sleep mode if inactivity limits allow
-    if (TimeSyncLoRa::radioMode != 0) {
+    if (currentPlaybackMode == PLAYBACK_MODE_LORA && TimeSyncLoRa::radioMode != 0) {
       enterLightSleepIfNeeded();
     }
 
@@ -581,6 +607,16 @@ void handleSerialCommands() {
 
     if (cmd == "dlna") {
       toggleDlnaMode();
+    }
+    else if (cmd.startsWith("mode")) {
+      String param = cmd.substring(4);
+      param.trim();
+      int m = param.toInt();
+      if (m >= 0 && m <= 2) {
+        setPlaybackMode((PlaybackMode)m);
+      } else {
+        Serial.println("[Serial] Error: Playback Mode must be 0 (LOCAL), 1 (LORA), or 2 (DLNA)");
+      }
     }
     else if (cmd == "online" || cmd == "slaves") {
       TimeSyncLoRa::printSlaveStatusTable();

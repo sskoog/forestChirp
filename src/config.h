@@ -24,6 +24,14 @@
 #define NODE_ID         NODE_A
 #endif
 
+// Playback mode state machine
+enum PlaybackMode {
+    PLAYBACK_MODE_LOCAL = 0,     // Local playback only, LORA and WiFi off
+    PLAYBACK_MODE_LORA = 1,      // Local playback and LORA communication enabled (default)
+    PLAYBACK_MODE_DLNA = 2       // DLNA via WiFi, single-node. LORA disabled.
+};
+extern volatile PlaybackMode currentPlaybackMode;
+
 // Node Role for Synchronization (derived automatically from NODE_ID)
 #define TIME_SYNC_MASTER (NODE_ID == NODE_A)
 
