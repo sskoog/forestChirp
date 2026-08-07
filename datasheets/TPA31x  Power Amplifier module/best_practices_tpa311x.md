@@ -83,16 +83,16 @@ Texas Instruments designed the TSSOP-28 package of the mono **TPA3112D1** and th
 ---
 
 ### B. Input Coupling and Differential Capability
-*   **The Routing:**
+*   **The Routing & PCBA Implementation:**
     *   One input pin (`RINN` on TPA3110D2 / `INN` on TPA3112D1) is grounded via a capacitor C21 (to GND) to act as the 0 V reference.
     *   The other input pin (`RINP` on TPA3110D2 / `INP` on TPA3112D1) is connected to the board's `IN` pin via a series AC-coupling capacitor C41.
     *   **Measurement:** The `INPUT+: inf Ohm` measurement confirms the presence of the series DC-blocking capacitor. The `0.31 nF` capacitance represents the input RC filter layout to GND.
-    *   **Conclusion:** Yes, the differential input capability is bypassed on this board to accommodate a single-ended audio line. It operates in a **single-ended input configuration**.
-    
-*   The PCM5102A DAC outputs a ground-centered (bipolar) single-ended signal (`L-OUT`/`R-OUT`) ranging from $-3\text{ V}$ to $+3\text{ V}$ relative to `AGND`.
-*   The TPA input pins are biased internally at a $3\text{ V}$ DC offset.
-*   The PCBA includes an AC-coupling capacitor between the external `IN` header pin and the TPA chip's input pin.
-*   **Conclusion:** They are 100% compatible. The capacitor blocks the $3\text{ V}$ DC bias from flowing back to the DAC, while allowing the AC audio waveform to pass cleanly. The 30 kΩ - 60 kΩ input impedance presents a very light load for the DAC, keeping THD at a minimum.
+    *   **Conclusion:** The differential input capability is bypassed on this board to accommodate a single-ended audio line. It operates in a **single-ended input configuration**.
+*   **DAC Compatibility:**
+    *   The PCM5102A DAC outputs a ground-centered (bipolar) single-ended signal (`L-OUT`/`R-OUT`) ranging from $-3\text{ V}$ to $+3\text{ V}$ relative to `AGND`.
+    *   The TPA input pins are biased internally at a $3\text{ V}$ DC offset.
+    *   The PCBA includes an AC-coupling capacitor between the external `IN` header pin and the TPA chip's input pin.
+    *   **Conclusion:** They are 100% compatible. The capacitor blocks the $3\text{ V}$ DC bias from flowing back to the DAC, while allowing the AC audio waveform to pass cleanly. The 30 kΩ - 60 kΩ input impedance presents a very light load for the DAC, keeping THD at a minimum.
 
 ---
 
@@ -155,3 +155,49 @@ Texas Instruments designed the TSSOP-28 package of the mono **TPA3112D1** and th
 5.  Drive `AMP_SD_PIN` **HIGH** to un-mute the TPA.
 6.  Wait 15 ms (the turn-on delay $t_{\text{ON}}$).
 7.  Begin playing the audio stream.
+
+---
+
+## 4. Pop-Noise Analysis and Mitigation
+
+When unmuting the TPA311x power amplifier by releasing or driving the SD pin, a noticeable "pop" noise can occur. The following analysis outlines the root causes and mitigation strategies for single-ended audio inputs driven by a ground-centered DAC (like the PCM5102A).
+
+### A. Root Causes of Pop Noise
+
+1. **Input DC Bias Mismatch (Missing or Mismatched AC-Coupling)**
+   * The TPA inputs are internally biased to a common-mode DC level of approximately $3\text{ V}$.
+   * If the negative input (`INN`) is tied to ground with only a resistor and no capacitor, current flows out of the internal bias generator, pulling the DC voltage of `INN` down. 
+   * This creates a large, permanent differential DC offset between `INP` ($3\text{ V}$) and `INN` ($<3\text{ V}$). When the amplifier is enabled via SD, this offset is amplified by the Class-D stage, causing a massive voltage step (pop) at the speaker.
+
+2. **Transient Charging Rate Mismatch**
+   * During the $10\text{ ms} - 14\text{ ms}$ turn-on phase, the internal bias generators ramp the input pins up to their $3\text{ V}$ common-mode level.
+   * If the input path impedances are mismatched (e.g., `INP` is connected to the DAC output which has some resistance, while `INN` is connected directly to ground through its capacitor), they charge at different rates:
+     * $\tau_P = (R_{\text{fast-charge}} + R_{\text{source}}) \times C$
+     * $\tau_N = (R_{\text{fast-charge}} + 0\text{ }\Omega) \times C$
+   * This charging rate difference creates a transient differential voltage during the startup window that is amplified and heard as a pop.
+
+3. **Incomplete Pre-Charging**
+   * TI recommends keeping the external input RC time constant below $1\text{ ms}$ to allow the input capacitors to fully charge during the TPA's startup window. 
+   * If the coupling capacitors are too large (e.g. $2.2\text{ }\mu\text{F}$ or larger) or source impedance is high, the capacitors do not fully charge in time. Any small component mismatches (such as $5\%$ capacitor tolerance) then cause a significant differential voltage that gets amplified.
+
+4. **SD Pin Dynamics (Switch Bounce / Slow Ramping)**
+   * If the SD pin is released mechanically, contact bounce causes the chip to rapidly cycle between active and shutdown states.
+   * If the SD pin voltage ramps up too slowly (e.g. via a weak pull-up and a capacitor), the signal spends too much time in the threshold region ($0.8\text{ V} - 2.0\text{ V}$), causing comparator chatter.
+
+### B. Hardware and Software Mitigations
+
+* **Match the AC Impedance on INN:**
+  Add a resistor in series with the `INN` capacitor to analog ground. The value of this resistor must **exactly match** the series resistance of the `INP` path (the DAC's output low-pass filter resistor, typically $470\text{ }\Omega$ or $1\text{ k}\Omega$).
+  
+  $$\text{INP Pin} \longrightarrow \text{Capacitor} \longrightarrow R_{\text{source}} \longrightarrow \text{DAC Output}$$
+  $$\text{INN Pin} \longrightarrow \text{Capacitor} \longrightarrow R_{\text{source}} \longrightarrow \text{Analog GND}$$
+
+* **Optimize Coupling Capacitor Values:**
+  Use $1\text{ }\mu\text{F}$ or $0.47\text{ }\mu\text{F}$ capacitors. This keeps the time constant low while retaining excellent bass response (cutoff frequency $< 10\text{ Hz}$).
+
+* **Drive the SD Pin Actively:**
+  Always drive the SD pin with an active push-pull GPIO from the microcontroller. Do not let it float or use passive pull-ups.
+
+* **Implement Software sequencing:**
+  Hold the TPA shutdown (SD LOW) while the DAC powers up, start the I2S clock, output digital silence, wait $50\text{ ms}$ for the DAC charge pump to stabilize, then drive SD HIGH, wait $15\text{ ms}$, and finally start playing audio.
+

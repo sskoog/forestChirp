@@ -293,7 +293,7 @@ bool AudioState::transitionToReady(const String& source, uint32_t startTime, uin
   } else if (currentPlayingFile.startsWith("http")) {
     fileSource = new AudioFileSourceHTTPStream(source.c_str());
     if (!fileSource || !fileSource->isOpen()) {
-      printf("[AudioState] ERROR: Failed to open HTTP stream!\n");
+      playback_printf("[AudioState] ERROR: Failed to open HTTP stream!\n");
       if (fileSource) {
         delete fileSource;
         fileSource = nullptr;
@@ -302,7 +302,24 @@ bool AudioState::transitionToReady(const String& source, uint32_t startTime, uin
       return false;
     }
     audioFileBuffer = createAudioBuffer(fileSource, 8192);
+    if (!audioFileBuffer) {
+      playback_printf("[AudioState] Error: Failed to create audio buffer for HTTP stream\n");
+      delete fileSource;
+      fileSource = nullptr;
+      transitionToIdle();
+      return false;
+    }
     audioOut->SetRate(DEFAULT_SAMPLE_RATE);
+    bool mp3_init_ok = mp3->begin(audioFileBuffer, audioOut);
+    if (!mp3_init_ok) {
+      playback_printf("[AudioState] Error: Failed to initialize mp3 decoder for HTTP stream\n");
+      delete audioFileBuffer;
+      audioFileBuffer = nullptr;
+      delete fileSource;
+      fileSource = nullptr;
+      transitionToIdle();
+      return false;
+    }
   } else {
     fileSource = openAudioFile(source);
     if (!fileSource || !fileSource->isOpen()) {
