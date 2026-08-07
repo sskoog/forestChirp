@@ -59,13 +59,10 @@ namespace Scheduler {
         if (initialized) return;
         initialized = true;
         schedules.clear();
-        Serial.println("[Scheduler] Module initialized. Auto-starting default schedules (BIRDS + PRANK)...");
+        Serial.println("[Scheduler] Module initialized. No schedules auto-started on boot.");
         
-        // Define music schedule(s)
-        createSpookySchedule();
-        //createBirdsHighSchedule();
-        //createPrankLowSchedule();
-        //createMusicSchedule();
+        // Default schedules disabled by default on startup. Start them via CLI preset if needed.
+        // createSpookySchedule();
     }
 
     void stopAllSchedules() {
