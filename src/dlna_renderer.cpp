@@ -92,6 +92,12 @@ void DlnaRenderer::handleSsdpPackets() {
                     match = true;
                 }
                 
+                Serial.printf("[SSDP] Received M-SEARCH from %s:%u (Target: %s) -> Match: %s\n", 
+                              _udp.remoteIP().toString().c_str(), 
+                              _udp.remotePort(), 
+                              st.c_str(), 
+                              match ? "YES" : "NO");
+
                 if (match) {
                     // Reply to the requester's IP and port
                     IPAddress remoteIp = _udp.remoteIP();
@@ -118,6 +124,7 @@ void DlnaRenderer::handleSsdpPackets() {
                     _udp.beginPacket(remoteIp, remotePort);
                     _udp.write((const uint8_t*)response, strlen(response));
                     _udp.endPacket();
+                    Serial.println("[SSDP] Sent unicast response to client.");
                 }
             }
         }
@@ -126,43 +133,80 @@ void DlnaRenderer::handleSsdpPackets() {
 
 void DlnaRenderer::sendSsdpAlive() {
     IPAddress localIp = WiFi.localIP();
-    char notify[512];
-    snprintf(notify, sizeof(notify),
-        "NOTIFY * HTTP/1.1\r\n"
-        "HOST: 239.255.255.250:1900\r\n"
-        "CACHE-CONTROL: max-age=1800\r\n"
-        "LOCATION: http://%s:80/description.xml\r\n"
-        "SERVER: Arduino/1.0 UPnP/1.1 forestChirp/1.0\r\n"
-        "NT: urn:schemas-upnp-org:device:MediaRenderer:1\r\n"
-        "NTS: ssdp:alive\r\n"
-        "USN: uuid:forestChirp-Node-%c-1234::urn:schemas-upnp-org:device:MediaRenderer:1\r\n"
-        "BOOTID.UPNP.ORG: 1\r\n"
-        "\r\n",
-        localIp.toString().c_str(),
-        (char)('A' + NODE_ID)
-    );
+    
+    // Send 3 separate alive notifications to comply with the UPnP rootdevice specification
+    for (int i = 0; i < 3; i++) {
+        char nt[128];
+        char usn[256];
+        
+        if (i == 0) {
+            snprintf(nt, sizeof(nt), "upnp:rootdevice");
+            snprintf(usn, sizeof(usn), "uuid:forestChirp-Node-%c-1234::upnp:rootdevice", (char)('A' + NODE_ID));
+        } else if (i == 1) {
+            snprintf(nt, sizeof(nt), "uuid:forestChirp-Node-%c-1234", (char)('A' + NODE_ID));
+            snprintf(usn, sizeof(usn), "uuid:forestChirp-Node-%c-1234", (char)('A' + NODE_ID));
+        } else {
+            snprintf(nt, sizeof(nt), "urn:schemas-upnp-org:device:MediaRenderer:1");
+            snprintf(usn, sizeof(usn), "uuid:forestChirp-Node-%c-1234::urn:schemas-upnp-org:device:MediaRenderer:1", (char)('A' + NODE_ID));
+        }
 
-    _udp.beginPacket(IPAddress(239, 255, 255, 250), 1900);
-    _udp.write((const uint8_t*)notify, strlen(notify));
-    _udp.endPacket();
+        char notify[512];
+        snprintf(notify, sizeof(notify),
+            "NOTIFY * HTTP/1.1\r\n"
+            "HOST: 239.255.255.250:1900\r\n"
+            "CACHE-CONTROL: max-age=1800\r\n"
+            "LOCATION: http://%s:80/description.xml\r\n"
+            "SERVER: Arduino/1.0 UPnP/1.1 forestChirp/1.0\r\n"
+            "NT: %s\r\n"
+            "NTS: ssdp:alive\r\n"
+            "USN: %s\r\n"
+            "BOOTID.UPNP.ORG: 1\r\n"
+            "\r\n",
+            localIp.toString().c_str(),
+            nt,
+            usn
+        );
+
+        _udp.beginPacket(IPAddress(239, 255, 255, 250), 1900);
+        _udp.write((const uint8_t*)notify, strlen(notify));
+        _udp.endPacket();
+    }
 }
 
 void DlnaRenderer::sendSsdpByeBye() {
-    char notify[512];
-    snprintf(notify, sizeof(notify),
-        "NOTIFY * HTTP/1.1\r\n"
-        "HOST: 239.255.255.250:1900\r\n"
-        "NT: urn:schemas-upnp-org:device:MediaRenderer:1\r\n"
-        "NTS: ssdp:byebye\r\n"
-        "USN: uuid:forestChirp-Node-%c-1234::urn:schemas-upnp-org:device:MediaRenderer:1\r\n"
-        "BOOTID.UPNP.ORG: 1\r\n"
-        "\r\n",
-        (char)('A' + NODE_ID)
-    );
+    // Send 3 separate byebye notifications to comply with the UPnP rootdevice specification
+    for (int i = 0; i < 3; i++) {
+        char nt[128];
+        char usn[256];
+        
+        if (i == 0) {
+            snprintf(nt, sizeof(nt), "upnp:rootdevice");
+            snprintf(usn, sizeof(usn), "uuid:forestChirp-Node-%c-1234::upnp:rootdevice", (char)('A' + NODE_ID));
+        } else if (i == 1) {
+            snprintf(nt, sizeof(nt), "uuid:forestChirp-Node-%c-1234", (char)('A' + NODE_ID));
+            snprintf(usn, sizeof(usn), "uuid:forestChirp-Node-%c-1234", (char)('A' + NODE_ID));
+        } else {
+            snprintf(nt, sizeof(nt), "urn:schemas-upnp-org:device:MediaRenderer:1");
+            snprintf(usn, sizeof(usn), "uuid:forestChirp-Node-%c-1234::urn:schemas-upnp-org:device:MediaRenderer:1", (char)('A' + NODE_ID));
+        }
 
-    _udp.beginPacket(IPAddress(239, 255, 255, 250), 1900);
-    _udp.write((const uint8_t*)notify, strlen(notify));
-    _udp.endPacket();
+        char notify[512];
+        snprintf(notify, sizeof(notify),
+            "NOTIFY * HTTP/1.1\r\n"
+            "HOST: 239.255.255.250:1900\r\n"
+            "NT: %s\r\n"
+            "NTS: ssdp:byebye\r\n"
+            "USN: %s\r\n"
+            "BOOTID.UPNP.ORG: 1\r\n"
+            "\r\n",
+            nt,
+            usn
+        );
+
+        _udp.beginPacket(IPAddress(239, 255, 255, 250), 1900);
+        _udp.write((const uint8_t*)notify, strlen(notify));
+        _udp.endPacket();
+    }
 }
 
 void DlnaRenderer::handleDescription() {
