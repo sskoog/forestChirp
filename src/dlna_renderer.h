@@ -31,6 +31,8 @@ private:
     static void handleConnectionManagerXML();
     static void handleAVTransportControl();
     static void handleConnectionManagerControl();
+    static void handleRenderingControlXML();
+    static void handleRenderingControlControl();
 };
 
 extern DlnaRenderer dlnaRenderer;

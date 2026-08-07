@@ -51,8 +51,10 @@ bool DlnaRenderer::begin(WebServer* server) {
     _server->on("/description.xml", HTTP_GET, handleDescription);
     _server->on("/AVTransport.xml", HTTP_GET, handleAVTransportXML);
     _server->on("/ConnectionManager.xml", HTTP_GET, handleConnectionManagerXML);
+    _server->on("/RenderingControl.xml", HTTP_GET, handleRenderingControlXML);
     _server->on("/AVTransport/control", HTTP_POST, handleAVTransportControl);
     _server->on("/ConnectionManager/control", HTTP_POST, handleConnectionManagerControl);
+    _server->on("/RenderingControl/control", HTTP_POST, handleRenderingControlControl);
 
     _running = true;
     _lastAliveTime = millis();
@@ -244,6 +246,7 @@ void DlnaRenderer::sendSsdpByeBye() {
 }
 
 void DlnaRenderer::handleDescription() {
+    Serial.println("[HTTP] /description.xml requested.");
     char xml[2048];
     snprintf(xml, sizeof(xml),
         "<?xml version=\"1.0\"?>\r\n"
@@ -270,6 +273,13 @@ void DlnaRenderer::handleDescription() {
         "        <controlURL>/ConnectionManager/control</controlURL>\r\n"
         "        <eventSubURL>/ConnectionManager/event</eventSubURL>\r\n"
         "      </service>\r\n"
+        "      <service>\r\n"
+        "        <serviceType>urn:schemas-upnp-org:service:RenderingControl:1</serviceType>\r\n"
+        "        <serviceId>urn:upnp-org:serviceId:RenderingControl</serviceId>\r\n"
+        "        <SCPDURL>/RenderingControl.xml</SCPDURL>\r\n"
+        "        <controlURL>/RenderingControl/control</controlURL>\r\n"
+        "        <eventSubURL>/RenderingControl/event</eventSubURL>\r\n"
+        "      </service>\r\n"
         "    </serviceList>\r\n"
         "  </device>\r\n"
         "</root>\r\n",
@@ -280,6 +290,7 @@ void DlnaRenderer::handleDescription() {
 }
 
 void DlnaRenderer::handleAVTransportXML() {
+    Serial.println("[HTTP] /AVTransport.xml requested.");
     const char* xml = 
         "<?xml version=\"1.0\"?>\r\n"
         "<scpd xmlns=\"urn:schemas-upnp-org:service-1-0\">\r\n"
@@ -335,6 +346,7 @@ void DlnaRenderer::handleAVTransportXML() {
 }
 
 void DlnaRenderer::handleConnectionManagerXML() {
+    Serial.println("[HTTP] /ConnectionManager.xml requested.");
     const char* xml = 
         "<?xml version=\"1.0\"?>\r\n"
         "<scpd xmlns=\"urn:schemas-upnp-org:service-1-0\">\r\n"
@@ -457,6 +469,7 @@ void DlnaRenderer::handleAVTransportControl() {
 }
 
 void DlnaRenderer::handleConnectionManagerControl() {
+    Serial.println("[HTTP] /ConnectionManager/control POST request received.");
     const char* xml = 
         "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\">\r\n"
         "  <s:Body>\r\n"
@@ -467,4 +480,81 @@ void DlnaRenderer::handleConnectionManagerControl() {
         "  </s:Body>\r\n"
         "</s:Envelope>\r\n";
     dlnaRenderer._server->send(200, "text/xml", xml);
+}
+
+void DlnaRenderer::handleRenderingControlXML() {
+    Serial.println("[HTTP] /RenderingControl.xml requested.");
+    const char* xml = 
+        "<?xml version=\"1.0\"?>\r\n"
+        "<scpd xmlns=\"urn:schemas-upnp-org:service-1-0\">\r\n"
+        "  <specVersion><major>1</major><minor>0</minor></specVersion>\r\n"
+        "  <actionList>\r\n"
+        "    <action>\r\n"
+        "      <name>GetMute</name>\r\n"
+        "      <argumentList>\r\n"
+        "        <argument><name>InstanceID</name><direction>in</direction><relatedStateVariable>A_ARG_TYPE_InstanceID</relatedStateVariable></argument>\r\n"
+        "        <argument><name>Channel</name><direction>in</direction><relatedStateVariable>A_ARG_TYPE_Channel</relatedStateVariable></argument>\r\n"
+        "        <argument><name>CurrentMute</name><direction>out</direction><relatedStateVariable>Mute</relatedStateVariable></argument>\r\n"
+        "      </argumentList>\r\n"
+        "    </action>\r\n"
+        "    <action>\r\n"
+        "      <name>GetVolume</name>\r\n"
+        "      <argumentList>\r\n"
+        "        <argument><name>InstanceID</name><direction>in</direction><relatedStateVariable>A_ARG_TYPE_InstanceID</relatedStateVariable></argument>\r\n"
+        "        <argument><name>Channel</name><direction>in</direction><relatedStateVariable>A_ARG_TYPE_Channel</relatedStateVariable></argument>\r\n"
+        "        <argument><name>CurrentVolume</name><direction>out</direction><relatedStateVariable>Volume</relatedStateVariable></argument>\r\n"
+        "      </argumentList>\r\n"
+        "    </action>\r\n"
+        "  </actionList>\r\n"
+        "  <serviceStateTable>\r\n"
+        "    <stateVariable sendEvents=\"no\"><name>Mute</name><dataType>boolean</dataType></stateVariable>\r\n"
+        "    <stateVariable sendEvents=\"no\"><name>Volume</name><dataType>ui2</dataType></stateVariable>\r\n"
+        "    <stateVariable sendEvents=\"no\"><name>A_ARG_TYPE_Channel</name><dataType>string</dataType></stateVariable>\r\n"
+        "    <stateVariable sendEvents=\"no\"><name>A_ARG_TYPE_InstanceID</name><dataType>ui4</dataType></stateVariable>\r\n"
+        "  </serviceStateTable>\r\n"
+        "</scpd>\r\n";
+    dlnaRenderer._server->send(200, "text/xml", xml);
+}
+
+void DlnaRenderer::handleRenderingControlControl() {
+    String body = dlnaRenderer._server->arg("plain");
+    Serial.printf("[HTTP] /RenderingControl/control POST received. Action: %s\n", 
+                  (body.indexOf("GetVolume") != -1) ? "GetVolume" : 
+                  (body.indexOf("GetMute") != -1) ? "GetMute" : "Unknown");
+                  
+    String responseXml = "";
+
+    if (body.indexOf("GetVolume") != -1) {
+        responseXml = 
+            "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\">\r\n"
+            "  <s:Body>\r\n"
+            "    <u:GetVolumeResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\">\r\n"
+            "      <CurrentVolume>50</CurrentVolume>\r\n"
+            "    </u:GetVolumeResponse>\r\n"
+            "  </s:Body>\r\n"
+            "</s:Envelope>\r\n";
+    }
+    else if (body.indexOf("GetMute") != -1) {
+        responseXml = 
+            "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\">\r\n"
+            "  <s:Body>\r\n"
+            "    <u:GetMuteResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\">\r\n"
+            "      <CurrentMute>0</CurrentMute>\r\n"
+            "    </u:GetMuteResponse>\r\n"
+            "  </s:Body>\r\n"
+            "</s:Envelope>\r\n";
+    }
+    else {
+        responseXml = 
+            "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\">\r\n"
+            "  <s:Body>\r\n"
+            "    <s:Fault>\r\n"
+            "      <faultcode>s:Client</faultcode>\r\n"
+            "      <faultstring>UPnPError</faultstring>\r\n"
+            "    </s:Fault>\r\n"
+            "  </s:Body>\r\n"
+            "</s:Envelope>\r\n";
+    }
+
+    dlnaRenderer._server->send(200, "text/xml", responseXml);
 }
