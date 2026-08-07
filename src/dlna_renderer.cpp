@@ -385,6 +385,18 @@ void DlnaRenderer::handleConnectionManagerXML() {
 void DlnaRenderer::handleAVTransportControl() {
     String body = dlnaRenderer._server->arg("plain");
     String responseXml = "";
+    
+    String action = "Unknown";
+    if (body.indexOf("SetAVTransportURI") != -1) action = "SetAVTransportURI";
+    else if (body.indexOf("Play") != -1) action = "Play";
+    else if (body.indexOf("Stop") != -1) action = "Stop";
+    else if (body.indexOf("Pause") != -1) action = "Pause";
+    else if (body.indexOf("GetTransportInfo") != -1) action = "GetTransportInfo";
+    else if (body.indexOf("GetPositionInfo") != -1) action = "GetPositionInfo";
+    else if (body.indexOf("GetDeviceCapabilities") != -1) action = "GetDeviceCapabilities";
+    else if (body.indexOf("GetTransportSettings") != -1) action = "GetTransportSettings";
+    
+    Serial.printf("[HTTP] /AVTransport/control POST request received. Action: %s\n", action.c_str());
 
     if (body.indexOf("SetAVTransportURI") != -1) {
         int uriStart = body.indexOf("<CurrentURI>");
@@ -463,6 +475,57 @@ void DlnaRenderer::handleAVTransportControl() {
             transportState.c_str()
         );
         responseXml = String(xml);
+    }
+    else if (body.indexOf("GetPositionInfo") != -1) {
+        responseXml = 
+            "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\">\r\n"
+            "  <s:Body>\r\n"
+            "    <u:GetPositionInfoResponse xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\">\r\n"
+            "      <Track>1</Track>\r\n"
+            "      <TrackDuration>0:00:00</TrackDuration>\r\n"
+            "      <TrackMetaData></TrackMetaData>\r\n"
+            "      <TrackURI></TrackURI>\r\n"
+            "      <RelTime>0:00:00</RelTime>\r\n"
+            "      <AbsTime>0:00:00</AbsTime>\r\n"
+            "      <RelCount>2147483647</RelCount>\r\n"
+            "      <AbsCount>2147483647</AbsCount>\r\n"
+            "    </u:GetPositionInfoResponse>\r\n"
+            "  </s:Body>\r\n"
+            "</s:Envelope>\r\n";
+    }
+    else if (body.indexOf("GetDeviceCapabilities") != -1) {
+        responseXml = 
+            "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\">\r\n"
+            "  <s:Body>\r\n"
+            "    <u:GetDeviceCapabilitiesResponse xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\">\r\n"
+            "      <PlayMedia>Format:audio/mpeg,Format:audio/mp3,Format:audio/wav,Format:audio/x-wav</PlayMedia>\r\n"
+            "      <RecMedia>NOT_IMPLEMENTED</RecMedia>\r\n"
+            "      <RecQualityModes>NOT_IMPLEMENTED</RecQualityModes>\r\n"
+            "    </u:GetDeviceCapabilitiesResponse>\r\n"
+            "  </s:Body>\r\n"
+            "</s:Envelope>\r\n";
+    }
+    else if (body.indexOf("GetTransportSettings") != -1) {
+        responseXml = 
+            "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\">\r\n"
+            "  <s:Body>\r\n"
+            "    <u:GetTransportSettingsResponse xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\">\r\n"
+            "      <PlayMode>NORMAL</PlayMode>\r\n"
+            "      <RecQualityMode>NOT_IMPLEMENTED</RecQualityMode>\r\n"
+            "    </u:GetTransportSettingsResponse>\r\n"
+            "  </s:Body>\r\n"
+            "</s:Envelope>\r\n";
+    }
+    else {
+        responseXml = 
+            "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\">\r\n"
+            "  <s:Body>\r\n"
+            "    <s:Fault>\r\n"
+            "      <faultcode>s:Client</faultcode>\r\n"
+            "      <faultstring>UPnPError</faultstring>\r\n"
+            "    </s:Fault>\r\n"
+            "  </s:Body>\r\n"
+            "</s:Envelope>\r\n";
     }
 
     dlnaRenderer._server->send(200, "text/xml", responseXml);
