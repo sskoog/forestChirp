@@ -176,15 +176,18 @@ void toggleDlnaMode() {
     }
     
     if (connected) {
+      WiFi.setSleep(false); // Disable modem sleep to ensure reliable SSDP multicast discovery
+      playSound("WIFI_ok.mp3");
+      vTaskDelay(pdMS_TO_TICKS(1500)); // Allow WiFi sound to play before starting DLNA
+      
       dlnaModeActive = true;
       setWioLedMode(LED_MODE_ON);
       
       // Start DLNA renderer SOAP mappings and HTTP server
-      dlnaRenderer.begin(&server);
+      if (dlnaRenderer.begin(&server)) {
+        playSound("UPNP_ok.mp3");
+      }
       server.begin();
-      
-      // Play a high battery or initial sync tone as confirmation
-      playSound("lora_sync_ok.mp3");
     } else {
       Serial.println("[WiFi] Connection failed to all networks. Reverting to LoRa.");
       WiFi.mode(WIFI_OFF);
