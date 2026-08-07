@@ -35,7 +35,7 @@
 #define DISABLE_PSRAM 1
 
 // Set to 1 to completely disable external Micro-SD card support
-#define DISABLE_SD_CARD 0
+#define DISABLE_SD_CARD 1
 
 // CPU clock frequency scaling configurations
 // CPU_FCK_HIGH: Used during active playback (PLAY)
