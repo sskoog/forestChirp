@@ -325,7 +325,9 @@ void task_main(void *pvParameters) {
     }
 
     // 13: Audio Scheduler: Evaluate active audio schedules on Master
-    Scheduler::update();
+    if (!dlnaModeActive) {
+      Scheduler::update();
+    }
 
     // 14: Power Management: Transition node to Wake-on-Radio Light-Sleep mode if inactivity limits allow
     if (TimeSyncLoRa::radioMode != 0) {
