@@ -78,10 +78,21 @@ void DlnaRenderer::handleSsdpPackets() {
             buffer[len] = '\0';
             String req = String(buffer);
             if (req.indexOf("M-SEARCH") != -1) {
-                if (req.indexOf("ssdp:all") != -1 ||
-                    req.indexOf("upnp:rootdevice") != -1 ||
-                    req.indexOf("urn:schemas-upnp-org:device:MediaRenderer:1") != -1) {
-                    
+                String st = "";
+                bool match = false;
+                
+                if (req.indexOf("upnp:rootdevice") != -1) {
+                    st = "upnp:rootdevice";
+                    match = true;
+                } else if (req.indexOf("urn:schemas-upnp-org:device:MediaRenderer:1") != -1) {
+                    st = "urn:schemas-upnp-org:device:MediaRenderer:1";
+                    match = true;
+                } else if (req.indexOf("ssdp:all") != -1) {
+                    st = "urn:schemas-upnp-org:device:MediaRenderer:1"; // respond to ssdp:all with our device type
+                    match = true;
+                }
+                
+                if (match) {
                     // Reply to the requester's IP and port
                     IPAddress remoteIp = _udp.remoteIP();
                     uint16_t remotePort = _udp.remotePort();
@@ -94,12 +105,14 @@ void DlnaRenderer::handleSsdpPackets() {
                         "EXT:\r\n"
                         "LOCATION: http://%s:80/description.xml\r\n"
                         "SERVER: Arduino/1.0 UPnP/1.1 forestChirp/1.0\r\n"
-                        "ST: urn:schemas-upnp-org:device:MediaRenderer:1\r\n"
-                        "USN: uuid:forestChirp-Node-%c-1234::urn:schemas-upnp-org:device:MediaRenderer:1\r\n"
+                        "ST: %s\r\n"
+                        "USN: uuid:forestChirp-Node-%c-1234::%s\r\n"
                         "BOOTID.UPNP.ORG: 1\r\n"
                         "\r\n",
                         localIp.toString().c_str(),
-                        (char)('A' + NODE_ID)
+                        st.c_str(),
+                        (char)('A' + NODE_ID),
+                        st.c_str()
                     );
 
                     _udp.beginPacket(remoteIp, remotePort);

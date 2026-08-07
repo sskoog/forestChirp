@@ -965,7 +965,7 @@ void printStatusSerial() {
 
   extern AudioState audioState;
   if (audioOut) {
-      Serial.printf("DSP Margin (Avg/Std): %.1f%% / %.1f%% | ",
+      Serial.printf("DSP Margin: %.1f ± %.1f%% | ",
                     audioOut->get_DSP_margin_avg(),
                     audioOut->get_DSP_margin_std()
                     );
