@@ -53,7 +53,7 @@ bool bootTriggeredByButton = false;
 // 3 = Mono Hilbert DFS stepped (Fractional Heterodyning)
 // 4 = Stereo Hilbert Mid + Side + Hyper-Envelope + Chorusing
 volatile int currentDspMode = 2; // Default to Mode 0 (only existing HP-filter and gain)
-volatile PlaybackMode currentPlaybackMode = PLAYBACK_MODE_LORA;
+volatile PlaybackMode currentPlaybackMode = PLAYBACK_MODE_DLNA;
 // Class for dummy output (when no audio sink is connected)
 class NullPrint : public Print {
 public:

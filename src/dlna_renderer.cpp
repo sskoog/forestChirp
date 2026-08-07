@@ -210,7 +210,7 @@ void DlnaRenderer::sendSsdpByeBye() {
 }
 
 void DlnaRenderer::handleDescription() {
-    char xml[1024];
+    char xml[2048];
     snprintf(xml, sizeof(xml),
         "<?xml version=\"1.0\"?>\r\n"
         "<root xmlns=\"urn:schemas-upnp-org:device-1-0\">\r\n"
