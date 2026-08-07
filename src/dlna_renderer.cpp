@@ -17,6 +17,24 @@ static String unescapeXml(String str) {
     return str;
 }
 
+static String getHeaderValue(const String& req, String headerName) {
+    headerName.toLowerCase();
+    String reqLower = req;
+    reqLower.toLowerCase();
+    
+    int pos = reqLower.indexOf(headerName);
+    if (pos == -1) return "";
+    
+    int valStart = pos + headerName.length();
+    int endLine = req.indexOf("\r\n", valStart);
+    if (endLine == -1) endLine = req.indexOf("\n", valStart);
+    if (endLine == -1) endLine = req.length();
+    
+    String val = req.substring(valStart, endLine);
+    val.trim();
+    return val;
+}
+
 DlnaRenderer::DlnaRenderer() : _server(nullptr), _running(false), _lastAliveTime(0) {}
 
 bool DlnaRenderer::begin(WebServer* server) {
@@ -78,53 +96,69 @@ void DlnaRenderer::handleSsdpPackets() {
             buffer[len] = '\0';
             String req = String(buffer);
             if (req.indexOf("M-SEARCH") != -1) {
-                String st = "";
-                bool match = false;
-                
-                if (req.indexOf("upnp:rootdevice") != -1) {
-                    st = "upnp:rootdevice";
-                    match = true;
-                } else if (req.indexOf("urn:schemas-upnp-org:device:MediaRenderer:1") != -1) {
-                    st = "urn:schemas-upnp-org:device:MediaRenderer:1";
-                    match = true;
-                } else if (req.indexOf("ssdp:all") != -1) {
-                    st = "urn:schemas-upnp-org:device:MediaRenderer:1"; // respond to ssdp:all with our device type
-                    match = true;
-                }
-                
-                Serial.printf("[SSDP] Received M-SEARCH from %s:%u (Target: %s) -> Match: %s\n", 
-                              _udp.remoteIP().toString().c_str(), 
-                              _udp.remotePort(), 
-                              st.c_str(), 
-                              match ? "YES" : "NO");
+                String st = getHeaderValue(req, "ST:");
+                if (st.length() > 0) {
+                    bool match = false;
+                    String replyST = st;
+                    String replyUSN = "";
+                    
+                    char uuid[64];
+                    snprintf(uuid, sizeof(uuid), "uuid:forestChirp-Node-%c-1234", (char)('A' + NODE_ID));
 
-                if (match) {
-                    // Reply to the requester's IP and port
-                    IPAddress remoteIp = _udp.remoteIP();
-                    uint16_t remotePort = _udp.remotePort();
+                    if (st == "ssdp:all") {
+                        replyST = "urn:schemas-upnp-org:device:MediaRenderer:1";
+                        replyUSN = String(uuid) + "::urn:schemas-upnp-org:device:MediaRenderer:1";
+                        match = true;
+                    } else if (st == "upnp:rootdevice") {
+                        replyUSN = String(uuid) + "::upnp:rootdevice";
+                        match = true;
+                    } else if (st == uuid) {
+                        replyUSN = String(uuid);
+                        match = true;
+                    } else if (st == "urn:schemas-upnp-org:device:MediaRenderer:1") {
+                        replyUSN = String(uuid) + "::urn:schemas-upnp-org:device:MediaRenderer:1";
+                        match = true;
+                    } else if (st == "urn:schemas-upnp-org:service:AVTransport:1") {
+                        replyUSN = String(uuid) + "::urn:schemas-upnp-org:service:AVTransport:1";
+                        match = true;
+                    } else if (st == "urn:schemas-upnp-org:service:ConnectionManager:1") {
+                        replyUSN = String(uuid) + "::urn:schemas-upnp-org:service:ConnectionManager:1";
+                        match = true;
+                    }
 
-                    IPAddress localIp = WiFi.localIP();
-                    char response[512];
-                    snprintf(response, sizeof(response),
-                        "HTTP/1.1 200 OK\r\n"
-                        "CACHE-CONTROL: max-age=1800\r\n"
-                        "EXT:\r\n"
-                        "LOCATION: http://%s:80/description.xml\r\n"
-                        "SERVER: Arduino/1.0 UPnP/1.1 forestChirp/1.0\r\n"
-                        "ST: %s\r\n"
-                        "USN: uuid:forestChirp-Node-%c-1234::%s\r\n"
-                        "BOOTID.UPNP.ORG: 1\r\n"
-                        "\r\n",
-                        localIp.toString().c_str(),
-                        st.c_str(),
-                        (char)('A' + NODE_ID),
-                        st.c_str()
-                    );
+                    Serial.printf("[SSDP] Received M-SEARCH from %s:%u (Target: %s) -> Match: %s\n", 
+                                  _udp.remoteIP().toString().c_str(), 
+                                  _udp.remotePort(), 
+                                  st.c_str(), 
+                                  match ? "YES" : "NO");
 
-                    _udp.beginPacket(remoteIp, remotePort);
-                    _udp.write((const uint8_t*)response, strlen(response));
-                    _udp.endPacket();
-                    Serial.println("[SSDP] Sent unicast response to client.");
+                    if (match) {
+                        // Reply to the requester's IP and port
+                        IPAddress remoteIp = _udp.remoteIP();
+                        uint16_t remotePort = _udp.remotePort();
+
+                        IPAddress localIp = WiFi.localIP();
+                        char response[512];
+                        snprintf(response, sizeof(response),
+                            "HTTP/1.1 200 OK\r\n"
+                            "CACHE-CONTROL: max-age=1800\r\n"
+                            "EXT:\r\n"
+                            "LOCATION: http://%s:80/description.xml\r\n"
+                            "SERVER: Arduino/1.0 UPnP/1.1 forestChirp/1.0\r\n"
+                            "ST: %s\r\n"
+                            "USN: %s\r\n"
+                            "BOOTID.UPNP.ORG: 1\r\n"
+                            "\r\n",
+                            localIp.toString().c_str(),
+                            replyST.c_str(),
+                            replyUSN.c_str()
+                        );
+
+                        _udp.beginPacket(remoteIp, remotePort);
+                        _udp.write((const uint8_t*)response, strlen(response));
+                        _udp.endPacket();
+                        Serial.printf("[SSDP] Sent unicast response for target: %s\n", replyST.c_str());
+                    }
                 }
             }
         }
@@ -428,7 +462,7 @@ void DlnaRenderer::handleConnectionManagerControl() {
         "  <s:Body>\r\n"
         "    <u:GetProtocolInfoResponse xmlns:u=\"urn:schemas-upnp-org:service:ConnectionManager:1\">\r\n"
         "      <Source></Source>\r\n"
-        "      <Sink>http-get:*:audio/mpeg:*,http-get:*:audio/x-mpeg:*,http-get:*:audio/mp3:*,http-get:*:audio/wav:*,http-get:*:audio/x-wav:*</Sink>\r\n"
+        "      <Sink>http-get:*:audio/mpeg:DLNA.ORG_PN=MP3;DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000,http-get:*:audio/mp3:*,http-get:*:audio/wav:DLNA.ORG_PN=LPCM;DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000,http-get:*:audio/x-wav:*,http-get:*:audio/mpeg:*,http-get:*:audio/x-mpeg:*</Sink>\r\n"
         "    </u:GetProtocolInfoResponse>\r\n"
         "  </s:Body>\r\n"
         "</s:Envelope>\r\n";
