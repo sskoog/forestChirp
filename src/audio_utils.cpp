@@ -396,7 +396,20 @@ bool AudioState::transitionToStreaming() {
   } else {
     // Clear the I2S buffer, should there be too much silence stored.
     audioOut->ClearDmaBuffer();
-    success = mp3->isRunning();
+    
+    bool isWav = false;
+    if (currentPlayingFile.indexOf("ffmpegpcmdecode") != -1 || 
+        currentPlayingFile.indexOf(".wav") != -1 || 
+        currentPlayingFile.indexOf("wav") != -1 || 
+        currentPlayingFile.indexOf("pcm") != -1) {
+      isWav = true;
+    }
+    
+    if (isWav) {
+      success = wavGen && wavGen->isRunning();
+    } else {
+      success = mp3 && mp3->isRunning();
+    }
   }
   
   if (success) {
@@ -555,7 +568,7 @@ void audio_streaming_state() {
   } else if (wavGen && wavGen->isRunning()) {
     if (!wavGen->loop()) {
       uint32_t end_time = getMasterTime();
-      playback_printf("[Playback] Test tone finished.\n");
+      playback_printf("[Playback] WAV/LPCM stream finished.\n");
       audioState.previousStartTime = playStartTime;
       audioState.previousEndTime = end_time;
       audioState.transitionToIdle();
