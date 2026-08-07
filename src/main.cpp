@@ -452,6 +452,11 @@ void setup() {
   // Priority 3 = Higher than main_loop_task (Priority 2) to ensure smooth playback
   xTaskCreatePinnedToCore(task_audio, "audio_task", 4096, NULL, 3, NULL, 1);
 
+  // Initialize the default playback mode state machine at boot
+  PlaybackMode defaultMode = (PlaybackMode)currentPlaybackMode;
+  currentPlaybackMode = (PlaybackMode)99; // force change logic to execute
+  setPlaybackMode(defaultMode);
+
   // Trigger initialized sound on hardware boot/reset or button-triggered wakeup
   if (bootResetReason == ESP_RST_POWERON || bootResetReason == ESP_RST_EXT || bootTriggeredByButton) {
     setWioLedMode(LED_MODE_ON); // Turn green LED ON
