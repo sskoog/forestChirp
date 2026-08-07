@@ -35,6 +35,50 @@ static String getHeaderValue(const String& req, String headerName) {
     return val;
 }
 
+static String extractXmlTag(const String& xml, String tagName) {
+    int valStart = -1;
+    String xmlLower = xml;
+    xmlLower.toLowerCase();
+    String tagLower = tagName;
+    tagLower.toLowerCase();
+    
+    int searchPos = 0;
+    while (true) {
+        int pos = xmlLower.indexOf("<" + tagLower, searchPos);
+        if (pos == -1) {
+            pos = xmlLower.indexOf(":" + tagLower, searchPos);
+            if (pos == -1) break;
+            
+            int openBracket = xml.lastIndexOf('<', pos);
+            if (openBracket != -1) {
+                pos = openBracket;
+            } else {
+                searchPos = pos + 1;
+                continue;
+            }
+        }
+        
+        int closeBracket = xml.indexOf('>', pos);
+        if (closeBracket == -1) break;
+        
+        valStart = closeBracket + 1;
+        
+        int endTagPos = xmlLower.indexOf("</", valStart);
+        while (endTagPos != -1) {
+            int endTagClose = xml.indexOf('>', endTagPos);
+            if (endTagClose == -1) break;
+            
+            String endTagName = xmlLower.substring(endTagPos + 2, endTagClose);
+            if (endTagName.endsWith(tagLower)) {
+                return xml.substring(valStart, endTagPos);
+            }
+            endTagPos = xmlLower.indexOf("</", endTagClose);
+        }
+        break;
+    }
+    return "";
+}
+
 DlnaRenderer::DlnaRenderer() : _server(nullptr), _running(false), _lastAliveTime(0) {}
 
 bool DlnaRenderer::begin(WebServer* server) {
@@ -466,12 +510,21 @@ void DlnaRenderer::handleAVTransportControl() {
     Serial.printf("[HTTP] /AVTransport/control POST request received. Action: %s\n", action.c_str());
 
     if (body.indexOf("SetAVTransportURI") != -1) {
-        int uriStart = body.indexOf("<CurrentURI>");
-        int uriEnd = body.indexOf("</CurrentURI>");
-        if (uriStart != -1 && uriEnd != -1) {
-            currentUri = body.substring(uriStart + 12, uriEnd);
-            currentUri = unescapeXml(currentUri);
+        String extractedUri = extractXmlTag(body, "CurrentURI");
+        if (extractedUri.length() > 0) {
+            currentUri = unescapeXml(extractedUri);
             Serial.printf("[DLNA] Set URI: %s\n", currentUri.c_str());
+        } else {
+            // Fallback to manual parsing just in case
+            int uriStart = body.indexOf("<CurrentURI>");
+            int uriEnd = body.indexOf("</CurrentURI>");
+            if (uriStart != -1 && uriEnd != -1) {
+                currentUri = body.substring(uriStart + 12, uriEnd);
+                currentUri = unescapeXml(currentUri);
+                Serial.printf("[DLNA] Set URI (fallback): %s\n", currentUri.c_str());
+            } else {
+                Serial.println("[DLNA] Warning: Could not extract CurrentURI from SOAP body!");
+            }
         }
         responseXml = 
             "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\">\r\n"
