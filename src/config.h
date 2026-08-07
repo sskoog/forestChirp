@@ -47,7 +47,7 @@ extern volatile PlaybackMode currentPlaybackMode;
 
 // CPU clock frequency scaling configurations
 // CPU_FCK_HIGH: Used during active playback (PLAY)
-#define CPU_FCK_HIGH 160
+#define CPU_FCK_HIGH 240
 // CPU_FCK_MED: Used during active standby (STANDBY) to keep USB CDC alive
 #define CPU_FCK_MED  80
 // CPU_FCK_LOW: Used during low-power sleep (IDLE)

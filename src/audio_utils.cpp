@@ -301,7 +301,16 @@ bool AudioState::transitionToReady(const String& source, uint32_t startTime, uin
       transitionToIdle();
       return false;
     }
-    audioFileBuffer = createAudioBuffer(fileSource, 8192);
+    bool isWav = false;
+    if (currentPlayingFile.indexOf("ffmpegpcmdecode") != -1 || 
+        currentPlayingFile.indexOf(".wav") != -1 || 
+        currentPlayingFile.indexOf("wav") != -1 || 
+        currentPlayingFile.indexOf("pcm") != -1) {
+      isWav = true;
+    }
+    
+    int bufferSize = isWav ? 65536 : 32768;
+    audioFileBuffer = createAudioBuffer(fileSource, bufferSize);
     if (!audioFileBuffer) {
       playback_printf("[AudioState] Error: Failed to create audio buffer for HTTP stream\n");
       delete fileSource;
@@ -310,14 +319,6 @@ bool AudioState::transitionToReady(const String& source, uint32_t startTime, uin
       return false;
     }
     audioOut->SetRate(DEFAULT_SAMPLE_RATE);
-    
-    bool isWav = false;
-    if (currentPlayingFile.indexOf("ffmpegpcmdecode") != -1 || 
-        currentPlayingFile.indexOf(".wav") != -1 || 
-        currentPlayingFile.indexOf("wav") != -1 || 
-        currentPlayingFile.indexOf("pcm") != -1) {
-      isWav = true;
-    }
     
     if (isWav) {
       playback_printf("[AudioState] Initializing WAV/LPCM decoder for HTTP stream...\n");
