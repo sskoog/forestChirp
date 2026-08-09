@@ -1,0 +1,135 @@
+# Waveshare ESP32-C6 Bluetooth LE Audio / Auracast Receiver
+
+This directory contains a complete, production-grade C++20 boilerplate project for the **Waveshare ESP32-C6 (ESP32-C6-WROOM-1-N8)** acting as a **Bluetooth 5.3 LE Audio / Auracast Receiver**.
+
+The receiver node is configured to receive a Broadcast Isochronous Stream (BIS) from a **Google Pixel 10** smartphone (or any Auracast transmitter), decode LC3 compressed audio in real-time using Espressif's fixed-point `esp_lc3` engine, filter the PCM output via a **2nd-order 80 Hz Low-Pass DSP Filter**, and output high-fidelity digital audio over **I²S** to a **MAX98357A** Class-D DAC/amplifier.
+
+---
+
+## 1. Hardware Pinout & Connection Diagram
+
+| Signal Name | ESP32-C6 Pin | MAX98357A DAC Pin | Function & Notes |
+| :--- | :--- | :--- | :--- |
+| **I2S_BCLK** | **GPIO 19** | `BCLK` | Bit Clock |
+| **I2S_WS / LRCK** | **GPIO 20** | `LRCK` | Word Select / Frame Clock (48 kHz) |
+| **I2S_DOUT** | **GPIO 21** | `DIN` | Serial Audio Data Output |
+| **Power (3.3V / 5V)**| 3.3V or 5V | `VIN` | DAC Power Supply |
+| **Ground** | GND | `GND` | Common Ground |
+| **GAIN** | — | `GAIN` to GND | Sets +12dB default gain |
+| **SD_MODE** | — | `SD_MODE` to 3.3V | Left + Right channel mono mix mode |
+| **USB JTAG Serial**| **GPIO 12 / 13** | Onboard Type-C | Virtual Serial Port (`COMx` / `/dev/ttyACM0`) |
+
+---
+
+## 2. Software Environment, Toolchain & Dependencies
+
+### Espressif Framework & Toolchain Specifications
+
+| Specification Item | Required Version / Setting | Notes |
+| :--- | :--- | :--- |
+| **ESP-IDF Framework** | **ESP-IDF v5.1.0 or newer** (v5.1+ required) | Mandatory for native BLE 5.3 Isochronous Channels (ISOC/BIS/CIS) |
+| **Target Architecture** | **`esp32c6`** (160 MHz RISC-V Single Core) | `CONFIG_IDF_TARGET="esp32c6"` |
+| **Compiler Toolchain** | **`riscv32-esp-elf-gcc` / `g++` 12.2.0+** | Native Espressif RISC-V toolchain included with ESP-IDF v5.x |
+| **Language Standard** | **C++20** (`CONFIG_COMPILER_CXX_EXCEPTIONS=y`) | Configured with C++ RTTI and exceptions enabled |
+| **Build System** | **CMake v3.16+** & **Ninja Build System** | Standard ESP-IDF build system |
+| **IDE Environment** | **VSCode** + **Espressif IDF Extension** | Recommended VSCode Extension (`espressif.esp-idf-extension`) |
+
+### External IDF Component Dependencies (`main/idf_component.yml`)
+
+The project uses the **ESP Component Manager** to automatically download official Espressif libraries:
+
+1. **`espressif/esp_lc3` (`^1.0.0`):** Official Espressif fixed-point LC3 audio frame decoder library optimized for RISC-V 32-bit integer ALUs.
+2. **`espressif/esp-dsp` (`^1.4.0`):** Official Espressif DSP math library providing optimized Q31/Q15 biquad filter assembly functions.
+
+### Bluetooth Subsystem & Protocol Stack
+
+- **Host Stack:** Apache NimBLE Host Stack (`CONFIG_BT_NIMBLE_ENABLED=y`).
+- **Bluetooth Specification:** Bluetooth 5.3 LE Audio (`CONFIG_BT_BLE_53_FEATURES_SUPPORTED=y`).
+- **Profiles Assumed:** Public Broadcast Profile (PBP / Auracast), Broadcast Audio Scan Service (BASS), Published Audio Capabilities Service (PACS), Volume Control Service (VCS).
+
+---
+
+## 3. General Software Architecture & Directory Layout
+
+```
+c:\Git_forestChirp\auracast_BT5.3\src\
+├── .gitignore                          # Git ignore file (excludes wifi_credentials.h, build artifacts)
+├── CMakeLists.txt                      # Top-level CMake project configuration
+├── sdkconfig.defaults                  # SDK default configuration (USB CDC/JTAG, BLE 5.3, Wi-Fi 6, OTA)
+├── README.md                           # System architecture & usage documentation
+└── main\
+    ├── idf_component.yml               # ESP Component Manager dependencies (esp_lc3, esp-dsp)
+    ├── CMakeLists.txt                  # Component CMake build script
+    ├── config.h                        # Centralized system constants & macro configurations
+    ├── config.c                        # Runtime system configuration structure implementation
+    ├── wifi_credentials.h              # Wi-Fi SSID, Password & OTA URL (.gitignore protected!)
+    ├── ota_manager.hpp                 # Wi-Fi 6 Station & HTTP OTA Update Manager Header
+    ├── ota_manager.cpp                 # Wi-Fi 6 Event Handlers & esp_https_ota Implementation
+    ├── main.cpp                        # C++ app_main() entry point & processing loop
+    ├── ble_audio_receiver.hpp          # BLE 5.3 Audio Receiver & LC3 Controller Header
+    ├── ble_audio_receiver.cpp          # NimBLE ISOC/BIS scan, PAC capabilities & esp_lc3 decoding
+    ├── dsp_filter.hpp                  # 2nd-Order 80 Hz High-Pass DSP Filter Header (Fixed-Point Q31)
+    ├── dsp_filter.cpp                  # Butterworth HPF implementation (esp-dsp Q31 integer math)
+    ├── i2s_dac.hpp                     # MAX98357A I²S Output Driver Header
+    ├── i2s_dac.cpp                     # Standard I²S Master TX driver implementation (driver/i2s_std.h)
+    ├── diagnostics.hpp                 # 2 Hz Diagnostic Telemetry Monitor Header
+    └── diagnostics.cpp                 # 2 Hz USB Virtual Serial telemetry task implementation
+```
+
+---
+
+## 3. Component & Module Breakdown
+
+### A. Centralized System Configuration (`config.h` / `config.c`)
+All system-wide operating parameters, audio buffer lengths, hardware pin assignments, and telemetry refresh rates are defined in `config.h`:
+- `AUDIO_SAMPLE_RATE_DEFAULT_HZ` (48000 Hz)
+- `PCM_BUFFER_LENGTH_SAMPLES` (960 int16_t samples = 10 ms stereo @ 48kHz)
+- `LP_FILTER_CUTOFF_FREQ_HZ` (80.0 Hz)
+- `I2S_DAC_BCLK_PIN` (19), `I2S_DAC_WS_PIN` (20), `I2S_DAC_DOUT_PIN` (21)
+- `DIAGNOSTICS_REFRESH_RATE_HZ` (2 Hz / 500 ms period)
+
+### B. BLE Audio Receiver & LC3 Fixed-Point Decoder (`ble_audio_receiver.cpp`)
+- **Published Audio Capabilities (PACS / PAC Record):** Defines what formats this node accepts over the air:
+  - Codec: Standard Bluetooth SIG **LC3 (`0x06`)**.
+  - Sampling Frequency: **48 kHz** (`0x0040`) & 44.1 kHz (`0x0020`).
+  - Frame Durations: **10 ms** (`0x02`) & 7.5 ms (`0x01`).
+  - Bitrate Range: **16 kbps to 160 kbps** (20 to 120 octets per frame).
+- **Decoding Engine:** Uses Espressif's `esp_lc3` fixed-point decoder library (`esp_lc3_decoder_create()`, `esp_lc3_decode()`, `esp_lc3_decoder_delete()`), allowing the 160 MHz RISC-V integer ALU to decompress audio frames without CPU starvation.
+
+### C. 2nd-Order 80 Hz High-Pass DSP Filter (`dsp_filter.cpp`)
+- **Filter Design:** 2nd-order Butterworth IIR Biquad High-Pass Filter ($f_c = 80 \text{ Hz}, Q = 0.7071$) designed to cut out low-end sub-bass for top-range satellite speaker drivers.
+- **Fixed-Point ALU Optimization:** Because the ESP32-C6 lacks a hardware FPU, filter coefficients are calculated and normalized in **32-bit Q31 fixed-point integer format**. Execution uses 64-bit accumulators shifted by 31 bits, eliminating software `soft-fp` emulation overhead.
+- **Dynamic Re-Initialization (`updateSampleRate`):** If the incoming BLE Audio sampling frequency changes over the air (e.g. 48 kHz $\rightarrow$ 44.1 kHz $\rightarrow$ 32 kHz $\rightarrow$ 16 kHz), the system automatically detects the change, recalculates the Q31 biquad HPF filter coefficients to maintain a strict 80 Hz cutoff frequency ($f_c$), re-creates the `esp_lc3` decoder, and updates the MAX98357A I²S DAC clock rate.
+
+### D. MAX98357A I²S Driver (`i2s_dac.cpp`)
+- Built on ESP-IDF v5 `driver/i2s_std.h`.
+- Configures I²S Master TX channel in 16-bit stereo Philips standard mode driving GPIO 19 (`BCLK`), GPIO 20 (`WS`), and GPIO 21 (`DOUT`).
+
+### E. 2 Hz Debug Telemetry Diagnostics (`diagnostics.cpp`)
+- Runs as an independent FreeRTOS task every 500 ms (2 Hz frequency).
+- Logs comprehensive real-time statistics over the **USB Virtual Serial Port (USB Serial JTAG)**:
+  - **System:** CPU frequency (160 MHz RISC-V), Onboard Chip Temperature (°C), Free Heap Memory.
+  - **Bluetooth Link:** Google Pixel 10 connection status, RSSI (dBm).
+  - **Audio Specs:** Codec (`LC3 Fixed-Point`), Sample Rate (`48000 Hz`), Bitrate (`160 kbps`), Volume (`85%`).
+  - **DSP Status:** 80 Hz Low-Pass Filter state.
+
+---
+
+## 4. How to Build & Flash via VSCode ESP-IDF Extension
+
+When your Waveshare ESP32-C6 board is connected to your PC via USB Type-C:
+
+1. Open `c:\Git_forestChirp\auracast_BT5.3\src` in VSCode.
+2. Open the ESP-IDF terminal or command palette.
+3. Run the standard ESP-IDF build commands:
+
+```bash
+# Set target chip to ESP32-C6
+idf.py set-target esp32c6
+
+# Compile firmware
+idf.py build
+
+# Flash and open 2 Hz Virtual Serial telemetry console
+idf.py -p COMx flash monitor
+```

@@ -1,3 +1,6 @@
 .pio/
 .vscode/
-src/wifi_credentials.h
+**/wifi_credentials.h
+**/wifi_credentials.c
+build/
+sdkconfig
