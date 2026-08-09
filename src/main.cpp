@@ -1053,17 +1053,17 @@ void printStatusSerial() {
 
 void printPinStatus() {
   Serial.println("Pin States right before sleep (1=HIGH, 0=LOW):");
-  Serial.print("  D0 (GPIO 1 ):   "); Serial.println(digitalRead(D0));
-  Serial.print("  D1 (GPIO 2 ):   "); Serial.println(digitalRead(D1));
-  Serial.print("  D2 (GPIO 3 ):   "); Serial.println(digitalRead(D2));
-  Serial.print("  D3 (GPIO 4 ):   "); Serial.println(digitalRead(D3));
-  Serial.print("  D4 (GPIO 5 ):   "); Serial.println(digitalRead(D4));
-  Serial.print("  D5 (GPIO 6 ):   "); Serial.println(digitalRead(D5));
-  Serial.print("  D6 (GPIO 43 ):  "); Serial.println(digitalRead(D6));
-  Serial.print("  D7 (GPIO 44 ):  "); Serial.println(digitalRead(D7));
-  Serial.print("  D8 (GPIO 7 ):   "); Serial.println(digitalRead(D8));
-  Serial.print("  D9 (GPIO 8 ):   "); Serial.println(digitalRead(D9));
-  Serial.print("  D10 (GPIO 9 ):  "); Serial.println(digitalRead(D10));
+  Serial.print("  D0  (GPIO  1 ):   "); Serial.println(digitalRead(D0));
+  Serial.print("  D1  (GPIO  2 ):   "); Serial.println(digitalRead(D1));
+  Serial.print("  D2  (GPIO  3 ):   "); Serial.println(digitalRead(D2));
+  Serial.print("  D3  (GPIO  4 ):   "); Serial.println(digitalRead(D3));
+  Serial.print("  D4  (GPIO  5 ):   "); Serial.println(digitalRead(D4));
+  Serial.print("  D5  (GPIO  6 ):   "); Serial.println(digitalRead(D5));
+  Serial.print("  D6  (GPIO 43 ):  "); Serial.println(digitalRead(D6));
+  Serial.print("  D7  (GPIO 44 ):  "); Serial.println(digitalRead(D7));
+  Serial.print("  D8  (GPIO  7 ):   "); Serial.println(digitalRead(D8));
+  Serial.print("  D9  (GPIO  8 ):   "); Serial.println(digitalRead(D9));
+  Serial.print("  D10 (GPIO  9 ):  "); Serial.println(digitalRead(D10));
 }
 
 

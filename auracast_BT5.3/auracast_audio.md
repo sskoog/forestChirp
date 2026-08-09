@@ -195,9 +195,9 @@ Bluetooth audio relies on lossy and lossless audio codecs. Auracast specifically
 
 ---
 
-## 3. Major Auracast SoCs & Chipset Matrix (Qualcomm & Nordic)
+## 3. Major Auracast SoCs & Chipset Matrix
 
-Qualcomm's **QCC51xx / QCC30xx** family and Nordic Semiconductor's **nRF5340** dominate the LE Audio and Auracast hardware ecosystem.
+Qualcomm's **QCC51xx / QCC30xx** family, Nordic Semiconductor's **nRF5340**, and Espressif's latest RISC-V SoCs (**ESP32-C6, ESP32-H2, ESP32-H4**) form the primary hardware options for Bluetooth LE Audio and Auracast implementations.
 
 ### Detailed SoC Comparison Matrix
 
@@ -208,19 +208,22 @@ Qualcomm's **QCC51xx / QCC30xx** family and Nordic Semiconductor's **nRF5340** d
 | **QCC3095** | Qualcomm Mid-Next| 5.4 | **Yes** (BIS/BIG) | Single 240 MHz Kalimba | LC3, aptX Lossless (24-bit/48kHz) | I²S, SPDIF, USB | High-Quality Receiver Modules & DACs |
 | **QCC3086** | Qualcomm Broadcaster| 5.4 | **Yes** (BIS Broadcaster)| Single 240 MHz Kalimba | LC3, aptX Adaptive | I²S, USB Audio | USB-C Transmitters & Broadcast Hubs |
 | **QCC3083 / 3084**| Qualcomm Mid-Tier | 5.4 | **Yes** (BIS Transceiver)| Single 240 MHz Kalimba | LC3, aptX Lossless (16-bit) | I²S, PCM, SPDIF | Mid-Tier Transceivers (FSC-BT1038A/B, BTM384) |
-| **QCC3071 / 3072**| Qualcomm Early Mid| 5.3 | **Yes** (BIS Transceiver)| Single 120 MHz Kalimba | LC3, aptX Adaptive | I²S, PCM | Budget LE Audio Transceivers |
-| **nRF5340** | **Nordic Dual-Core**| 5.4 / 5.3 | **Yes** (BIS/BIG Native) | Dual Arm Cortex-M33 (128MHz App + 64MHz Radio)| LC3 (Open-source Zephyr / Software Codec) | I²S (Master/Slave), PDM, USB 2.0, QSPI | **Open-Source C/C++ Dev** (Zephyr RTOS, nRF Connect SDK) |
+| **nRF5340** | Nordic Dual-Core | 5.4 / 5.3 | **Yes** (BIS/BIG Native) | Dual Arm Cortex-M33 (128MHz App + 64MHz Radio)| LC3 (Open-source Zephyr / Software Codec) | I²S (Master/Slave), PDM, USB 2.0, QSPI | **Open-Source C/C++ Dev** (Zephyr RTOS, nRF Connect SDK) |
+| **ESP32-C6** | **Espressif RISC-V**| **5.3 (LE Only)** + **Wi-Fi 6** | **Yes** (BIS/BIG in ESP-IDF v5.1+)| 160 MHz RISC-V + 20 MHz LP RISC-V | LC3 (Software `esp_lc3` in ESP-IDF) | **1x Hardware I²S** (Master/Slave), SDIO, SPI | **Wi-Fi 6 + Auracast Node** (ESP-IDF C/C++, Requires Ext DAC) |
+| **ESP32-H2** | **Espressif Low-Power**| **5.3 (LE Only)** + 802.15.4 | **Yes** (BIS/BIG in ESP-IDF) | 96 MHz RISC-V Single Core | LC3 (Software `esp_lc3` in ESP-IDF) | **1x Hardware I²S** (Master/Slave), USB, SPI | **Ultra-Low Cost Auracast Node** (ESP-IDF, Requires Ext DAC) |
+| **ESP32-H4** | **Espressif Next-Gen**| **5.4 (LE Only)** + PAwR | **Yes** (BIS/BIG Native) | Dual RISC-V Cores | LC3 (Software `esp_lc3` in ESP-IDF) | **1x Hardware I²S** (Master/Slave), QSPI, SPI | **Next-Gen BT 5.4 LE Audio** (ESP-IDF, Requires Ext DAC) |
+| **ESP32-S3** | Espressif Mainstream| 5.0 (LE Data Only) | **NO (Lacks HW ISOC/BIS)**| Dual 240 MHz Xtensa LX7 | SBC/AAC (No Native LC3/BIS) | 2x Hardware I²S, USB, SDIO | **Master Hub Controller** (Requires Ext BT Module for Auracast) |
 | **QCC5125** | Qualcomm Legacy | 5.1 | **NO** (Classic Only) | Dual 120 MHz Kalimba | aptX HD, AAC, SBC (No LC3) | I²S, SPDIF | **AVOID** for Auracast (Classic Only) |
 | **QCC3034 / 3031**| Qualcomm Legacy | 5.0 / 5.1 | **NO** (Proprietary) | Single 120 MHz Kalimba | Proprietary Broadcast Audio | I²S, Analog, SPDIF | **AVOID** for Auracast (Incompatible Broadcast) |
 | **QCC3021** | Qualcomm Legacy | 5.0 | **NO** (Classic Only) | Single 120 MHz Kalimba | SBC, AAC | I²S, Analog | **AVOID** for Auracast (Classic Only) |
 
-### Qualcomm Chip Family Breakdown
+### Chip Family Breakdown
 
-#### Premium Tier (QCC5181 / QCC5171)
+#### Premium Tier (Qualcomm QCC5181 / QCC5171)
 - **QCC5181:** The gold standard for DIY active speakers and broadcast transmitters. Features dual 240 MHz Kalimba DSPs, dedicated hardware cryptographic engine, native Bluetooth 5.4 LE Audio, and direct **I²S / TDM / S/PDIF** routing. Supports up to 24-bit/96kHz audio processing and Snapdragon Sound.
 - **QCC5171:** Previous generation premium SoC. Supports full LE Audio/Auracast and high-resolution codecs. Commonly found on ready-made decoder breakout boards.
 
-#### Mid-Tier Broadcasters & Transceivers (QCC3086 / QCC3083 / QCC3084 / QCC3095)
+#### Mid-Tier Broadcasters & Transceivers (Qualcomm QCC3086 / QCC3083 / QCC3084 / QCC3095)
 - **QCC3086:** Specifically configured by Qualcomm as a dedicated **Broadcast Hub Transmitter**. Powers USB-C Auracast transmitter dongles.
 - **QCC3083 / QCC3084:** Mid-tier Bluetooth 5.4 SoCs supporting full LE Audio and BIS transceiving. **QCC3083** features 1-mic noise reduction (powering the Feasycom FSC-BT1038A), while **QCC3084** supports 2-mic noise cancellation / ANC (powering FSC-BT1038B and Sky Jiarun BTM384). Both expose hardware I²S and S/PDIF interfaces.
 - **QCC3095:** Bridges mid-tier and premium tiers. Offers an upgraded 240 MHz Kalimba DSP with lower DAC noise floor, supporting up to 24-bit/48kHz audio.
@@ -230,18 +233,28 @@ Qualcomm's **QCC51xx / QCC30xx** family and Nordic Semiconductor's **nRF5340** d
 - **nRF Connect SDK for Audio (Zephyr RTOS):** Nordic provides a fully **open-source C/C++ LE Audio codebase (`nrf5340_audio`)** built on Zephyr RTOS. Developers have 100% control over the entire LC3 encoding/decoding pipeline, BIG/BIS channel scheduling, and GATT profiles (VCS, VOCS, BASS, PBP) without needing Qualcomm NDAs or expensive ADK tools.
 - **Hardware Peripherals:** Exposes hardware I²S (Master/Slave mode), PDM (digital mic input), USB 2.0 full-speed, QSPI, and high-speed SPI/UART. Requires an external audio DAC (e.g., Cirrus Logic CS47L63 or PCM5102A) as it does not integrate an analog power DAC onboard.
 
-### Qualcomm QCC5181 vs. Nordic nRF5340 Architecture Comparison
+- [Local Espressif ESP32 Bluetooth 5.1+ & LE Audio Specification](espressif_esp32_ble_audio.md)
 
-| Architectural Feature | Qualcomm QCC5181 (Feasycom FSC-BT1058) | Nordic Semiconductor nRF5340 |
-| :--- | :--- | :--- |
-| **Development Model** | Pre-programmed firmware / AT Command Stack over UART | **100% Open-Source C/C++** (Zephyr RTOS / nRF Connect SDK) |
-| **Core Architecture** | Dual 240 MHz Kalimba 32-bit DSPs + 32/80 MHz App Core | **Dual Arm Cortex-M33** (128 MHz App + 64 MHz Radio Core) |
-| **Audio Processing Engine** | Proprietary Kymera DSP Framework (Internal PEQ, ANC, cVc) | Open-Source Zephyr Audio Drivers / Custom C++ DSP |
-| **aptX Lossless / LDAC** | **YES** (24-bit / 96 kHz Audiophile Codecs) | **NO** (LC3 & Standard LE Audio Codecs only) |
-| **Integrated Analog HQDAC** | **YES** (Stereo 103.8 dB SNR DAC output directly on pins) | **NO** (Requires external I²S DAC like PCM5102A or CS47L63) |
-| **Host MCU Requirement** | Requires host MCU (ESP32-S3) for multi-source switching | **Can run host app logic directly on 128 MHz M33 core!** |
-| **Development Learning Curve**| **Very Low** (Standard UART AT commands) | **Moderate/High** (Zephyr RTOS, CMake, West Toolchain) |
-| **Approximate Module Cost** | ~13 EUR (FSC-BT1058) | ~8 to 15 EUR (AliExpress Dev Modules) |
+### SoC Architecture & CPU ALU Technical Comparison
+
+| Architectural Metric | Qualcomm QCC5181 (FSC-BT1058) | Nordic Semiconductor nRF5340 | Espressif ESP32-C6 / ESP32-H2 | Espressif ESP32-S3 |
+| :--- | :--- | :--- | :--- | :--- |
+| **CPU Architecture** | Dual 240 MHz Kalimba 32-bit DSPs + 32/80 MHz App Core | Dual Arm Cortex-M33 (128MHz App + 64MHz Net Core) | 160 MHz / 96 MHz 32-bit RISC-V (RV32IMAC) | Dual 240 MHz 32-bit Xtensa LX7 |
+| **CPU Bit Length** | **32-bit** (64-bit Accumulators) | **32-bit** | **32-bit** | **32-bit** |
+| **Hardware FPU (Floating-Point)**| **YES** (Hardware Floating-Point & Fixed-Point DSP SIMD) | **YES** (Hardware Single-Precision FPU - FPv5-SP) | **NO** (Software `soft-fp`; Fixed-Point Integer ALU) | **YES** (Hardware Single-Precision FPU) |
+| **DSP Instruction Extensions** | Kalimba SIMD Audio Engine, Dual MAC per cycle | Armv8-M DSP extension (Single-cycle 32-bit MAC, SIMD)| RISC-V 'M' Extension (32-bit Hardware Multiplier) | Xtensa 128-bit Vector SIMD instructions |
+| **Development Environment** | Pre-programmed UART AT Command Stack | Open-Source Zephyr RTOS (C/C++) | **ESP-IDF (FreeRTOS, C/C++)** | **ESP-IDF (FreeRTOS, C/C++)** |
+| **Bluetooth Version** | Bluetooth 5.4 Dual-Mode | Bluetooth 5.4 / 5.3 LE | **Bluetooth 5.3 LE Only** | Bluetooth 5.0 (LE Data Only) |
+| **Isochronous Channels (ISOC/BIS)**| **Hardware BIS/BIG** | **Hardware BIS/BIG** | **Hardware BIS/BIG (ESP-IDF v5.1+)** | **NO (Lacks HW ISOC)** |
+| **Wi-Fi Capabilities** | None | None | **ESP32-C6 includes Wi-Fi 6 (802.11ax)** | Wi-Fi 4 (802.11b/g/n) |
+| **LC3 Codec Processing** | Hardware Kalimba DSP | Open-source Zephyr Software Codec | **Software `esp_lc3` (Fixed-point integer)** | Software LC3 / Host MCU |
+| **Audiophile Codecs** | **aptX Lossless (24-bit/96kHz)**, LDAC | LC3 Only | LC3 Only | SBC, AAC |
+| **Onboard Analog DAC** | **YES (Stereo 104 dB HQDAC)** | **NO** (Requires Ext I²S DAC) | **NO** (Requires Ext I²S DAC) | **NO** (Requires Ext I²S DAC) |
+| **Required Audio Interface** | 24-bit I²S (1 In, 3 Out), TDM, SPDIF | Hardware I²S, PDM, USB | **1x Hardware I²S Interface** | 2x Hardware I²S Interfaces |
+| **Approximate Chip / Module Cost** | ~13 EUR (Module) | ~8–15 EUR (Module) | **~$2.00 – $4.00 USD (Dev Board!)** | ~$3.50 USD (Dev Board) |
+
+
+---
 
 #### Legacy Chips to Avoid for Auracast (QCC3021 / QCC3031 / QCC3034 / QCC5125)
 - **QCC3021 & QCC3034:** Bluetooth 5.0 / 5.1 Classic SoCs. They do not support LE Audio or Isochronous Channels (ISOC) and are restricted strictly to standard 1-to-1 Classic Bluetooth (A2DP).
@@ -340,9 +353,32 @@ For DIY hardware builders, sourcing bare-bones castellated modules or breakout b
   - **Features:** Ultra-low-cost entryway into open-source Zephyr LE Audio / Auracast development. Requires an external I²S DAC (e.g. PCM5102A board) for analog audio output.
   - ~8 to 15 EUR
 
+#### 3. Espressif ESP32-C6 & ESP32-H2 Development Boards
+
+* **ESP32-C6-DevKitC-1 (Wi-Fi 6 + Bluetooth 5.3 LE Audio)**
+  - [Espressif ESP32-C6 Overview](https://www.espressif.com/en/products/socs/esp32-c6)
+  - [ESP-IDF LE Audio Components](https://components.espressif.com/components/espressif/esp_lc3)
+  - **Form Factor:** Standard 2.54 mm DIP breadboard development board.
+  - **Digital Audio Interface:** **1x Hardware I²S Interface** (`GPIO19` BCLK, `GPIO20` WS, `GPIO21` DOUT/DIN). Must be wired to an external I²S DAC (e.g., PCM5102A board ~2 EUR) or I²S Class-D amp (MAX98357A ~2 EUR) to function as an audio slave/receiver/sink.
+  - **Features:** Allows developers to re-use their existing ESP-IDF / FreeRTOS toolchains and C/C++ codebase while adding native Bluetooth 5.3 LE Audio / Auracast support.
+  - ~$4.00 USD
+
+* **ESP32-H2-DevKitM-1 (Ultra-Low Power Bluetooth 5.3 LE Audio)**
+  - [Espressif ESP32-H2 Overview](https://www.espressif.com/en/products/socs/esp32-h2)
+  - **Form Factor:** Compact 2.54 mm DIP development board.
+  - **Digital Audio Interface:** **1x Hardware I²S Interface**. Connects to an external I²S DAC / Amplifier.
+  - **Features:** Lowest cost native Auracast receiver node option.
+  - ~$3.00 USD (Widely available)
+
+* **ESP32-H4-DevKitC-1 (Next-Gen Bluetooth 5.4 LE Audio & PAwR)**
+  - [Espressif ESP32-H4 Announcement](https://www.espressif.com/en/news/ESP32-H4)
+  - **Hardware Features:** Dual-core 96 MHz RISC-V SoC, 320 KB SRAM, Bluetooth 5.4 LE Audio, PAwR, AoA/AoD Direction Finding, **1x Hardware I²S Interface**, USB-OTG.
+  - **Availability Status (2026):** The ESP32-H4 and its official development board **`ESP32-H4-DevKitC-1`** are currently in the **engineering sampling phase** (available upon request directly via Espressif sales and select primary distributors).
+  - **Prototyping Recommendation:** Because ESP-IDF uses identical LE Audio API drivers (`esp_lc3`, NimBLE/Bluedroid ISOC channels, and I²S drivers) across all RISC-V chips, code written on the widely available **`ESP32-C6-DevKitC-1`** or **`ESP32-H2-DevKitM-1`** is **100% forward-compatible** with the ESP32-H4 once general distributor stock arrives!
+
 ---
 
-#### 3. QCC5181/QCC3095 Bluetooth Digital Interface Module
+#### 4. QCC5181/QCC3095 Bluetooth Digital Interface Module
  - [QCC5181/QCC3095 Bluetooth Digital Interface Module](https://www.aliexpress.com/item/1005009728699981.html)
  - [ABKQ-QCC5181/QCC3095 Bluetooth Digital Interface](https://www.aliexpress.com/item/1005012526768486.html)
  - ~21 EUR (QCC3095)
