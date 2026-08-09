@@ -1080,6 +1080,7 @@ void printWelcomeMessage() {
                 pot2Connected ? "YES" : "NO", pot2_v1, pot2_v2);
   Serial.printf("Temp Sensor Status:   %s\n", tempSensorOk ? "ENABLED" : "FAILED");
   Serial.printf("Filesystem Mount:     %s\n", fileSystemOk ? "MOUNTED" : "FAILED");
+  Serial.printf("SD-Card Status:       %s\n", ENABLE_SD_CARD ? (sdOk ? "MOUNTED" : "FAILED (REVERTED TO FLASH)") : "DISABLED");
   Serial.printf("LoRa TimeSync Init:   %s\n", loraInitOk ? "SUCCESS" : "FAILED");
   Serial.printf("LoRa Radio Mode:      %d (%s)\n", TimeSyncLoRa::radioMode, TimeSyncLoRa::radioMode == 0 ? "OFF" : "ON");
   Serial.printf("System State:         %s\n", TimeSyncLoRa::systemStateToString(TimeSyncLoRa::systemState));
@@ -1119,6 +1120,7 @@ void printResetStatus() {
     case ESP_RST_SDIO:      Serial.println("SDIO"); break;
     default:                Serial.println(bootResetReason); break;
   }
+  Serial.printf("SD-Card Init Status:  %s\n", ENABLE_SD_CARD ? (sdOk ? "MOUNTED" : "FAILED (REVERTED TO FLASH)") : "DISABLED");
   
   if (bootTriggeredByButton) {
     Serial.println("[Button] Boot/Wakeup triggered by Button.");

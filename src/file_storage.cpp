@@ -152,10 +152,12 @@ public:
         return _source->RegisterStatusCB(fn, data);
     }
 };
+#endif
 
-static bool sdOk = false;
+#if (ENABLE_SD_CARD == 1)
+bool sdOk = false;
 #else
-static const bool sdOk = false;
+const bool sdOk = false;
 #endif
 
 #define PSRAM_ARENA_SIZE (6 * 1024 * 1024) // 6 MB dedicated arena in PSRAM
@@ -257,22 +259,41 @@ bool initFileStorage() {
         Serial.println("[FileStorage] Error: PSRAM chip not found or not initialized!");
     }
 
-    // 3. Initialize SD card filesystem
+    // 3. Initialize SD card filesystem with fail-safe retries (up to 2 attempts)
 #if (ENABLE_SD_CARD == 1)
-    // We wrap SD.begin in our spiMutex to prevent collisions during boot
-    if (spiMutex != nullptr) {
-        xSemaphoreTake(spiMutex, portMAX_DELAY);
+    sdOk = false;
+    const int maxRetries = 2;
+    for (int attempt = 1; attempt <= maxRetries; attempt++) {
+        Serial.printf("[FileStorage] Attempting Micro-SD card mount (Attempt %d/%d)...\n", attempt, maxRetries);
+        if (spiMutex != nullptr) {
+            xSemaphoreTake(spiMutex, portMAX_DELAY);
+        }
+        pinMode(SD_CS_PIN, OUTPUT);
+        digitalWrite(SD_CS_PIN, HIGH);
+        
+        bool mounted = SD.begin(SD_CS_PIN, SPI, 4000000); // 4 MHz for safety in shared SPI bus
+        if (mounted) {
+            sdOk = true;
+            if (spiMutex != nullptr) {
+                xSemaphoreGive(spiMutex);
+            }
+            Serial.println("[FileStorage] Micro-SD card mounted successfully.");
+            break;
+        } else {
+            // Unmount and clean up SPI structures before retrying
+            SD.end();
+            pinMode(SD_CS_PIN, INPUT_PULLUP);
+            if (spiMutex != nullptr) {
+                xSemaphoreGive(spiMutex);
+            }
+            Serial.printf("[FileStorage] Warning: Micro-SD card init attempt %d/%d failed (card not present or unreadable).\n", attempt, maxRetries);
+            if (attempt < maxRetries) {
+                vTaskDelay(pdMS_TO_TICKS(50));
+            }
+        }
     }
-    pinMode(SD_CS_PIN, OUTPUT);
-    digitalWrite(SD_CS_PIN, HIGH);
-    sdOk = SD.begin(SD_CS_PIN, SPI, 4000000); // 4 MHz for safety in shared SPI bus
-    if (spiMutex != nullptr) {
-        xSemaphoreGive(spiMutex);
-    }
-    if (sdOk) {
-        Serial.println("[FileStorage] Micro-SD card mounted successfully.");
-    } else {
-        Serial.println("[FileStorage] Warning: Micro-SD card failed to mount (or not inserted).");
+    if (!sdOk) {
+        Serial.println("[FileStorage] Warning: Micro-SD card initialization failed after 2 retries. Reverting to Flash storage (LittleFS) only.");
     }
 #endif
 

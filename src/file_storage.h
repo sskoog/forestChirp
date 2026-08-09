@@ -8,6 +8,7 @@
 // Catalog of sound files
 extern std::vector<String> mp3Files;
 extern bool psramOk;
+extern bool sdOk;
 
 // Storage volume types
 enum StorageVolume {

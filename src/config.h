@@ -43,7 +43,7 @@ extern volatile PlaybackMode currentPlaybackMode;
 #define ENABLE_PSRAM 0
 
 // Enable external Micro-SD card support
-#define ENABLE_SD_CARD 0
+#define ENABLE_SD_CARD 1
 
 // Enable DLNA MediaRenderer features (WiFi, WebServer, SSDP, and UPNP control)
 #define ENABLE_DLNA 1
