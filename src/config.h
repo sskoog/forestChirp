@@ -39,11 +39,14 @@ extern volatile PlaybackMode currentPlaybackMode;
 // Set to 1 to disable deep sleep and enable active serial debugging
 #define DEBUG_NO_SLEEP 1 
 
-// Disable Octal PSRAM functions to run safely at 120 MHz low power mode
-#define DISABLE_PSRAM 1
+// Enable Octal PSRAM functions
+#define ENABLE_PSRAM 0
 
-// Set to 1 to completely disable external Micro-SD card support
-#define DISABLE_SD_CARD 1
+// Enable external Micro-SD card support
+#define ENABLE_SD_CARD 0
+
+// Enable DLNA MediaRenderer features (WiFi, WebServer, SSDP, and UPNP control)
+#define ENABLE_DLNA 1
 
 // CPU clock frequency scaling configurations
 // CPU_FCK_HIGH: Used during active playback (PLAY)

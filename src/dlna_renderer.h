@@ -1,6 +1,10 @@
 #ifndef DLNA_RENDERER_H
 #define DLNA_RENDERER_H
 
+#include "config.h"
+
+#if (ENABLE_DLNA == 1)
+
 #include <Arduino.h>
 #include <WiFiUdp.h>
 #include <WebServer.h>
@@ -36,5 +40,7 @@ private:
 };
 
 extern DlnaRenderer dlnaRenderer;
+
+#endif // ENABLE_DLNA
 
 #endif // DLNA_RENDERER_H

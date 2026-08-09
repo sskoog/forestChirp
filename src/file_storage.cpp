@@ -1,7 +1,7 @@
 #include "file_storage.h"
 #include "config.h"
 #include <LittleFS.h>
-#if (DISABLE_SD_CARD == 0)
+#if (ENABLE_SD_CARD == 1)
 #include <SD.h>
 #include <SPI.h>
 #include <AudioFileSourceFS.h>
@@ -10,7 +10,7 @@
 #include <AudioFileSourcePROGMEM.h>
 #include "time_sync_lora.h"
 
-#if (DISABLE_SD_CARD == 0)
+#if (ENABLE_SD_CARD == 1)
 // Define helper wrapper class for thread-safe SD card file source operations
 class AudioFileSourceMutex : public AudioFileSource {
 private:
@@ -183,9 +183,7 @@ bool psramOk = false;
 
 // Non-destructive memory verification (BIST)
 bool verifyPsramHardware() {
-#if (DISABLE_PSRAM == 1)
-    return false;
-#else
+#if (ENABLE_PSRAM == 1)
     if (!psramInit()) {
         return false;
     }
@@ -212,6 +210,8 @@ bool verifyPsramHardware() {
     
     heap_caps_free(test_ptr);
     return test_success;
+#else
+    return false;
 #endif
 }
 
@@ -258,7 +258,7 @@ bool initFileStorage() {
     }
 
     // 3. Initialize SD card filesystem
-#if (DISABLE_SD_CARD == 0)
+#if (ENABLE_SD_CARD == 1)
     // We wrap SD.begin in our spiMutex to prevent collisions during boot
     if (spiMutex != nullptr) {
         xSemaphoreTake(spiMutex, portMAX_DELAY);
@@ -349,7 +349,7 @@ void scanSoundFiles() {
     DirScanner::scan(LittleFS, "/", mp3Files);
 
     // 3. Scan SD card files recursively
-#if (DISABLE_SD_CARD == 0)
+#if (ENABLE_SD_CARD == 1)
     if (sdOk) {
         if (spiMutex != nullptr) {
             xSemaphoreTake(spiMutex, portMAX_DELAY);
@@ -515,7 +515,7 @@ bool hasFile(const String& filename) {
     }
 
     // Check SD Card
-#if (DISABLE_SD_CARD == 0)
+#if (ENABLE_SD_CARD == 1)
     if (sdOk) {
         bool exists = false;
         if (spiMutex != nullptr) {
@@ -586,7 +586,7 @@ AudioFileSource* openAudioFile(const String& filename) {
     }
 
     // 3. Resolve from SD Card
-#if (DISABLE_SD_CARD == 0)
+#if (ENABLE_SD_CARD == 1)
     if (sdOk) {
         bool sdFileExists = false;
         if (spiMutex != nullptr) {
@@ -842,7 +842,7 @@ uint32_t estimateAudioDurationMs(const String& filename) {
         }
     }
     // Check SD Card
-#if (DISABLE_SD_CARD == 0)
+#if (ENABLE_SD_CARD == 1)
     else if (sdOk) {
         bool exists = false;
         if (spiMutex != nullptr) {

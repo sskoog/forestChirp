@@ -5,7 +5,7 @@
 
 #include <freertos/semphr.h>
 extern volatile int loraSpiActiveCount;
-#if (DISABLE_SD_CARD == 0)
+#if (ENABLE_SD_CARD == 1)
 extern SemaphoreHandle_t spiMutex;
 #endif
 

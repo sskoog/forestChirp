@@ -25,7 +25,9 @@
 #include "audio_utils.h"
 #include "scheduler.h"
 #include <WiFi.h>
+#if (ENABLE_DLNA == 1)
 #include "dlna_renderer.h"
+#endif
 #include "wifi_credentials.h"
 
 // ------------------- Global variables ------------------- //
@@ -53,7 +55,11 @@ bool bootTriggeredByButton = false;
 // 3 = Mono Hilbert DFS stepped (Fractional Heterodyning)
 // 4 = Stereo Hilbert Mid + Side + Hyper-Envelope + Chorusing
 volatile int currentDspMode = 2; // Default to Mode 0 (only existing HP-filter and gain)
+#if (ENABLE_DLNA == 1)
 volatile PlaybackMode currentPlaybackMode = PLAYBACK_MODE_DLNA;
+#else
+volatile PlaybackMode currentPlaybackMode = PLAYBACK_MODE_LORA;
+#endif
 // Class for dummy output (when no audio sink is connected)
 class NullPrint : public Print {
 public:
@@ -94,7 +100,11 @@ void task_audio(void *pvParameters);
 // WiFi WebServer instance
 WebServer server(80);
 
+#if (ENABLE_DLNA == 1)
 bool dlnaModeActive = false;
+#else
+const bool dlnaModeActive = false;
+#endif
 
 
 // ------------------- Task definitions ------------------- //
@@ -140,6 +150,7 @@ void setPlaybackMode(PlaybackMode mode) {
   Serial.printf("\n[Mode] Changing Playback Mode: %d -> %d\n", (int)oldMode, (int)mode);
   
   // 1. Clean up old mode
+#if (ENABLE_DLNA == 1)
   if (oldMode == PLAYBACK_MODE_DLNA) {
     dlnaRenderer.end();
     server.stop();
@@ -148,7 +159,9 @@ void setPlaybackMode(PlaybackMode mode) {
     Serial.println("[Mode] WiFi turned off.");
     dlnaModeActive = false;
     setWioLedMode(LED_MODE_OFF);
-  } else if (oldMode == PLAYBACK_MODE_LORA) {
+  } else 
+#endif
+  if (oldMode == PLAYBACK_MODE_LORA) {
     // Stop LoRa radio task update loop and place module in sleep
     TimeSyncLoRa::radioMode = 0;
     TimeSyncLoRa::sleep();
@@ -167,6 +180,7 @@ void setPlaybackMode(PlaybackMode mode) {
     TimeSyncLoRa::wakeup();
     Serial.println("[Mode] LoRa Mode re-enabled.");
   }
+#if (ENABLE_DLNA == 1)
   else if (mode == PLAYBACK_MODE_DLNA) {
     // Put LoRa to sleep
     TimeSyncLoRa::radioMode = 0;
@@ -214,14 +228,17 @@ void setPlaybackMode(PlaybackMode mode) {
       playSound("radio_failed.mp3");
     }
   }
+#endif
 }
 
 void toggleDlnaMode() {
+#if (ENABLE_DLNA == 1)
   if (currentPlaybackMode == PLAYBACK_MODE_DLNA) {
     setPlaybackMode(PLAYBACK_MODE_LORA);
   } else {
     setPlaybackMode(PLAYBACK_MODE_DLNA);
   }
+#endif
 }
 
 
@@ -237,10 +254,12 @@ void loop() {
 void task_main(void *pvParameters) {
   for (;;) {
     // 1: DLNA Media Renderer Processing: Handle WiFi and UPnP requests if active
+#if (ENABLE_DLNA == 1)
     if (dlnaModeActive) {
       server.handleClient();
       dlnaRenderer.loop();
     }
+#endif
 
     // 2: Serial Port Detection: Detect dynamic USB CDC connect events to re-print diagnostics
     checkSerialConnectionState();
@@ -611,17 +630,29 @@ void handleSerialCommands() {
     if (cmd.length() == 0) return;
 
     if (cmd == "dlna") {
+#if (ENABLE_DLNA == 1)
       toggleDlnaMode();
+#else
+      Serial.println("[Serial] Error: DLNA mode is disabled at compile time.");
+#endif
     }
     else if (cmd.startsWith("mode")) {
       String param = cmd.substring(4);
       param.trim();
       int m = param.toInt();
+#if (ENABLE_DLNA == 1)
       if (m >= 0 && m <= 2) {
         setPlaybackMode((PlaybackMode)m);
       } else {
         Serial.println("[Serial] Error: Playback Mode must be 0 (LOCAL), 1 (LORA), or 2 (DLNA)");
       }
+#else
+      if (m >= 0 && m <= 1) {
+        setPlaybackMode((PlaybackMode)m);
+      } else {
+        Serial.println("[Serial] Error: Playback Mode must be 0 (LOCAL) or 1 (LORA). DLNA is disabled.");
+      }
+#endif
     }
     else if (cmd == "online" || cmd == "slaves") {
       TimeSyncLoRa::printSlaveStatusTable();

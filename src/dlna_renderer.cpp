@@ -1,5 +1,8 @@
-#include "dlna_renderer.h"
 #include "config.h"
+
+#if (ENABLE_DLNA == 1)
+
+#include "dlna_renderer.h"
 #include "audio_utils.h"
 #include <WiFi.h>
 
@@ -763,3 +766,5 @@ void DlnaRenderer::handleRenderingControlControl() {
 
     dlnaRenderer._server->send(200, "text/xml", responseXml);
 }
+
+#endif // ENABLE_DLNA

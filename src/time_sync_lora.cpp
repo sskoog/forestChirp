@@ -9,7 +9,7 @@
 #include <soc/gpio_sig_map.h>
 
 volatile int loraSpiActiveCount = 0;
-#if (DISABLE_SD_CARD == 0)
+#if (ENABLE_SD_CARD == 1)
 SemaphoreHandle_t spiMutex = nullptr;
 #endif
 
@@ -19,14 +19,14 @@ volatile int16_t activeDfsFreq_mHz = 0;
 struct SpiLock {
     SpiLock() {
         loraSpiActiveCount++;
-        #if (DISABLE_SD_CARD == 0)
+        #if (ENABLE_SD_CARD == 1)
         if (spiMutex != nullptr) {
             xSemaphoreTake(spiMutex, portMAX_DELAY);
         }
         #endif
     }
     ~SpiLock() {
-        #if (DISABLE_SD_CARD == 0)
+        #if (ENABLE_SD_CARD == 1)
         if (spiMutex != nullptr) {
             xSemaphoreGive(spiMutex);
         }
@@ -282,7 +282,7 @@ namespace TimeSyncLoRa {
     }
 
     bool init(bool isMaster) {
-        #if (DISABLE_SD_CARD == 0)
+        #if (ENABLE_SD_CARD == 1)
         if (spiMutex == nullptr) {
             spiMutex = xSemaphoreCreateMutex();
         }
