@@ -41,6 +41,12 @@ static const ble_uuid16_t csis_sirk_uuid = BLE_UUID16_INIT(0x2B84);
 // Bluetooth SIG CAS (Common Audio Service - 0x1853)
 static const ble_uuid16_t cas_svc_uuid  = BLE_UUID16_INIT(0x1853);
 
+// Bluetooth SIG VCS (Volume Control Service - 0x1844)
+static const ble_uuid16_t vcs_svc_uuid   = BLE_UUID16_INIT(0x1844);
+static const ble_uuid16_t vcs_state_uuid = BLE_UUID16_INIT(0x2B7D); // Volume State
+static const ble_uuid16_t vcs_cp_uuid    = BLE_UUID16_INIT(0x2B7E); // Volume Control Point
+static const ble_uuid16_t vcs_flags_uuid = BLE_UUID16_INIT(0x2B7F); // Volume Flags
+
 static uint8_t pac_record[] = {
     0x01,                         // Number of PAC Records
     0x06, 0x00, 0x00, 0x00, 0x00, // Codec ID: LC3
@@ -56,6 +62,11 @@ static uint8_t sink_ase_state[2] = { 0x01, 0x00 }; // ASE ID = 0x01, State = Idl
 static uint8_t bass_recv_state[16] = {0};
 static uint8_t csis_sirk[17] = {0x01, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99, 0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF, 0x00};
 
+static uint8_t vcs_volume_setting = 217; // 85% of 255
+static uint8_t vcs_mute_state = 0;       // Unmuted
+static uint8_t vcs_change_counter = 0;
+static uint8_t vcs_flags = 0x01;
+
 static int gatt_le_audio_access(uint16_t conn_handle, uint16_t attr_handle, struct ble_gatt_access_ctxt *ctxt, void *arg) {
     uint16_t uuid16 = ble_uuid_u16(ctxt->chr->uuid);
     if (uuid16 == 0x2BC9) {
@@ -68,8 +79,75 @@ static int gatt_le_audio_access(uint16_t conn_handle, uint16_t attr_handle, stru
         return os_mbuf_append(ctxt->om, bass_recv_state, sizeof(bass_recv_state));
     } else if (uuid16 == 0x2B84) {
         return os_mbuf_append(ctxt->om, csis_sirk, sizeof(csis_sirk));
-    } else if (uuid16 == 0x2BC7 || uuid16 == 0x2BC6) {
-        return 0; // Write Control Point Callbacks
+    } else if (uuid16 == 0x2B7D) {
+        uint8_t state_buf[3] = { vcs_volume_setting, vcs_mute_state, vcs_change_counter };
+        return os_mbuf_append(ctxt->om, state_buf, sizeof(state_buf));
+    } else if (uuid16 == 0x2B7F) {
+        return os_mbuf_append(ctxt->om, &vcs_flags, sizeof(vcs_flags));
+    } else if (uuid16 == 0x2B7E) {
+        if (ctxt->op == BLE_GATT_ACCESS_OP_WRITE_CHR) {
+            uint16_t len = OS_MBUF_PKTLEN(ctxt->om);
+            if (len >= 1) {
+                uint8_t buf[8] = {0};
+                os_mbuf_copydata(ctxt->om, 0, len < 8 ? len : 8, buf);
+                uint8_t opcode = buf[0];
+                vcs_change_counter++;
+                if (opcode == 0x00) {
+                    if (vcs_volume_setting >= 8) vcs_volume_setting -= 8; else vcs_volume_setting = 0;
+                } else if (opcode == 0x01) {
+                    if (vcs_volume_setting <= 247) vcs_volume_setting += 8; else vcs_volume_setting = 255;
+                } else if (opcode == 0x04 && len >= 2) {
+                    vcs_volume_setting = buf[1];
+                } else if (opcode == 0x05) {
+                    vcs_mute_state = 0;
+                } else if (opcode == 0x06) {
+                    vcs_mute_state = 1;
+                }
+                uint8_t pct = (uint8_t)(((uint32_t)vcs_volume_setting * 100) / 255);
+                ESP_LOGI(TAG, "VCS Volume Write Opcode 0x%02X -> Volume: %u (%u%%), Mute: %u", opcode, vcs_volume_setting, pct, vcs_mute_state);
+            }
+        }
+        return 0;
+    } else if (uuid16 == 0x2BC7) {
+        if (ctxt->op == BLE_GATT_ACCESS_OP_WRITE_CHR) {
+            uint16_t len = OS_MBUF_PKTLEN(ctxt->om);
+            if (len >= 4) {
+                uint8_t buf[32] = {0};
+                os_mbuf_copydata(ctxt->om, 0, len < 32 ? len : 32, buf);
+                uint8_t opcode = buf[0];
+                if ((opcode == 0x01 || opcode == 0x02) && len >= 9) {
+                    uint32_t broadcast_id = ((uint32_t)buf[6] << 16) | ((uint32_t)buf[7] << 8) | buf[8];
+                    ESP_LOGI(TAG, "BASS Write Opcode 0x%02X: Received Broadcast_ID 0x%06lX from Android 17", opcode, broadcast_id);
+                }
+            }
+        }
+        return 0;
+    } else if (uuid16 == 0x2BC6) {
+        if (ctxt->op == BLE_GATT_ACCESS_OP_WRITE_CHR) {
+            uint16_t len = OS_MBUF_PKTLEN(ctxt->om);
+            if (len >= 2) {
+                uint8_t buf[32] = {0};
+                os_mbuf_copydata(ctxt->om, 0, len < 32 ? len : 32, buf);
+                uint8_t opcode = buf[0];
+                if (opcode == 0x01) { // Config Codec
+                    sink_ase_state[1] = 0x01; // CODEC_CONFIGURED
+                    ESP_LOGI(TAG, "ASCS Opcode 0x01 [Config Codec]: ASE #1 -> CODEC_CONFIGURED (LC3 48 kHz)");
+                } else if (opcode == 0x02) { // Config QoS
+                    sink_ase_state[1] = 0x02; // QOS_CONFIGURED
+                    ESP_LOGI(TAG, "ASCS Opcode 0x02 [Config QoS]: ASE #1 -> QOS_CONFIGURED (CIG/CIS Set)");
+                } else if (opcode == 0x03) { // Enable
+                    sink_ase_state[1] = 0x03; // ENABLING
+                    ESP_LOGI(TAG, "ASCS Opcode 0x03 [Enable]: ASE #1 -> ENABLING");
+                } else if (opcode == 0x04) { // Receiver Start Ready
+                    sink_ase_state[1] = 0x04; // STREAMING
+                    ESP_LOGI(TAG, "ASCS Opcode 0x04 [Receiver Start Ready]: ASE #1 -> STREAMING (Unicast CIS Connected!)");
+                } else if (opcode == 0x05 || opcode == 0x07) { // Disable or Release
+                    sink_ase_state[1] = 0x00; // IDLE
+                    ESP_LOGI(TAG, "ASCS Opcode 0x%02X [Disable/Release]: ASE #1 -> IDLE", opcode);
+                }
+            }
+        }
+        return 0;
     }
     return BLE_ATT_ERR_UNLIKELY;
 }
@@ -171,6 +249,42 @@ static const struct ble_gatt_svc_def gatt_le_audio_svcs[] = {
         .uuid = &cas_svc_uuid.u,
         .includes = nullptr,
         .characteristics = (struct ble_gatt_chr_def[]) {
+            { 0, nullptr, nullptr, nullptr, 0, 0, nullptr }
+        },
+    },
+    // 5. VCS (0x1844)
+    {
+        .type = BLE_GATT_SVC_TYPE_PRIMARY,
+        .uuid = &vcs_svc_uuid.u,
+        .includes = nullptr,
+        .characteristics = (struct ble_gatt_chr_def[]) {
+            {
+                .uuid = &vcs_state_uuid.u,
+                .access_cb = gatt_le_audio_access,
+                .arg = nullptr,
+                .descriptors = nullptr,
+                .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_NOTIFY,
+                .min_key_size = 0,
+                .val_handle = nullptr,
+            },
+            {
+                .uuid = &vcs_cp_uuid.u,
+                .access_cb = gatt_le_audio_access,
+                .arg = nullptr,
+                .descriptors = nullptr,
+                .flags = BLE_GATT_CHR_F_WRITE,
+                .min_key_size = 0,
+                .val_handle = nullptr,
+            },
+            {
+                .uuid = &vcs_flags_uuid.u,
+                .access_cb = gatt_le_audio_access,
+                .arg = nullptr,
+                .descriptors = nullptr,
+                .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_NOTIFY,
+                .min_key_size = 0,
+                .val_handle = nullptr,
+            },
             { 0, nullptr, nullptr, nullptr, 0, 0, nullptr }
         },
     },
@@ -481,6 +595,25 @@ void BleAudioReceiver::processAudioFrame(const uint8_t* lc3_packet, size_t packe
     // 3. Write filtered PCM audio to MAX98357A I²S DMA queue
     size_t bytes_written = 0;
     m_dac.write(m_pcm_buffer, samples_decoded * sizeof(int16_t), &bytes_written, 20);
+}
+
+void BleAudioReceiver::setVolumePercent(uint8_t vol_pct) {
+    if (vol_pct > 100) vol_pct = 100;
+    m_stream_info.volume_percent = static_cast<int8_t>(vol_pct);
+    vcs_volume_setting = static_cast<uint8_t>((static_cast<uint32_t>(vol_pct) * 255) / 100);
+}
+
+const char* BleAudioReceiver::getAseStateStr() const {
+    switch (static_cast<AseState>(sink_ase_state[1])) {
+        case AseState::IDLE: return "IDLE";
+        case AseState::CODEC_CONFIGURED: return "CODEC_CONFIGURED";
+        case AseState::QOS_CONFIGURED: return "QOS_CONFIGURED";
+        case AseState::ENABLING: return "ENABLING";
+        case AseState::STREAMING: return "STREAMING (CIS)";
+        case AseState::DISABLING: return "DISABLING";
+        case AseState::RELEASING: return "RELEASING";
+        default: return "UNKNOWN";
+    }
 }
 
 } // namespace Bluetooth

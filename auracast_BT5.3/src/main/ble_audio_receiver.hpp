@@ -21,6 +21,16 @@ enum class ConnectionState {
     ERROR
 };
 
+enum class AseState : uint8_t {
+    IDLE = 0x00,
+    CODEC_CONFIGURED = 0x01,
+    QOS_CONFIGURED = 0x02,
+    ENABLING = 0x03,
+    STREAMING = 0x04,
+    DISABLING = 0x05,
+    RELEASING = 0x06
+};
+
 /**
  * @brief Bluetooth SIG LE Audio Published Audio Capabilities (PACS / PAC Record).
  * Defines what audio formats, sample rates, frame durations, and bitrates this ESP32-C6 sink node accepts over BLE Audio.
@@ -36,7 +46,7 @@ struct PacCapabilities {
 };
 
 struct StreamInfo {
-    std::string codec_name{"LC3 (Fixed-Point)"};
+    std::string codec_name{"LC3 (fixpt)"};
     uint32_t sample_rate{AUDIO_SAMPLE_RATE_DEFAULT_HZ};
     uint32_t bitrate_kbps{AUDIO_BITRATE_DEFAULT_KBPS};
     uint8_t channels{AUDIO_CHANNELS_DEFAULT};
@@ -74,6 +84,13 @@ public:
     const char* getConnectionStateStr() const;
 
     /**
+     * @brief Get current ASCS ASE state.
+     */
+    AseState getAseState() const { return m_ase_state; }
+    const char* getAseStateStr() const;
+    void setAseState(AseState state) { m_ase_state = state; }
+
+    /**
      * @brief Get current streaming specs.
      */
     const StreamInfo& getStreamInfo() const { return m_stream_info; }
@@ -92,6 +109,17 @@ public:
     const PacCapabilities& getPacCapabilities() const { return m_pac_capabilities; }
 
     /**
+     * @brief Set VCS volume setting (0 to 100 %).
+     */
+    void setVolumePercent(uint8_t vol_pct);
+
+    /**
+     * @brief Get current BASS Broadcast ID tuned into.
+     */
+    uint32_t getBroadcastId() const { return m_broadcast_id; }
+    void setBroadcastId(uint32_t broadcast_id) { m_broadcast_id = broadcast_id; }
+
+    /**
      * @brief Simulate audio frame receipt and processing loop (called in background task).
      */
     void processAudioFrame(const uint8_t* lc3_packet, size_t packet_len);
@@ -100,8 +128,10 @@ private:
     Audio::DspHighPassFilter& m_filter;
     Hardware::I2sDacDriver& m_dac;
     ConnectionState m_state{ConnectionState::IDLE};
+    AseState m_ase_state{AseState::IDLE};
     PacCapabilities m_pac_capabilities;
     StreamInfo m_stream_info;
+    uint32_t m_broadcast_id{0x415552}; // Default "AUR" Broadcast_ID (0x41, 0x55, 0x52)
     bool m_is_initialized{false};
     void* m_lc3_decoder{nullptr}; // Pointer to esp_lc3_decoder_handle_t
 

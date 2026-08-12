@@ -126,9 +126,9 @@ void DiagnosticMonitor::printDiagnostics() {
             m_loop_count);
     ESP_LOGI(TAG, " [SYSTEM]  CPU Core: RISC-V 160 MHz | Util: %d%% | Temp: %d C | Free Heap: %lu B (Min: %lu B)",
             cpu_usage_pct, static_cast<int>(cpu_temp_celsius + 0.5f), free_heap, min_free_heap);
-    ESP_LOGI(TAG, " [BT LINK] Target: Google Pixel 10 | Status: %s | RSSI: %d dBm",
-        conn_state, stream.rssi_dbm);
-    ESP_LOGI(TAG, " [AUDIO]   Codec: %s | Format: %.1f kHz / %u-ch | Bitrate: %lu kbps | Vol: %d%%",
+    ESP_LOGI(TAG, " [BT LINK] Target: Google Pixel 10 | Status: %s | ASCS: %s | BASS ID: 0x%06lX | RSSI: %d dBm",
+        conn_state, m_ble_receiver.getAseStateStr(), m_ble_receiver.getBroadcastId(), stream.rssi_dbm);
+    ESP_LOGI(TAG, " [AUDIO]   Codec: %s | Format: %.1f kHz / %u-ch | Bitrate: %lu kbps | VCS Vol: %d%%",
              stream.codec_name.c_str(), static_cast<float>(stream.sample_rate) / 1000.0f, stream.channels, stream.bitrate_kbps, stream.volume_percent);
     ESP_LOGI(TAG, " [DSP HPF] 2nd-Order Butterworth HPF Active: Cutoff = %.1f Hz (esp-dsp Q31)", 
              m_filter.getCutoffFreq());
@@ -137,7 +137,7 @@ void DiagnosticMonitor::printDiagnostics() {
     if (m_lcd_console) {
         char buf[64];
 
-        snprintf(buf, sizeof(buf), "TICK: #%lu | CPU: 160MHz (%d%%)", m_loop_count, cpu_usage_pct);
+        snprintf(buf, sizeof(buf), "TICK: #%lu | CPU: 160 MHz (%d%%)", m_loop_count, cpu_usage_pct);
         m_lcd_console->printLine(0, buf, Hardware::COLOR_WHITE);
 
         snprintf(buf, sizeof(buf), "TEMP: %d C | HEAP: %lu KB", static_cast<int>(cpu_temp_celsius + 0.5f), free_heap / 1024);
