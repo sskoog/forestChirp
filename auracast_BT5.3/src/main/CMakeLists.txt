@@ -7,6 +7,7 @@ idf_component_register(
         "dsp_filter.cpp"
         "i2s_dac.cpp"
         "diagnostics.cpp"
+        "lcd_console.cpp"
     INCLUDE_DIRS 
         "."
     REQUIRES 
@@ -21,4 +22,6 @@ idf_component_register(
         esp_http_client
         esp_https_ota
         app_update
+        esp_lcd
+        led_strip
 )

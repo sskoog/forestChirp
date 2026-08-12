@@ -164,3 +164,26 @@ Because the nRF5340 is a digital wireless SoC, it does not include an onboard an
 * [nRF Connect for VS Code tutorials (YouTube)](https://www.youtube.com/playlist?list=PLx_tBuQ_KSqEt7NK-H7Lu78lT2OijwIMl)
 * [Nordic nRF5340 page](https://www.nordicsemi.com/Products/nRF5340)
 * [Nordic nRF5340 Development Kit page](https://docs.nordicsemi.com/r/bundle/additionalresources/page/additionalresources/nrf53-series/nrf5340)
+
+---
+
+## 8. Next-Generation Nordic SoCs: nRF54 Series Migration Path
+
+Nordic Semiconductor has announced the **nRF54 Series**, succeeding both the nRF53 and nRF52 product lines on an advanced **22 nm process node**:
+
+1. **nRF54H20 (High-Performance Flagship):**
+   - Dual Arm Cortex-M33 (Application Core up to **320 MHz** + Network Core @ **256 MHz**) + dedicated **128 MHz RISC-V coprocessors**.
+   - **2.0 MB NVM** + **1.0 MB (1024 KB) SRAM**.
+   - High-Speed USB 2.0 (480 Mbps), CAN-FD, I3C, 14-bit ADC, **+10 dBm TX power**, **-100 dBm RX sensitivity**.
+
+2. **nRF54LM20A (Premium Ultra-Low-Power):**
+   - **128 MHz Arm Cortex-M33** + **128 MHz RISC-V coprocessor**, **2.0 MB NVM**, **512 KB SRAM**, High-Speed USB 2.0.
+
+3. **nRF54L Series (nRF54L15 / nRF54L10 / nRF54L05):**
+   - 22 nm ultra-low-power architecture with 128 MHz Cortex-M33 + 128 MHz RISC-V coprocessor.
+   - Scalable RRAM / RAM options: **nRF54L15** (1.5 MB RRAM / 256 KB RAM), **nRF54L10** (1.0 MB RRAM / 192 KB RAM), **nRF54L05** (0.5 MB RRAM / 96 KB RAM).
+   - Full hardware ISOC / BIS Auracast support, I²S digital audio, and PSA Level 3 security.
+
+4. **Legacy nRF52 Warning (nRF52840 / nRF52833):**
+   - Standard nRF52 series chips **lack hardware Isochronous Baseband Channels (ISOC/BIS)** in silicon and **cannot** run standard Bluetooth SIG Auracast natively. All modern LE Audio designs must target nRF5340 or the nRF54 series.
+

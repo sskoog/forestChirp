@@ -228,30 +228,69 @@ Qualcomm's **QCC51xx / QCC30xx** family, Nordic Semiconductor's **nRF5340**, and
 - **QCC3083 / QCC3084:** Mid-tier Bluetooth 5.4 SoCs supporting full LE Audio and BIS transceiving. **QCC3083** features 1-mic noise reduction (powering the Feasycom FSC-BT1038A), while **QCC3084** supports 2-mic noise cancellation / ANC (powering FSC-BT1038B and Sky Jiarun BTM384). Both expose hardware I²S and S/PDIF interfaces.
 - **QCC3095:** Bridges mid-tier and premium tiers. Offers an upgraded 240 MHz Kalimba DSP with lower DAC noise floor, supporting up to 24-bit/48kHz audio.
 
-#### Nordic Semiconductor nRF5340 & Open-Source Ecosystem
-- **Dual-Core Architecture:** Integrates a **128 MHz Arm Cortex-M33 Application Core** (1MB Flash, 512KB RAM, DSP/FPU instructions) and a **64 MHz Arm Cortex-M33 Network Core** (256KB Flash, 64KB RAM) dedicated strictly to ultra-low-power 2.4 GHz radio processing.
-- **nRF Connect SDK for Audio (Zephyr RTOS):** Nordic provides a fully **open-source C/C++ LE Audio codebase (`nrf5340_audio`)** built on Zephyr RTOS. Developers have 100% control over the entire LC3 encoding/decoding pipeline, BIG/BIS channel scheduling, and GATT profiles (VCS, VOCS, BASS, PBP) without needing Qualcomm NDAs or expensive ADK tools.
-- **Hardware Peripherals:** Exposes hardware I²S (Master/Slave mode), PDM (digital mic input), USB 2.0 full-speed, QSPI, and high-speed SPI/UART. Requires an external audio DAC (e.g., Cirrus Logic CS47L63 or PCM5102A) as it does not integrate an analog power DAC onboard.
+#### Nordic Semiconductor SoC Family Breakdown & Open-Source Ecosystem
+
+Nordic Semiconductor provides the industry's premier open-source BLE Audio ecosystem via the **nRF Connect SDK (built on Zephyr RTOS)**. Unlike proprietary vendor stacks, Nordic's `nrf5340_audio` and `nrf54_audio` repositories grant 100% source-code access to LC3 encoding/decoding, BIG/BIS channel scheduling, and GATT control services (VCS, VOCS, BASS, PBP).
+
+##### 1. High-Performance Flagship: nRF54H20
+- **Multi-Core Architecture:** Powered by **Dual Arm Cortex-M33 Cores** (Application Core up to **320 MHz** with DVFS + Network Core @ **256 MHz**) coupled with multiple dedicated **128 MHz RISC-V coprocessors** for background peripheral handling and system management.
+- **Memory Footprint:** **2.0 MB Non-Volatile Memory (NVM)** + **1.0 MB (1024 KB) SRAM**.
+- **Radio & RF Performance:** Multiprotocol 2.4 GHz radio supporting Bluetooth 5.4 / 6.0 (Channel Sounding, LE Audio, BIS/BIG Auracast). Class-leading **+10 dBm TX power** and **-100 dBm RX sensitivity** @ 1 Mbps.
+- **Peripherals & Audio Interfaces:** High-Speed USB 2.0 (480 Mbps host/device), CAN-FD, I3C, 14-bit ADC, Global RTC (System OFF mode), Hardware I²S (Master/Slave), and PDM digital mic interface.
+- **Official Dev Kits & DIY Modules:** **nRF54H20-DK** / **nRF54H20-PDK**.
+
+##### 2. Premium Ultra-Low-Power Tier: nRF54LM20A
+- **Dual-Architecture Engine:** **128 MHz Arm Cortex-M33 Core** (with hardware FPU, Armv8-M DSP instructions, and Arm TrustZone) paired with a **128 MHz RISC-V coprocessor** built on a 22 nm ultra-low-leakage process node.
+- **Memory Footprint:** **2.0 MB NVM** + **512 KB SRAM**.
+- **Radio & RF Performance:** Bluetooth 5.4 / 6.0 Ready (Channel Sounding, LE Audio, BIS/BIG Auracast). **+8 dBm TX power** and **-104 dBm RX sensitivity**.
+- **Peripherals & Audio Interfaces:** High-Speed USB 2.0 (480 Mbps), 14-bit ADC, up to 66 GPIOs, Hardware I²S, and PDM.
+- **Official Dev Kits & DIY Modules:** **nRF54LM20A-DK**, Seeed Studio Xiao nRF54 (upcoming), Raytac MDBT54, Holyiot, Minewsemi.
+
+##### 3. Scalable Ultra-Low-Power Tier: nRF54L Series (nRF54L15 / nRF54L10 / nRF54L05)
+- **Shared Architecture:** Built on a 22 nm process featuring a **128 MHz Arm Cortex-M33 Core** (with hardware FPU & Arm TrustZone PSA Level 3 security) + **128 MHz RISC-V coprocessor**.
+- **Scalable Memory Matrix (RRAM + RAM):**
+  - **nRF54L15:** **1.5 MB RRAM** (Resistive RAM) + **256 KB SRAM** (Ideal for full LE Audio Auracast Receiver + DSP EQ + Local Storage).
+  - **nRF54L10:** **1.0 MB RRAM** + **192 KB SRAM** (Mid-range cost-optimized LE Audio node).
+  - **nRF54L05:** **0.5 MB RRAM** + **96 KB SRAM** (Compact LE Audio sensor/remote node).
+- **Radio & Audio Interfaces:** Bluetooth 5.4 / 6.0 Ready (Channel Sounding, LE Audio, BIS/BIG Auracast), 2.4 GHz 4 Mbps proprietary mode, Hardware I²S, PDM, and high-speed SPI.
+- **Official Dev Kits & 3rd-Party DIY Modules:** **nRF54L15-DK** / **nRF54L15-PDK** (which emulates the nRF54L10 and nRF54L05 variants). 3rd-party DIY castellated modules from **Raytac (MDBT54L / MDBT54L-1M)**, **Holyiot (Holyiot-24015)**, and **Minewsemi (MS88SF1)**.
+
+##### 4. Dual-Core LE Audio Baseline: nRF5340
+- **Dual-Core Architecture:** **128 MHz Arm Cortex-M33 Application Core** (1 MB Flash, 512 KB RAM, FPU/DSP) + **64 MHz Arm Cortex-M33 Network Core** (256 KB Flash, 64 KB RAM) dedicated to the 2.4 GHz radio stack.
+- **Audio Interfaces:** Hardware I²S, PDM, Full-Speed USB 2.0 (12 Mbps), QSPI.
+- **Official Dev Kits & 3rd-Party DIY Modules:** **nRF5340 Audio DK** (includes Cirrus Logic CS47L63 DAC/DSP onboard), **nRF5340-DK**, **Raytac MDBT53 / MDBT53V**, **Fanstel BW03**.
+- [Local Nordic nRF5340 LE Audio Specification File](nRF5340_ble_audio.md)
+
+##### 5. Legacy Baselines to Avoid for Auracast: nRF52840 & nRF52833
+- **nRF52840:** 64 MHz Arm Cortex-M4F, 1.0 MB Flash, 256 KB RAM, USB 2.0 Full-Speed, Hardware I²S, PDM.
+- **nRF52833:** 64 MHz Arm Cortex-M4F, 512 KB Flash, 128 KB RAM, USB 2.0 Full-Speed, Hardware I²S, PDM.
+- **CRITICAL TECHNICAL LIMITATION (NO HARDWARE ISOC):** Both nRF52840 and nRF52833 **lack hardware Isochronous Baseband Channels (ISOC/BIS)** in their radio silicon modem. While they feature an I²S port and Bluetooth 5.3/5.1 data capabilities, they **cannot** run standard Bluetooth SIG Auracast / LE Audio natively. Nordic explicitly recommends migrating to nRF5340 or nRF54L/nRF54H series for LE Audio.
+- **Dev Kits & DIY Breakout Modules:** **nRF52840-DK**, **nRF52833-DK**, **Seeed Studio Xiao nRF52840 / Xiao nRF52840 Sense**, **Adafruit Feather nRF52840 Express**, **Raytac MDBT50Q**, **BBC micro:bit v2** (nRF52833).
 
 - [Local Espressif ESP32 Bluetooth 5.1+ & LE Audio Specification](espressif_esp32_ble_audio.md)
 
-### SoC Architecture & CPU ALU Technical Comparison
+---
 
-| Architectural Metric | Qualcomm QCC5181 (FSC-BT1058) | Nordic Semiconductor nRF5340 | Espressif ESP32-C6 / ESP32-H2 | Espressif ESP32-S3 |
-| :--- | :--- | :--- | :--- | :--- |
-| **CPU Architecture** | Dual 240 MHz Kalimba 32-bit DSPs + 32/80 MHz App Core | Dual Arm Cortex-M33 (128MHz App + 64MHz Net Core) | 160 MHz / 96 MHz 32-bit RISC-V (RV32IMAC) | Dual 240 MHz 32-bit Xtensa LX7 |
-| **CPU Bit Length** | **32-bit** (64-bit Accumulators) | **32-bit** | **32-bit** | **32-bit** |
-| **Hardware FPU (Floating-Point)**| **YES** (Hardware Floating-Point & Fixed-Point DSP SIMD) | **YES** (Hardware Single-Precision FPU - FPv5-SP) | **NO** (Software `soft-fp`; Fixed-Point Integer ALU) | **YES** (Hardware Single-Precision FPU) |
-| **DSP Instruction Extensions** | Kalimba SIMD Audio Engine, Dual MAC per cycle | Armv8-M DSP extension (Single-cycle 32-bit MAC, SIMD)| RISC-V 'M' Extension (32-bit Hardware Multiplier) | Xtensa 128-bit Vector SIMD instructions |
-| **Development Environment** | Pre-programmed UART AT Command Stack | Open-Source Zephyr RTOS (C/C++) | **ESP-IDF (FreeRTOS, C/C++)** | **ESP-IDF (FreeRTOS, C/C++)** |
-| **Bluetooth Version** | Bluetooth 5.4 Dual-Mode | Bluetooth 5.4 / 5.3 LE | **Bluetooth 5.3 LE Only** | Bluetooth 5.0 (LE Data Only) |
-| **Isochronous Channels (ISOC/BIS)**| **Hardware BIS/BIG** | **Hardware BIS/BIG** | **Hardware BIS/BIG (ESP-IDF v5.1+)** | **NO (Lacks HW ISOC)** |
-| **Wi-Fi Capabilities** | None | None | **ESP32-C6 includes Wi-Fi 6 (802.11ax)** | Wi-Fi 4 (802.11b/g/n) |
-| **LC3 Codec Processing** | Hardware Kalimba DSP | Open-source Zephyr Software Codec | **Software `esp_lc3` (Fixed-point integer)** | Software LC3 / Host MCU |
-| **Audiophile Codecs** | **aptX Lossless (24-bit/96kHz)**, LDAC | LC3 Only | LC3 Only | SBC, AAC |
-| **Onboard Analog DAC** | **YES (Stereo 104 dB HQDAC)** | **NO** (Requires Ext I²S DAC) | **NO** (Requires Ext I²S DAC) | **NO** (Requires Ext I²S DAC) |
-| **Required Audio Interface** | 24-bit I²S (1 In, 3 Out), TDM, SPDIF | Hardware I²S, PDM, USB | **1x Hardware I²S Interface** | 2x Hardware I²S Interfaces |
-| **Approximate Chip / Module Cost** | ~13 EUR (Module) | ~8–15 EUR (Module) | **~$2.00 – $4.00 USD (Dev Board!)** | ~$3.50 USD (Dev Board) |
+### SoC Architecture & CPU ALU Technical Comparison Matrix
+
+| Architectural Metric | Qualcomm QCC5181 | Nordic nRF54H20 | Nordic nRF54LM20A | Nordic nRF54L15 / L10 / L05 | Nordic nRF5340 | Nordic nRF52840 / nRF52833 | Espressif ESP32-C6 / ESP32-H2 | Espressif ESP32-S3 |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **CPU Architecture** | Dual 240 MHz Kalimba DSPs + 32/80 MHz App | Dual Arm Cortex-M33 (320MHz App + 256MHz Net) + RISC-V | 128 MHz Arm Cortex-M33 + 128 MHz RISC-V | 128 MHz Arm Cortex-M33 + 128 MHz RISC-V | Dual Arm Cortex-M33 (128MHz App + 64MHz Net) | Single 64 MHz Arm Cortex-M4F | 160 MHz / 96 MHz 32-bit RISC-V | Dual 240 MHz 32-bit Xtensa LX7 |
+| **Process Node** | 22 nm | 22 nm | 22 nm | 22 nm | 40 nm | 55 nm | 40 nm | 40 nm |
+| **CPU Bit Length** | **32-bit** (64-bit Acc) | **32-bit** | **32-bit** | **32-bit** | **32-bit** | **32-bit** | **32-bit** | **32-bit** |
+| **Hardware FPU** | **YES** (FP & Fixed DSP SIMD) | **YES** (Dual M33 FPU + TrustZone) | **YES** (Single-Precision FPv5-SP) | **YES** (Single-Precision FPv5-SP) | **YES** (Single-Precision FPv5-SP) | **YES** (Single-Precision FPv4-SP) | **NO** (Software `soft-fp`) | **YES** (Single-Precision FPU) |
+| **Onboard NVM / Flash** | External SQIF Flash | **2.0 MB NVM** | **2.0 MB NVM** | **1.5M / 1.0M / 0.5M RRAM** | 1.25 MB Flash (1M + 256K) | 1.0 MB / 512 KB Flash | **8 MB Flash (N8)** | 8 MB Flash + 8 MB PSRAM |
+| **Onboard RAM** | 800 KB RAM | **1.0 MB (1024 KB)** | **512 KB SRAM** | **256K / 192K / 96K SRAM** | 576 KB RAM (512K + 64K) | 256 KB / 128 KB RAM | **512 KB / 275 KB SRAM** | 512 KB SRAM + 8 MB PSRAM |
+| **Development OS** | Qualcomm ADK / AT Stack | **nRF Connect SDK (Zephyr)**| **nRF Connect SDK (Zephyr)**| **nRF Connect SDK (Zephyr)**| **nRF Connect SDK (Zephyr)**| nRF5 SDK / Zephyr RTOS | **ESP-IDF (FreeRTOS)** | **ESP-IDF (FreeRTOS)** |
+| **Bluetooth Spec** | Bluetooth 5.4 Dual-Mode | Bluetooth 5.4 / 6.0 Ready | Bluetooth 5.4 / 6.0 Ready | Bluetooth 5.4 / 6.0 Ready | Bluetooth 5.4 / 5.3 LE | Bluetooth 5.3 / 5.0 | **Bluetooth 5.3 LE Only** | Bluetooth 5.0 (LE Data Only) |
+| **Hardware ISOC / BIS?**| **YES (Hardware)** | **YES (Hardware)** | **YES (Hardware)** | **YES (Hardware)** | **YES (Hardware)** | **NO (Lacks HW ISOC)** | **YES (ESP-IDF v5.1+)** | **NO (Lacks HW ISOC)** |
+| **LC3 Codec Engine** | Kalimba Hardware DSP | Zephyr Software LC3 | Zephyr Software LC3 | Zephyr Software LC3 | Zephyr Software LC3 | Host CPU (Proprietary) | **Software `esp_lc3` (Q31)**| Software LC3 / Host MCU |
+| **Audiophile Codecs** | **aptX Lossless, LDAC** | LC3 Only | LC3 Only | LC3 Only | LC3 Only | SBC, AAC (Classic) | LC3 Only | SBC, AAC |
+| **Onboard Power DAC?** | **YES (104 dB HQDAC)** | **NO** (Req Ext I²S DAC) | **NO** (Req Ext I²S DAC) | **NO** (Req Ext I²S DAC) | **NO** (Req Ext I²S DAC) | **NO** (Req Ext I²S DAC) | **NO** (Req Ext I²S DAC) | **NO** (Req Ext I²S DAC) |
+| **Audio Interfaces** | 24-bit I²S (1 In/3 Out), TDM | Hardware I²S, PDM, USB HS | Hardware I²S, PDM, USB HS | Hardware I²S, PDM | Hardware I²S, PDM, USB FS | Hardware I²S (1 port), PDM | **1x Hardware I²S Interface** | 2x Hardware I²S Interfaces |
+| **Official Dev Kits** | FSC-DB200 | **nRF54H20-DK** | **nRF54LM20A-DK** | **nRF54L15-DK** | **nRF5340 Audio DK** | nRF52840-DK, nRF52833-DK | **Waveshare ESP32-C6-N8** | Waveshare ESP32-S3 |
+| **3rd-Party DIY Modules**| FSC-BT1058, SJR-BTM581 | nRF54H20 breakout boards | Seeed Xiao nRF54, Raytac | Raytac MDBT54L, Holyiot | Raytac MDBT53, Fanstel | Seeed Xiao nRF52840, Feather | Seeed Xiao ESP32-C6 | Seeed Xiao ESP32-S3 |
+| **Approx. Chip/Module Cost**| ~13 EUR | ~$15 - $20 USD (Module) | ~$10 - $14 USD (Module) | **~$5 - $9 USD (Module)** | ~$8 - $15 USD (Module) | ~$4 - $7 USD (Module) | **~$2.00 - $4.00 USD** | ~$3.50 USD |
 
 
 ---
@@ -463,6 +502,57 @@ For DIY hardware builders, sourcing bare-bones castellated modules or breakout b
 - Receiver, Analog RCA, coaxial, optical out.
 
 <img src="./images/AA-AB41165.png" height=200>
+
+
+### Top Nordic Semiconductor DIY Modules & Breakout Boards
+
+For open-source firmware developers using **Zephyr RTOS / nRF Connect SDK**, Nordic SoCs are available in several castellated module packages and hobbyist-friendly dev breakout boards:
+
+#### 1. Raytac MDBT54L Series (nRF54L15 / nRF54L10)
+- **Base SoC:** Nordic nRF54L15 (1.5 MB RRAM + 256 KB RAM) or nRF54L10 (1.0 MB RRAM + 192 KB RAM).
+- **Form Factor:** Compact castellated SMT module with PCB antenna (`MDBT54L-1M`) or u.FL/IPEX chip antenna (`MDBT54L-P1M`).
+- **Interfaces:** Breaks out 128 MHz Arm Cortex-M33 GPIOs, Hardware I²S (MCLK, BCLK, LRCK, DOUT), PDM, SPI, UART, and 14-bit ADC.
+- **Open-Source Support:** Supported out of the box in Zephyr RTOS target `nrf54l15dk/nrf54l15`.
+- **Cost:** ~$6.00 – $9.00 USD.
+
+#### 2. Raytac MDBT53 / MDBT53V Series (nRF5340)
+- **Base SoC:** Dual-core nRF5340 (128 MHz App + 64 MHz Net Core).
+- **Form Factor:** Castellated SMT module / DIP adapter breakout board.
+- **Interfaces:** Hardware I²S, PDM, USB 2.0 Full-Speed, QSPI, SPI, UART.
+- **Features:** Compatible with Nordic's open-source `nrf5340_audio` repository.
+- **Cost:** ~$9.00 – $15.00 USD.
+
+#### 3. Seeed Studio Xiao Series (Xiao nRF54LM20A, Xiao nRF52840 / Sense & Xiao ESP32-C6)
+- **Form Factor:** Ultra-compact thumb-sized dev module (21 x 17.5 mm) with USB Type-C, LiPo battery charger, onboard reset/boot buttons, and castellated 2.54mm headers.
+- **[Seeed Studio XIAO nRF54LM20A](https://www.seeedstudio.com/Seeed-Studio-XIAO-nRF54LM20A-p-6841.html):** Features Nordic **nRF54LM20A** (128 MHz Arm Cortex-M33 + 128 MHz RISC-V coprocessor, 2 MB NVM, 512 KB RAM) integrated with Nordic **nPM1300 PMIC** for advanced power management and battery charging. Supports **Bluetooth 6.0**, Channel Sounding, **LE Audio / Auracast**, Matter, Thread, and Zigbee.
+- **Xiao nRF52840:** Features 64 MHz Arm Cortex-M4F, 1MB Flash, 256KB RAM, PDM mic, and 6-DOF IMU (Sense version). *Note: Lacks hardware ISOC for Auracast.*
+- **Xiao ESP32-C6:** Features 160 MHz RISC-V CPU, Wi-Fi 6, and **Bluetooth 5.3 LE Audio with hardware ISOC / Auracast support**.
+- **Cost:** ~$5.00 – $12.00 USD.
+
+#### 4. Holyiot & Minewsemi Modules (Holyiot-24015 nRF54L15 & MS88SF1 nRF54L15)
+- **Base SoC:** Nordic nRF54L15 (22 nm RRAM architecture).
+- **Form Factor:** Low-cost castellated SMT modules for custom PCB assembly.
+- **Cost:** ~$4.50 – $7.00 USD (Mouser / AliExpress).
+
+#### 5. Raytac Official nRF54 Development Boards & AT Command Evaluation Kits
+
+Raytac Corporation manufactures official evaluation and demo boards (`-DB-` and `-AT-UART-`) for their **nRF54L15** and **nRF54LM20A/20B** module series. These boards bridge the Nordic SoCs to standard 2.54mm pin headers and debug ports (designed to interface with an `nRF54L15-DK` PCA10156 debug probe):
+
+##### Standard Development / Demo Boards (-DB Series)
+* **AN54LV-DB-15:** Demo Board for the AN54LV-15 module (Nordic nRF54L15, integrated high-efficiency **Chip Antenna**). Breaks out 128 MHz Cortex-M33 GPIOs, hardware I²S, PDM, and SWD debug headers.
+* **AN54LV-DB-K15:** Demo Board for the AN54LV-K15 module (Nordic nRF54L15, **Antenna Pin / IPEX connector** version). Optimized for testing custom external antennas and RF enclosures.
+* **AN54LV-DB-U15:** Demo Board for the AN54LV-U15 module (Nordic nRF54L15, **u.FL RF connector** version). Allows direct coaxial cable connection to RF spectrum analyzers or external high-gain antennas.
+* **AN54LQ-DB-15:** Demo Board for the AN54LQ-15 module (Nordic nRF54L15, **QFN castellated package**). Standard evaluation board breaking out digital audio I²S lines and high-speed SPI/UART.
+* **AN54LM-DB-20A:** High-density Demo Board for the AN54LM-20A module (Nordic **nRF54LM20A**, **PCB Trace Antenna**). Breaks out up to 66 GPIOs, High-Speed USB 2.0 (480 Mbps), 14-bit ADC, and hardware I²S audio.
+* **AN54LM-DB-20B:** High-density Demo Board for the AN54LM-20B module (Nordic **nRF54LM20B**, **Chip Antenna** & integrated **Axon NPU** for on-device Edge AI inferencing).
+
+##### Pre-Flashed UART AT Command Evaluation Boards (-AT-UART Series)
+* **AN54LQ-AT-UART-S:** Evaluation Board for the AN54LQ-15 module (QFN package) pre-loaded with **Peripheral / Slave UART AT Command Firmware**. Enables host microcontrollers (e.g. ESP32-S3 / STM32) to control Bluetooth LE / LE Audio functions over simple serial AT commands without embedding the full Zephyr BLE stack on the host MCU.
+* **AN54LV-AT-UART-S:** Evaluation Board for the ultra-compact AN54LV-15 module (LGA package, 6.4 × 8.4 mm) pre-loaded with **Peripheral / Slave UART AT Command Firmware**. Offers ~50% lower power consumption compared to legacy nRF52 AT modules.
+
+---
+
+
 
 
 ### Host MCU UART GATT Command Support Comparison

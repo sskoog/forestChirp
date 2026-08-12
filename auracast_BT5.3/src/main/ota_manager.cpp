@@ -17,9 +17,24 @@ esp_err_t OtaManager::initWifi() {
     ESP_LOGI(TAG, "Initializing Wi-Fi 6 Station Mode for ESP32-C6...");
     m_status = OtaStatus::WIFI_CONNECTING;
 
-    // 1. Initialize TCP/IP Netif Architecture
+    // 1. Initialize NVS Flash (Required for RF calibration, Wi-Fi & BLE stack)
+    esp_err_t ret = nvs_flash_init();
+    if (ret == ESP_ERR_NVS_NO_FREE_PAGES || ret == ESP_ERR_NVS_NEW_VERSION_FOUND) {
+        ESP_ERROR_CHECK(nvs_flash_erase());
+        ret = nvs_flash_init();
+    }
+    ESP_ERROR_CHECK(ret);
+
+    // 2. Initialize TCP/IP Netif & Default Event Loop Architecture
     ESP_ERROR_CHECK(esp_netif_init());
-    esp_netif_create_default_wifi_sta();
+    ret = esp_event_loop_create_default();
+    if (ret != ESP_OK && ret != ESP_ERR_INVALID_STATE) {
+        ESP_ERROR_CHECK(ret);
+    }
+
+    // 3. Create Default Wi-Fi Station Network Interface
+    esp_netif_t* sta_netif = esp_netif_create_default_wifi_sta();
+    (void)sta_netif;
 
     // 2. Initialize Wi-Fi driver with default configuration
     wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();

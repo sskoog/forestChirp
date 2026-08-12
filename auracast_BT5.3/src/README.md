@@ -133,3 +133,37 @@ idf.py build
 # Flash and open 2 Hz Virtual Serial telemetry console
 idf.py -p COMx flash monitor
 ```
+
+---
+
+## 5. Recent Implementation Progress & Status
+
+### A. FreeRTOS CPU Utilization (%) Metrics
+- **Trace & Run-Time Stats Enabled:** Added `CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS=y` and `CONFIG_FREERTOS_USE_TRACE_FACILITY=y` to `sdkconfig.defaults`.
+- **Tick-Based Sampling:** Implemented `calculateCpuUsagePct()` in `diagnostics.cpp` using FreeRTOS `uxTaskGetSystemState()` to calculate CPU busy percentage vs `IDLE` task ticks across 500 ms intervals.
+- **Console & Screen Updates:**
+  - **USB Serial:** `[SYSTEM]  CPU Core: RISC-V 160 MHz | Util: 12% | Temp: 27 C | Free Heap: 156 KB`
+  - **ST7789 LCD Console (Line 0):** `TICK: #12 | CPU: 160MHz (12%)`
+
+### B. Thermal Management & Display Formatting Improvements
+- **LCD Backlight & LED Dimming:** Set ST7789 LCD backlight PWM brightness to 20% and WS2812B RGB LED default brightness to 20%, drastically reducing lost heat.
+- **Telemetry Formatting:** Formatted audio sample rate in `kHz` with 1 decimal (e.g. `48.0 kHz`) and CPU temperature as integer `C`.
+
+### C. Bluetooth LE GAP Advertising & GATT LE Audio Database
+- **Payload Splitting (31-Byte Limit Resolved):**
+  - **Primary Advertising Payload:** Flags + Complete Device Name (`ESP32-C6-LCD-Auracast`) = 26 bytes (fits under BLE 31-byte limit).
+  - **Scan Response Payload:** Appearance `0x0841` (LE Audio Headset / Audio Sink) + PACS UUID `0x184E` = 8 bytes.
+- **Bluetooth SIG LE Audio GATT Table Implemented:**
+  - **PACS (`0x184E`):** Exposes **Sink PAC (`0x2BC9`)** returning LC3 48 kHz stereo sink capabilities, and **Sink Audio Locations (`0x2BCA`)**.
+  - **ASCS (`0x184E`):** Exposes **Sink ASE (`0x2BC4`)** and **ASE Control Point (`0x2BC6`)**.
+  - **BASS (`0x184F`):** Exposes **Broadcast Receive State (`0x2BC8`)** and **Broadcast Control Point (`0x2BC7`)**.
+  - **CSIS (`0x1846`):** Exposes **CSIS SIRK (`0x2B84`)**.
+  - **CAS (`0x1853`):** Primary Service handle.
+- **Security Manager Configuration:**
+  - Configured `ble_hs_cfg.store_status_cb = ble_store_util_status_rr` for NVS bond storage.
+  - Implemented `BLE_GAP_EVENT_REPEAT_PAIRING` handler with `ble_store_util_delete_peer()` and `BLE_GAP_REPEAT_PAIRING_RETRY` to clear stale peer keys.
+
+### D. Current Status: Android 17 Pixel 10 Pro XL "Share Audio" Integration
+- **Current Observation:** The ESP32-C6 node is discoverable in BLE scanners (e.g., nRF Connect) and exposes all 5 registered Bluetooth SIG LE Audio services.
+- **Known Limitation with Android 17 Settings:** When attempting to toggle **Settings > Sound & Vibration > Audio Sharing**, Android 17 displays *"To start sharing audio, first connect LE Audio headphones to your phone"*.
+- **Root Cause & Next Steps:** Android 17's system audio manager requires a full Unicast Audio Stream Endpoint (ASE) state machine transition (Codec Config -> QoS Config -> Enabling -> Streaming) before recognizing a connected device as an active LE Audio headphone set.

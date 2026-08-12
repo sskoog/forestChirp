@@ -9,6 +9,11 @@ extern "C" {
 #endif
 
 /* =====================================================================
+ *                      BLUETOOTH LE AUDIO CONFIG
+ * ===================================================================== */
+#define CONFIG_BT_DEVICE_NAME              "ESP32-C6-LCD-Auracast"
+
+/* =====================================================================
  *                       AUDIO CONFIGURATION
  * ===================================================================== */
 #define AUDIO_SAMPLE_RATE_DEFAULT_HZ       48000
@@ -27,9 +32,9 @@ extern "C" {
 /* =====================================================================
  *                 MAX98357A I2S DAC HARDWARE PINOUT
  * ===================================================================== */
-#define I2S_DAC_BCLK_PIN                   19     /* Bit Clock */
-#define I2S_DAC_WS_PIN                     20     /* Word Select / Frame Clock */
-#define I2S_DAC_DOUT_PIN                   21     /* Serial Data Out */
+#define I2S_DAC_BCLK_PIN                   16     /* Bit Clock */
+#define I2S_DAC_WS_PIN                     17     /* Word Select / Frame Clock */
+#define I2S_DAC_DOUT_PIN                   18     /* Serial Data Out */
 #define I2S_DAC_DMA_DESC_NUM               6      /* I2S DMA descriptor count */
 #define I2S_DAC_DMA_FRAME_NUM              240    /* I2S DMA frame size */
 
