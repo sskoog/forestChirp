@@ -167,3 +167,38 @@ idf.py -p COMx flash monitor
 - **Current Observation:** The ESP32-C6 node is discoverable in BLE scanners (e.g., nRF Connect) and exposes all 5 registered Bluetooth SIG LE Audio services.
 - **Known Limitation with Android 17 Settings:** When attempting to toggle **Settings > Sound & Vibration > Audio Sharing**, Android 17 displays *"To start sharing audio, first connect LE Audio headphones to your phone"*.
 - **Root Cause & Next Steps:** Android 17's system audio manager requires a full Unicast Audio Stream Endpoint (ASE) state machine transition (Codec Config -> QoS Config -> Enabling -> Streaming) before recognizing a connected device as an active LE Audio headphone set.
+
+---
+
+## 6. Guidelines for Using Android Devices (Android 17 / Pixel 10 Pro XL) as Auracast Audio Source
+
+### Why Your Pixel Disables Audio Sharing
+The Android operating system disables the "Audio sharing" toggle when no LE Audio device is paired because it is designed around a **Broadcast Assistant** model. Rather than broadcasting an audio stream blindly into the void, the OS is hardcoded to orchestrate the system via a paired target.
+
+1. **Control Link Required:** Android requires a parallel Bluetooth Low Energy (BLE) connection to orchestrate system control.
+2. **BASS Setup Command:** The OS uses this control link to send a GATT write command to the receiver using the Broadcast Audio Scan Service (BASS) to tell the receiver exactly which `Broadcast_ID` to tune into.
+3. **UI Enforcement:** Because the Android UI enforces this guided experience, it requires a recognized LE Audio device to serve as the target for these setup commands before it will initialize the radio for broadcasting.
+
+### Architectural Workarounds to Enable Broadcast
+
+To bypass this OS restriction and force your Pixel 10 Pro XL to generate the broadcast for custom sinks, use one of three architectural workarounds:
+
+#### 1. The Dummy Pairing Method (Quickest Prototyping)
+You can use a commercial LE Audio device to trick the OS into unlocking the broadcast feature:
+- Pair any commercial LE Audio-compatible headset (like the Pixel Buds Pro 2) to your Pixel.
+- The OS detects a valid LE Audio sink and unlocks the "Audio sharing" toggle.
+- Once active, the Pixel generates a `Broadcast_ID`, creates a Broadcast Isochronous Group (BIG), and begins transmitting the audio payload alongside its synchronization clock.
+- Custom ESP32-C6 nodes can passively scan the environment and tune in because the transmitter does not know and does not care if you have two speakers listening or two hundred.
+
+#### 2. Program Your Node as a Unicast Sink
+You can design your primary custom node to satisfy the Pixel's pairing requirement directly:
+- Configure your receiver module to support LE Audio Unicast (CIS) for point-to-point, highly synchronized audio.
+- Pair this module to your Pixel just like a standard set of wireless headphones.
+- The Pixel will recognize your custom node as a legitimate LE Audio headphone, automatically satisfying the OS requirement and enabling the broadcast menu.
+
+#### 3. Implement BASS and VCS (The Native Integration)
+For a seamless, production-ready smart speaker network, build the control services directly into custom firmware:
+- Program your node to act as a passive BIS sink for audio while simultaneously advertising itself as a standard BLE peripheral.
+- Implement the Volume Control Service (VCS) over a standard, low-energy 1-to-1 BLE GATT connection.
+- Your Pixel will connect to the node and send a command instructing the speaker to tune into the specific `Broadcast_ID` using the Broadcast Audio Scan Service (BASS).
+- This architecture allows you to independently tune the volume of every single speaker in the room, despite them all listening to the exact same global Auracast audio broadcast.
