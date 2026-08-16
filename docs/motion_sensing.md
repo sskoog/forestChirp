@@ -8,7 +8,7 @@ This document outlines the research, analysis, and implementation plan for integ
 
 To successfully integrate a radar sensor into the existing forestChirp node architecture, the sensor must satisfy the following constraints:
 
-1. **Enclosure Penetration**: The sensor must be installed *inside* the waterproof **75 mm PP/PE plastic wastewater pipes** (see [enclosure_volume_estimation.md](file:///c:/Git_forestChirp/enclosure_volume_estimation.md)) and detect humans through the pipe's plastic walls (1.8 mm to 2.6 mm thick) without degrading the IP rating.
+1. **Enclosure Penetration**: The sensor must be installed *inside* the waterproof **75 mm PP/PE plastic wastewater pipes** (see [enclosure_volume_estimation.md](enclosure_volume_estimation.md)) and detect humans through the pipe's plastic walls (1.8 mm to 2.6 mm thick) without degrading the IP rating.
 2. **Electrical Interface**: The Seeed Studio XIAO ESP32-S3 has a very compact pinout. With DAC, Amp Mute, status LED, push button, and LoRa stacked via the underside B2B connector, we have a **maximum of 2 GPIO pins** to spare (specifically **D0** and **D1**, which are currently allocated to optional potentiometers).
 3. **Power Consumption**: The nodes run on a 3S 18650 battery pack (11.1V - 12.6V). Because radar modules draw significant continuous current, we must design a power-gating or duty-cycling mechanism to prevent rapid battery drain.
 4. **Interactive Capabilities**: We want to support basic presence detection (on/off) or advanced spatial mapping (tracking target coordinates, speed, and direction) to map to audio DSP effects.

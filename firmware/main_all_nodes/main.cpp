@@ -9,7 +9,6 @@
 #include <AudioFileSource.h>
 #include <RadioLib.h>
 #include "config.h"
-#include "forest_protocol.h"
 #include <driver/rtc_io.h>
 #include <driver/temp_sensor.h>
 #include <driver/i2s.h>

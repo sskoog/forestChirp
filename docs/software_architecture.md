@@ -11,7 +11,7 @@ To simplify code maintenance, a single firmware image is deployed to all nodes. 
 *   **Node ID Configuration:**
     *   **Node 0:** Master Node (1 node)
     *   **Nodes 1 to 4:** Slave Nodes (4 nodes)
-    *   *Implementation:* The Node ID is configured via a build flag in [platformio.ini](file:///d:/Git_forestChirp/platformio.ini) or read from a configuration file in the internal Flash memory (LittleFS).
+    *   *Implementation:* The Node ID is configured via a build flag in [firmware/main_all_nodes/platformio.ini](../firmware/main_all_nodes/platformio.ini) or read from a configuration file in the internal Flash memory (LittleFS).
 *   **Behavioral Differences:**
     *   **Master Node (Node 0):** Manages the master clock, schedules chirping sequences, generates random seeds, and broadcasts synchronization beacons. It does not play audio itself (or it can, but its primary function is coordination).
     *   **Slave Nodes (Nodes 1–4):** Keep their local clocks synchronized to the Master's clock, listen for playback triggers, and execute timed audio playback.
@@ -537,8 +537,8 @@ The node can be toggled between LoRa Standby Mode and DLNA Streaming Mode via tw
 2.  **Serial CLI Command:** Sending `dlna` via the serial console toggles the mode.
 
 ### C. Safe Wi-Fi Credentials Storage
-*   **Git Exclusion:** SSIDs and passwords are saved in [src/wifi_credentials.h](file:///c:/Git_forestChirp/src/wifi_credentials.h). This file is ignored by the repository's `.gitignore` rules to prevent private credentials from being pushed to public source control.
-*   **Example Template:** A template file [src/wifi_credentials.h.example](file:///c:/Git_forestChirp/src/wifi_credentials.h.example) is provided to demonstrate the required SSID configuration array.
+*   **Git Exclusion:** SSIDs and passwords are saved in [firmware/main_all_nodes/wifi_credentials.h](../firmware/main_all_nodes/wifi_credentials.h). This file is ignored by the repository's `.gitignore` rules to prevent private credentials from being pushed to public source control.
+*   **Example Template:** A template file [firmware/main_all_nodes/wifi_credentials.h.example](../firmware/main_all_nodes/wifi_credentials.h.example) is provided to demonstrate the required SSID configuration array.
 
 ### D. Lightweight DLNA & SSDP Implementation
 Rather than importing heavy external audio libraries that conflict with our existing audio decoder symbols, the node implements a lightweight, native DLNA stack:

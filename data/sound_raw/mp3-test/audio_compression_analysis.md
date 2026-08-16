@@ -6,7 +6,7 @@ This guide analyzes how different MP3 settings affect audio quality and file siz
 
 ## 1. Demystifying the "CBR File Size Paradox"
 
-In your [test_log.md](file:///d:/Git_forestChirp/test_log.md), you observed a confusing phenomenon:
+In your [test_log.md](../../../docs/test_log.md), you observed a confusing phenomenon:
 * *Mono in, mono out:* **1.41 MB**
 * *Stereo in, stereo out:* **1.41 MB**
 
@@ -67,17 +67,17 @@ The sample rate determines the maximum audio frequency that can be represented (
 
 ## 4. How to Generate the Test Files
 
-A Python script is available in your workspace at [compress_audio.py](file:///d:/Git_forestChirp/sound_raw/compress_audio.py). 
+A Python script is available in your workspace at [compress_audio.py](compress_audio.py). 
 
 To run it and generate the MP3 files:
-1. Open a terminal in the root directory `d:\Git_forestChirp`.
+1. Open a terminal in the repository root directory.
 2. Activate your virtual environment and run the script:
    ```powershell
-   .venv\Scripts\python.exe sound_raw/compress_audio.py
+   .venv\Scripts\python.exe data/sound_raw/mp3-test/compress_audio.py
    ```
    *(Note: This script uses `ffmpeg`. If you don't have it installed on Windows, you can install it using `winget install Gyan.FFmpeg`.)*
 
-3. The script will output the compressed files into the folder [sound_raw/compressed_test/](file:///d:/Git_forestChirp/sound_raw/compressed_test) and print a markdown results table with the exact file sizes. You can then open this directory and listen to the files side-by-side to make your subjective quality judgements!
+3. The script will output the compressed files into the folder `compressed_test/` and print a markdown results table with the exact file sizes. You can then open this directory and listen to the files side-by-side to make your subjective quality judgements!
 
 # Subjective judgement
 Sample rate (at 320k bit rate):
@@ -131,7 +131,7 @@ Variable Bit Rates, Mono & Stereo (at 32k):
 
 ## Objective results:
 
-![audio_compression_chart](audio_compression_chart.png)
+![audio_compression_chart](audio_compression_chart.svg)
 
 [Audio Compression Dashboard](audio_compression_dashboard.html)
 
@@ -172,19 +172,18 @@ Variable Bit Rates, Mono & Stereo (at 32k):
 To help you visualize this data and compare trends (such as the linear scaling of CBR vs. the curve of VBR), the following tools have been added to your test directory:
 
 ### 1. Interactive HTML Dashboard
-Open the [audio_compression_dashboard.html](file:///d:/Git_forestChirp/sound_raw/mp3-test/audio_compression_dashboard.html) file directly in your web browser. 
+Open the [audio_compression_dashboard.html](audio_compression_dashboard.html) file directly in your web browser. 
 It uses **Chart.js** to draw a beautiful, interactive scatter/line graph:
 * Hover over any data point to see the exact file size (MB/min) and average effective bitrate.
 * Click on items in the legend to toggle/filter specific series (e.g. hide CBR to zoom in on the VBR curves).
 
 ### 2. Static Matplotlib Plot
-If you prefer a static graph, you can run the python plotting script [plot_results.py](file:///d:/Git_forestChirp/sound_raw/mp3-test/plot_results.py):
+If you prefer a static graph, you can run the python plotting script [plot_results.py](plot_results.py):
 ```powershell
-.venv\Scripts\python.exe sound_raw/mp3-test/plot_results.py
+.venv\Scripts\python.exe data/sound_raw/mp3-test/plot_results.py
 ```
 This generates:
-* A high-resolution PNG: [audio_compression_chart.png](file:///d:/Git_forestChirp/sound_raw/mp3-test/audio_compression_chart.png)
-* A vector-based SVG: [audio_compression_chart.svg](file:///d:/Git_forestChirp/sound_raw/mp3-test/audio_compression_chart.svg)
+* A vector-based SVG: [audio_compression_chart.svg](audio_compression_chart.svg)
 
 
 ================================================================================

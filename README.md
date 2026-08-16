@@ -103,14 +103,14 @@ The enclosure is constructed from various 75 mm plastic pipes to create a flexib
 - [87° bend (75 mm)](https://www.biltema.se/bygg/vvs/sanitet-och-vatten/avlopp/inomhusavlopp-graa/inomhusavlopp-graa-75-mm/avloppsboj-87-75-mm-2000058976)
 - [Slip coupling (75 mm)](https://www.biltema.se/bygg/vvs/sanitet-och-vatten/avlopp/inomhusavlopp-graa/inomhusavlopp-graa-75-mm/avloppsror-skjutmuff-75-mm-2000059003)
 - [End plug (75 mm)](https://www.biltema.se/bygg/vvs/sanitet-och-vatten/avlopp/inomhusavlopp-graa/inomhusavlopp-graa-75-mm/avloppsror-andstopp-75-mm-2000059011)
-- See more detailed BOM / purchase list in datasheets/pipes.xlsx.
+- See more detailed BOM / purchase list in [docs/datasheets/Pipe fittings/pipes.xlsx](docs/datasheets/Pipe%20fittings/pipes.xlsx).
 
 ### Misc electronics
 - 1 x Push button (with built-in status LED) ([Amazon Link](https://www.amazon.se/dp/B0F29624H6?ref=ppx_yo2ov_dt_b_fed_asin_title)). 12 mm diameter, active-LOW push-button with active-HIGH status LED.
 
 ## Hardware Architecture
 
-For detailed assembly instructions, pinout tables, and wiring advice, refer to the **[Connection Diagram & Assembly Guide](connection_diagram.md)**.
+For detailed assembly instructions, pinout tables, and wiring advice, refer to the **[Connection Diagram & Assembly Guide](docs/connection_diagram.md)**.
 
 The following diagram illustrates how the chosen modules connect to each other, including the specific GPIO pins on the XIAO ESP32-S3 used to control the audio, LoRa, power, button, and status LED.
 
@@ -193,7 +193,7 @@ flowchart TD
 ## Development challenges and notes
 
 * **Hands-Free Flashing:** The project is configured with `upload_flags = --no-stub` in `platformio.ini` to bypass conflicts between the esptool RAM helper stub and the DAC connections on GPIO 43/44 (old layout), enabling 100% hands-free automatic flashing.
-* **Decoupled Pin Design (B2B Underside Pins):** Stacking the XIAO ESP32-S3 on the Wio-SX1262 LoRa expansion board via the underside Board-to-Board (B2B) connector routes the radio's control lines directly to the underside GPIOs (GPIO 41 for NSS, GPIO 39 for DIO1, GPIO 42 for NRST, and GPIO 40 for BUSY). This decouples the radio from the side edge pins, leaving pins **D0, D1, D2, D3, and D4 completely free** for other functions on every node. It was initially believed that the pins on the WIO-board were 1:1 mapped to the XIAO-pins, which is not true at all. See "test_log.md" for correct pinout according to datasheets and schematics.
+* **Decoupled Pin Design (B2B Underside Pins):** Stacking the XIAO ESP32-S3 on the Wio-SX1262 LoRa expansion board via the underside Board-to-Board (B2B) connector routes the radio's control lines directly to the underside GPIOs (GPIO 41 for NSS, GPIO 39 for DIO1, GPIO 42 for NRST, and GPIO 40 for BUSY). This decouples the radio from the side edge pins, leaving pins **D0, D1, D2, D3, and D4 completely free** for other functions on every node. It was initially believed that the pins on the WIO-board were 1:1 mapped to the XIAO-pins, which is not true at all. See **[test_log.md](docs/test_log.md)** for correct pinout according to datasheets and schematics.
 
 ### Persistent audio distortion
 It occurs across all DSP configurations (regardless of audio post-processing, filters, digital gain).
@@ -263,3 +263,9 @@ The Master node incorporates a high-level background Audio Scheduler module (`sr
 *   **Conflict Prevention & Node Matrix:** Evaluates node online/busy state (`TimeSyncLoRa::isNodeBusy(id)` combining MP3 duration estimation and slave heartbeat status reporting). Candidate nodes that are actively playing are bypassed, preventing sound collisions on any speaker.
 *   **Multi-Schedule Overlay:** Supports concurrent schedules (e.g. `mix` preset: background `BIRDS` + occasional `PRANK` humor clips) running independent timers.
 *   **Topology Resiliency:** Automatically adapts execution logic whether 0, 1, or all 4 slaves are online.
+
+---
+
+## License
+
+This project is licensed under the **GNU General Public License v3.0 (GPL-3.0)**.

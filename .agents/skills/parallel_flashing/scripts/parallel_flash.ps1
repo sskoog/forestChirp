@@ -14,7 +14,7 @@ $jobs = @()
 foreach ($env in $nodeMapping.Keys) {
     $port = $nodeMapping[$env]
     Write-Host "Spawning firmware upload for $env on $port..."
-    $proc = Start-Process pio -ArgumentList "run -e $env -t upload --upload-port $port" -PassThru -NoNewWindow
+    $proc = Start-Process pio -ArgumentList "run -d firmware/main_all_nodes -e $env -t upload --upload-port $port" -PassThru -NoNewWindow
     $jobs += [PSCustomObject]@{ Env = $env; Port = $port; Process = $proc }
 }
 
@@ -31,7 +31,7 @@ $fsJobs = @()
 foreach ($env in $nodeMapping.Keys) {
     $port = $nodeMapping[$env]
     Write-Host "Spawning filesystem upload for $env on $port..."
-    $proc = Start-Process pio -ArgumentList "run -e $env -t uploadfs --upload-port $port" -PassThru -NoNewWindow
+    $proc = Start-Process pio -ArgumentList "run -d firmware/main_all_nodes -e $env -t uploadfs --upload-port $port" -PassThru -NoNewWindow
     $fsJobs += [PSCustomObject]@{ Env = $env; Port = $port; Process = $proc }
 }
 

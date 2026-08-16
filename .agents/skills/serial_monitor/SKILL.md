@@ -17,6 +17,7 @@ python -c "import serial.tools.list_ports; [print(p.device, p.description) for p
 
 ### 2. Terminate lingering Python serial tasks
 On Windows, pySerial handles can get locked in lingering background processes. Clear them before flashing or initiating new logs:
+```powershell
 # Targeted shutdown of PlatformIO serial monitors (prevents killing target toolchains/compilers):
 Get-CimInstance Win32_Process -Filter "CommandLine LIKE '%device monitor%'" | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
 ```
@@ -30,5 +31,5 @@ Instead of physical interaction, send commands to the Master's open serial port 
 ## Helper Scripts
 
 The supporting scripts are located in this skill's `scripts/` directory:
-- [monitor_nodes.py](file:///.agents/skills/serial_monitor/scripts/monitor_nodes.py)
-- [test_pot2_delay.py](file:///.agents/skills/serial_monitor/scripts/test_pot2_delay.py)
+- [monitor_nodes.py](scripts/monitor_nodes.py)
+- [test_pot2_delay.py](scripts/test_pot2_delay.py)
