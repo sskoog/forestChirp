@@ -6,7 +6,20 @@ The receiver node is configured to receive a Broadcast Isochronous Stream (BIS) 
 
 ---
 
-## 1. Hardware Pinout & Connection Diagram
+## 1. Project Hardware Nodes & COM Port Enumeration
+
+Unique hardware nodes in this project are enumerated according to their assigned COM-port IDs on the host machine:
+
+| COM Port(s) | Node Identifier | Hardware Board / Module | Description & Product References |
+| :--- | :--- | :--- | :--- |
+| **COM20** | **Node20** | **ESP32-C6-LCD** | [Waveshare ESP32-C6-LCD](https://www.amazon.se/dp/B0DHTMYTCY) 18-pin thumb-size module with 1.47" 172x320 px LCD |
+| **COM21 / COM22** | **Node21** | **ESP32-C6-WROOM** | [ESP32-C6-WROOM-1](https://www.amazon.se/dp/B0CN66P5XY?ref=ppx_yo2ov_dt_b_fed_asin_title) 32-pin full-size module |
+| TBD | TBD | **ESP32-C6-mini** | [Heemol ESP32-C6 Mini](https://www.amazon.se/dp/B0H33M4Y9R) 20-pin thumb-size module |
+| TBD | TBD | **ESP32-C6-zero** | [Waveshare ESP32-C6-Zero](https://www.amazon.se/dp/B0F12PRH9G) 18-pin thumb-size module |
+
+---
+
+## 2. Hardware Pinout & Connection Diagram
 
 | Signal Name | ESP32-C6 Pin | MAX98357A DAC Pin | Function & Notes |
 | :--- | :--- | :--- | :--- |
@@ -21,7 +34,7 @@ The receiver node is configured to receive a Broadcast Isochronous Stream (BIS) 
 
 ---
 
-## 2. Software Environment, Toolchain & Dependencies
+## 3. Software Environment, Toolchain & Dependencies
 
 ### Espressif Framework & Toolchain Specifications
 
@@ -49,7 +62,7 @@ The project uses the **ESP Component Manager** to automatically download officia
 
 ---
 
-## 3. General Software Architecture & Directory Layout
+## 4. General Software Architecture & Directory Layout
 
 ```
 c:\Git_forestChirp\auracast_BT5.3\src\
@@ -78,7 +91,7 @@ c:\Git_forestChirp\auracast_BT5.3\src\
 
 ---
 
-## 3. Component & Module Breakdown
+## 5. Component & Module Breakdown
 
 ### A. Centralized System Configuration (`config.h` / `config.c`)
 All system-wide operating parameters, audio buffer lengths, hardware pin assignments, and telemetry refresh rates are defined in `config.h`:
@@ -115,7 +128,7 @@ All system-wide operating parameters, audio buffer lengths, hardware pin assignm
 
 ---
 
-## 4. How to Build & Flash via VSCode ESP-IDF Extension
+## 6. How to Build & Flash via VSCode ESP-IDF Extension
 
 When your Waveshare ESP32-C6 board is connected to your PC via USB Type-C:
 
@@ -136,7 +149,7 @@ idf.py -p COMx flash monitor
 
 ---
 
-## 5. Recent Implementation Progress & Status
+## 7. Recent Implementation Progress & Status
 
 ### A. FreeRTOS CPU Utilization (%) Metrics
 - **Trace & Run-Time Stats Enabled:** Added `CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS=y` and `CONFIG_FREERTOS_USE_TRACE_FACILITY=y` to `sdkconfig.defaults`.
@@ -174,7 +187,7 @@ idf.py -p COMx flash monitor
 
 ---
 
-## 6. Guidelines for Using Android Devices (Android 17 / Pixel 10 Pro XL) as Auracast Audio Source
+## 8. Guidelines for Using Android Devices (Android 17 / Pixel 10 Pro XL) as Auracast Audio Source
 
 ### Why Your Pixel Disables Audio Sharing
 The Android operating system disables the "Audio sharing" toggle when no LE Audio device is paired because it is designed around a **Broadcast Assistant** model. Rather than broadcasting an audio stream blindly into the void, the OS is hardcoded to orchestrate the system via a paired target.

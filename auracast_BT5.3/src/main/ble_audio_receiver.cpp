@@ -182,7 +182,7 @@ static const struct ble_gatt_svc_def gatt_le_audio_svcs[] = {
                 .access_cb = gatt_le_audio_access,
                 .arg = nullptr,
                 .descriptors = nullptr,
-                .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_NOTIFY,
+                .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_READ_ENC | BLE_GATT_CHR_F_NOTIFY,
                 .min_key_size = 0,
                 .val_handle = nullptr,
             },
@@ -191,7 +191,7 @@ static const struct ble_gatt_svc_def gatt_le_audio_svcs[] = {
                 .access_cb = gatt_le_audio_access,
                 .arg = nullptr,
                 .descriptors = nullptr,
-                .flags = BLE_GATT_CHR_F_WRITE | BLE_GATT_CHR_F_WRITE_NO_RSP | BLE_GATT_CHR_F_NOTIFY,
+                .flags = BLE_GATT_CHR_F_WRITE | BLE_GATT_CHR_F_WRITE_ENC | BLE_GATT_CHR_F_WRITE_NO_RSP | BLE_GATT_CHR_F_NOTIFY,
                 .min_key_size = 0,
                 .val_handle = nullptr,
             },
@@ -209,7 +209,7 @@ static const struct ble_gatt_svc_def gatt_le_audio_svcs[] = {
                 .access_cb = gatt_le_audio_access,
                 .arg = nullptr,
                 .descriptors = nullptr,
-                .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_NOTIFY,
+                .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_READ_ENC | BLE_GATT_CHR_F_NOTIFY,
                 .min_key_size = 0,
                 .val_handle = nullptr,
             },
@@ -218,7 +218,7 @@ static const struct ble_gatt_svc_def gatt_le_audio_svcs[] = {
                 .access_cb = gatt_le_audio_access,
                 .arg = nullptr,
                 .descriptors = nullptr,
-                .flags = BLE_GATT_CHR_F_WRITE | BLE_GATT_CHR_F_WRITE_NO_RSP,
+                .flags = BLE_GATT_CHR_F_WRITE | BLE_GATT_CHR_F_WRITE_ENC | BLE_GATT_CHR_F_WRITE_NO_RSP,
                 .min_key_size = 0,
                 .val_handle = nullptr,
             },
@@ -236,7 +236,7 @@ static const struct ble_gatt_svc_def gatt_le_audio_svcs[] = {
                 .access_cb = gatt_le_audio_access,
                 .arg = nullptr,
                 .descriptors = nullptr,
-                .flags = BLE_GATT_CHR_F_READ,
+                .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_READ_ENC, // Mandatory encrypted read
                 .min_key_size = 0,
                 .val_handle = nullptr,
             },
@@ -263,7 +263,7 @@ static const struct ble_gatt_svc_def gatt_le_audio_svcs[] = {
                 .access_cb = gatt_le_audio_access,
                 .arg = nullptr,
                 .descriptors = nullptr,
-                .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_NOTIFY,
+                .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_READ_ENC | BLE_GATT_CHR_F_NOTIFY,
                 .min_key_size = 0,
                 .val_handle = nullptr,
             },
@@ -272,7 +272,7 @@ static const struct ble_gatt_svc_def gatt_le_audio_svcs[] = {
                 .access_cb = gatt_le_audio_access,
                 .arg = nullptr,
                 .descriptors = nullptr,
-                .flags = BLE_GATT_CHR_F_WRITE,
+                .flags = BLE_GATT_CHR_F_WRITE | BLE_GATT_CHR_F_WRITE_ENC,
                 .min_key_size = 0,
                 .val_handle = nullptr,
             },
@@ -281,7 +281,7 @@ static const struct ble_gatt_svc_def gatt_le_audio_svcs[] = {
                 .access_cb = gatt_le_audio_access,
                 .arg = nullptr,
                 .descriptors = nullptr,
-                .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_NOTIFY,
+                .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_READ_ENC | BLE_GATT_CHR_F_NOTIFY,
                 .min_key_size = 0,
                 .val_handle = nullptr,
             },
@@ -324,30 +324,24 @@ static int ble_gap_event_handler(struct ble_gap_event *event, void *arg) {
             ble_app_advertise();
             return 0;
 
-        case BLE_GAP_EVENT_PASSKEY_ACTION:
-            ESP_LOGI(TAG, "Passkey Action Requested: %d", event->passkey.params.action);
-            if (event->passkey.params.action == BLE_SM_IOACT_NUMCMP ||
-                event->passkey.params.action == BLE_SM_IOACT_OOB ||
-                event->passkey.params.action == BLE_SM_IOACT_NONE) {
-                struct ble_sm_io pkey = {};
-                pkey.action = event->passkey.params.action;
-                pkey.numcmp_accept = 1;
-                ble_sm_inject_io(event->passkey.conn_handle, &pkey);
-            }
+        case BLE_GAP_EVENT_PASSKEY_ACTION: {
+            ESP_LOGI(TAG, "Passkey Action Requested: Action %d, conn_handle %d", 
+                     event->passkey.params.action, event->passkey.conn_handle);
+            struct ble_sm_io pkey = {};
+            pkey.action = event->passkey.params.action;
+            pkey.numcmp_accept = 1;
+            pkey.passkey = 0;
+            int rc = ble_sm_inject_io(event->passkey.conn_handle, &pkey);
+            ESP_LOGI(TAG, "ble_sm_inject_io returned %d", rc);
             return 0;
-
-        case BLE_GAP_EVENT_REPEAT_PAIRING: {
-            ESP_LOGI(TAG, "Repeat Pairing Requested by Pixel 10 Pro XL. Resetting Peer Security...");
-            struct ble_gap_conn_desc desc;
-            int rc = ble_gap_conn_find(event->repeat_pairing.conn_handle, &desc);
-            if (rc == 0) {
-                ble_store_util_delete_peer(&desc.peer_id_addr);
-            }
-            return BLE_GAP_REPEAT_PAIRING_RETRY;
         }
 
         case BLE_GAP_EVENT_ENC_CHANGE:
-            ESP_LOGI(TAG, "BLE Security/Encryption State Changed: Status %d", event->enc_change.status);
+            if (event->enc_change.status == 0) {
+                ESP_LOGI(TAG, "BLE Security Encryption Enabled / Pairing Complete! Handle: %d", event->enc_change.conn_handle);
+            } else {
+                ESP_LOGE(TAG, "BLE Security Encryption Failed, Status: %d", event->enc_change.status);
+            }
             return 0;
 
         case BLE_GAP_EVENT_SUBSCRIBE:
@@ -412,12 +406,10 @@ BleAudioReceiver::~BleAudioReceiver() {
 esp_err_t BleAudioReceiver::init() {
     ESP_LOGI(TAG, "Initializing Bluetooth 5.3 Subsystem for ESP32-C6...");
 
-    // Initialize NVS Flash (required for BLE stack)
+    // Initialize NVS Flash (Erase NVS on boot during prototyping to ensure a clean security slate)
+    ESP_LOGI(TAG, "Erasing NVS security store to prevent bond key mismatches...");
+    nvs_flash_erase();
     esp_err_t ret = nvs_flash_init();
-    if (ret == ESP_ERR_NVS_NO_FREE_PAGES || ret == ESP_ERR_NVS_NEW_VERSION_FOUND) {
-        ESP_ERROR_CHECK(nvs_flash_erase());
-        ret = nvs_flash_init();
-    }
     if (ret != ESP_OK) {
         ESP_LOGE(TAG, "Failed to initialize NVS flash: %s", esp_err_to_name(ret));
         return ret;
@@ -432,7 +424,8 @@ esp_err_t BleAudioReceiver::init() {
         // Configure NVS Security Store & Repeat Pairing Handler
         ble_hs_cfg.store_status_cb = ble_store_util_status_rr;
 
-        // Configure Security Manager for LE Audio Bonding (Just Works + LE Secure Connections)
+        // Configure Security Manager for LE Audio Bonding ("Just Works" Pairing)
+        // Earbuds do not have displays. We must use NO_IO for standard Fast Pair / BASS behavior.
         ble_hs_cfg.sm_io_cap = BLE_SM_IO_CAP_NO_IO;
         ble_hs_cfg.sm_bonding = 1;
         ble_hs_cfg.sm_mitm = 0;
@@ -450,6 +443,9 @@ esp_err_t BleAudioReceiver::init() {
         ble_svc_dis_init();
         ble_svc_dis_manufacturer_name_set("ForestChirp");
         ble_svc_dis_model_number_set("ESP32-C6 LCD Auracast");
+
+        // Set GAP Device Name - Changed to V2 to bypass Android's aggressive GATT caching!
+        ble_svc_gap_device_name_set("ESP32-C6-Auracast-V2");
 
         nimble_port_freertos_init(ble_host_task);
         ESP_LOGI(TAG, "NimBLE Host Stack, PACS GATT Service & Security Manager Initialized.");
